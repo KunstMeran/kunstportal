@@ -3311,9 +3311,14 @@ const App = {
         document.getElementById('cost-project').innerHTML = projectOptions;
 
         // Kategorie-Vergleich case-insensitive (DB speichert lowercase)
-        const costCategory = (cost.category || '').toLowerCase();
+        const costCategory = (cost.category || '').toLowerCase().trim();
+        console.log('📋 Kategorie aus DB:', cost.category, '→ normalisiert:', costCategory);
+        console.log('📋 Verfügbare Kostentypen:', costTypes.map(ct => ct.name));
+
         const categoryOptions = costTypes.map(ct => {
-            const isSelected = ct.name.toLowerCase() === costCategory;
+            const ctNameLower = ct.name.toLowerCase().trim();
+            const isSelected = ctNameLower === costCategory;
+            if (isSelected) console.log('✅ Match gefunden:', ct.name);
             return `<option value="${escapeHtml(ct.name)}"${isSelected ? ' selected' : ''}>${escapeHtml(ct.name)}</option>`;
         }).join('');
         document.getElementById('cost-category').innerHTML = categoryOptions;
