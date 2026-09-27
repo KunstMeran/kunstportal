@@ -2331,15 +2331,16 @@ const App = {
             // PL-Dropdown für DATEV-Buchungen, Badge für manuelle Kosten
             let plCell = '';
             if (k.isDatev) {
-                // DATEV: editierbarer Dropdown
+                // DATEV: editierbarer Dropdown - kompakt und dezent
                 const plValue = k.plCategory || '';
+                const plColor = plValue === 'PL1' ? '#3498db' : plValue === 'PL2' ? '#9b59b6' : plValue === 'PL3' ? '#1abc9c' : '#999';
                 plCell = `
-                    <select class="form-control" style="padding: 0.15rem; font-size: 0.75rem; min-width: 55px;"
+                    <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; width: 50px;"
                             onchange="App.updateDatevPlCategory(${k.rechnungId}, this.value)">
-                        <option value="" ${!plValue ? 'selected' : ''}>-</option>
-                        <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''}>PL1</option>
-                        <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''}>PL2</option>
-                        <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''}>PL3</option>
+                        <option value="" ${!plValue ? 'selected' : ''} style="color: #999;">-</option>
+                        <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''} style="color: #3498db;">PL1</option>
+                        <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''} style="color: #9b59b6;">PL2</option>
+                        <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''} style="color: #1abc9c;">PL3</option>
                     </select>`;
             } else {
                 // Manuell: nur Badge anzeigen (editierbar über Edit-Button)
