@@ -1399,6 +1399,15 @@ const App = {
             // PL-Budget-Übersicht anzeigen
             this.renderPlBudgetBreakdown(project, manuelleKosten);
 
+            // Verknüpfungen für dieses Projekt laden
+            let costLinks = [];
+            try {
+                costLinks = await DataManager.getExistingCostLinks(projectId);
+            } catch (e) {
+                console.warn('Fehler beim Laden der Kosten-Verknüpfungen:', e);
+            }
+            this.currentProjectCostLinks = costLinks || [];
+
             // Kosten-Tabelle befüllen (DATEV + manuelle IST + geplante Kosten)
             this.displayProjectCosts(projektRechnungen, geplanteKosten, manuelleIstKosten);
 
@@ -2000,73 +2009,120 @@ const App = {
         const tbody = document.getElementById('fp-costs-table');
         if (!tbody) return;
 
+        // Verknüpfungen für schnellen Lookup vorbereiten
+        const costLinks = this.currentProjectCostLinks || [];
+        const linkedPlannedIds = new Set();
+        const linkedDatevIds = new Set();
+        const linkedActualIds = new Set();
+
+        // Zähle Verknüpfungen pro ID
+        const plannedLinkCounts = {};
+        const datevLinkCounts = {};
+        const actualLinkCounts = {};
+
+        costLinks.forEach(link => {
+            if (link.planned_cost_id) {
+                linkedPlannedIds.add(String(link.planned_cost_id));
+                plannedLinkCounts[link.planned_cost_id] = (plannedLinkCounts[link.planned_cost_id] || 0) + 1;
+            }
+            if (link.datev_booking_id) {
+                linkedDatevIds.add(String(link.datev_booking_id));
+                datevLinkCounts[link.datev_booking_id] = (datevLinkCounts[link.datev_booking_id] || 0) + 1;
+            }
+            if (link.actual_cost_id) {
+                linkedActualIds.add(String(link.actual_cost_id));
+                actualLinkCounts[link.actual_cost_id] = (actualLinkCounts[link.actual_cost_id] || 0) + 1;
+            }
+        });
+
         // Kombiniere DATEV-Buchungen, manuelle IST-Kosten und geplante Kosten in ein einheitliches Format
         this.allProjectCosts = [
             // DATEV-Rechnungen
-            ...rechnungen.map(r => ({
-                id: r.id || r.dokumentNr || `datev-${r.belegdatum}-${r.betrag}`,
-                datum: r.datum || r.belegdatum,
-                quelle: 'DATEV',
-                lieferant: r.fornitoreName || '-',
-                beschreibung: r.beschreibung || r.dokumentNr || '-',
-                kostentyp: r.kostentyp || r.costTypeName || '',
-                typ: 'IST',
-                betrag: r.betrag || 0,
-                pdfExists: r.pdfExists,
-                filePath: r.filePath,
-                linkedInvoices: r.linkedInvoices || [],
-                pdfCount: r.pdfCount || (r.pdfExists ? 1 : 0),
-                partitaIva: r.partitaIva,
-                dokumentNr: r.dokumentNr,
-                isDatev: true,
-                rechnungId: r.id,
-                workflowStatus: r.workflowStatus || 'neu',
-                bezahltAm: r.bezahltAm || null,
-                kontrolliertAm: r.kontrolliertAm || null,
-                invoiceId: r.invoiceId || null,
-                created_by: r.created_by,
-                created_at: r.created_at,
-                updated_by: r.updated_by,
-                updated_at: r.updated_at
-            })),
+            ...rechnungen.map(r => {
+                const datevId = String(r.id);
+                const isLinked = linkedDatevIds.has(datevId);
+                const linkCount = datevLinkCounts[r.id] || 0;
+                return {
+                    id: r.id || r.dokumentNr || `datev-${r.belegdatum}-${r.betrag}`,
+                    datum: r.datum || r.belegdatum,
+                    quelle: 'DATEV',
+                    lieferant: r.fornitoreName || '-',
+                    beschreibung: r.beschreibung || r.dokumentNr || '-',
+                    kostentyp: r.kostentyp || r.costTypeName || '',
+                    typ: 'IST',
+                    betrag: r.betrag || 0,
+                    pdfExists: r.pdfExists,
+                    filePath: r.filePath,
+                    linkedInvoices: r.linkedInvoices || [],
+                    pdfCount: r.pdfCount || (r.pdfExists ? 1 : 0),
+                    partitaIva: r.partitaIva,
+                    dokumentNr: r.dokumentNr,
+                    isDatev: true,
+                    rechnungId: r.id,
+                    workflowStatus: r.workflowStatus || 'neu',
+                    bezahltAm: r.bezahltAm || null,
+                    kontrolliertAm: r.kontrolliertAm || null,
+                    invoiceId: r.invoiceId || null,
+                    verknuepft: isLinked,
+                    verknuepftCount: linkCount,
+                    created_by: r.created_by,
+                    created_at: r.created_at,
+                    updated_by: r.updated_by,
+                    updated_at: r.updated_at
+                };
+            }),
             // Manuelle IST-Kosten
-            ...manuelleIstKosten.map(k => ({
-                id: k.id,
-                datum: k.date || k.created_at,
-                quelle: 'Manuell',
-                lieferant: k.supplierName || k.supplier || '-',
-                beschreibung: k.description || '-',
-                kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
-                typ: 'IST',
-                betrag: k.amount || 0,
-                pdfExists: !!k.file_path || !!k.filePath,
-                filePath: k.file_path || k.filePath || null,
-                isDatev: false,
-                costId: k.id,
-                created_by: k.created_by,
-                created_at: k.created_at,
-                updated_by: k.updated_by,
-                updated_at: k.updated_at
-            })),
+            ...manuelleIstKosten.map(k => {
+                const costId = String(k.id);
+                const isLinked = linkedActualIds.has(costId);
+                const linkCount = actualLinkCounts[k.id] || 0;
+                return {
+                    id: k.id,
+                    datum: k.date || k.created_at,
+                    quelle: 'Manuell',
+                    lieferant: k.supplierName || k.supplier || '-',
+                    beschreibung: k.description || '-',
+                    kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
+                    typ: 'IST',
+                    betrag: k.amount || 0,
+                    pdfExists: !!k.file_path || !!k.filePath,
+                    filePath: k.file_path || k.filePath || null,
+                    isDatev: false,
+                    costId: k.id,
+                    verknuepft: isLinked,
+                    verknuepftCount: linkCount,
+                    created_by: k.created_by,
+                    created_at: k.created_at,
+                    updated_by: k.updated_by,
+                    updated_at: k.updated_at
+                };
+            }),
             // Geplante Kosten
-            ...geplanteKosten.map(k => ({
-                id: k.id,
-                datum: k.date || k.created_at,
-                quelle: 'Manuell',
-                lieferant: k.supplierName || k.supplier || '-',
-                beschreibung: k.description || '-',
-                kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
-                typ: 'Geplant',
-                betrag: k.amount || 0,
-                pdfExists: !!k.file_path || !!k.filePath,
-                filePath: k.file_path || k.filePath || null,
-                isDatev: false,
-                costId: k.id,
-                created_by: k.created_by,
-                created_at: k.created_at,
-                updated_by: k.updated_by,
-                updated_at: k.updated_at
-            }))
+            ...geplanteKosten.map(k => {
+                const costId = String(k.id);
+                const isLinked = linkedPlannedIds.has(costId);
+                const linkCount = plannedLinkCounts[k.id] || 0;
+                return {
+                    id: k.id,
+                    datum: k.date || k.created_at,
+                    quelle: 'Manuell',
+                    lieferant: k.supplierName || k.supplier || '-',
+                    beschreibung: k.description || '-',
+                    kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
+                    typ: 'Geplant',
+                    betrag: k.amount || 0,
+                    pdfExists: !!k.file_path || !!k.filePath,
+                    filePath: k.file_path || k.filePath || null,
+                    isDatev: false,
+                    costId: k.id,
+                    verknuepft: isLinked,
+                    verknuepftCount: linkCount,
+                    created_by: k.created_by,
+                    created_at: k.created_at,
+                    updated_by: k.updated_by,
+                    updated_at: k.updated_at
+                };
+            })
         ];
 
         // Sortieren nach gewählter Spalte
@@ -2139,7 +2195,7 @@ const App = {
         const totalItems = this.allProjectCosts.length;
 
         if (totalItems === 0) {
-            tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
             this.updateCostsPagination(0, 0, 0);
             return;
         }
@@ -2238,6 +2294,15 @@ const App = {
 
             if (!aktionen) aktionen = '-';
 
+            // Verknüpft-Badge
+            let verknuepftBadge = '';
+            if (k.verknuepft) {
+                const count = k.verknuepftCount || 1;
+                verknuepftBadge = `<span class="badge" style="background: #e8f5e9; color: #2e7d32;" title="${count} Verknüpfung(en)">${Icons.link || '🔗'} ${count}</span>`;
+            } else {
+                verknuepftBadge = '<span style="color: #ccc;">-</span>';
+            }
+
             // Bearbeiter-Info kompakt formatieren
             let bearbeiterInfo = '';
             if (k.updated_by || k.created_by) {
@@ -2257,6 +2322,7 @@ const App = {
                 <td>${escapeHtml(k.beschreibung)}</td>
                 <td>${kostentypBadge}</td>
                 <td>${typBadge}</td>
+                <td>${verknuepftBadge}</td>
                 <td>${bezahltCell}</td>
                 <td style="text-align: right; ${betragStyle}">${this.formatCurrency(k.betrag)}</td>
                 <td>${bearbeiterInfo}</td>
@@ -2278,7 +2344,7 @@ const App = {
                 const istRow = document.createElement('tr');
                 istRow.style.background = '#fef3f3';
                 istRow.innerHTML = `
-                    <td colspan="10" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
+                    <td colspan="11" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
                     <td style="text-align: right; font-weight: 600; color: #e74c3c;">${this.formatCurrency(istSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2290,7 +2356,7 @@ const App = {
                 const geplantRow = document.createElement('tr');
                 geplantRow.style.background = '#fffbf0';
                 geplantRow.innerHTML = `
-                    <td colspan="10" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
+                    <td colspan="11" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
                     <td style="text-align: right; font-weight: 600; color: #f57f17;">${this.formatCurrency(geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2303,7 +2369,7 @@ const App = {
                 sumRow.style.background = '#f8f9fa';
                 sumRow.style.fontWeight = '600';
                 sumRow.innerHTML = `
-                    <td colspan="10" style="text-align: right;">Gesamt (IST + Geplant):</td>
+                    <td colspan="11" style="text-align: right;">Gesamt (IST + Geplant):</td>
                     <td style="text-align: right;">${this.formatCurrency(istSumme + geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -3912,10 +3978,15 @@ const App = {
             await DataManager.createBulkCostLinks(links);
             this.showToast(`${links.length} Verknüpfung(en) erstellt`, 'success');
 
-            // Auswahl zurücksetzen und neu laden
+            // Auswahl zurücksetzen und Modal-Daten neu laden
             this.costLinkState.selectedPlannedIds = [];
             this.costLinkState.selectedIstIds = [];
             await this.loadCostLinkData();
+
+            // Projektdetails auch neu laden um Verknüpfungs-Spalte zu aktualisieren
+            if (this.currentProjectId) {
+                await this.loadProjectDetails(this.currentProjectId);
+            }
 
         } catch (error) {
             console.error('Fehler beim Erstellen der Verknüpfungen:', error);
