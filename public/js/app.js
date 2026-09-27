@@ -4131,7 +4131,7 @@ const App = {
                             </div>
                         </div>
                         <button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
-                            onclick="App.deleteCostLinkById(${link.id})" title="Verknüpfung löschen">
+                            onclick="App.deleteCostLinkById('${link.id}')" title="Verknüpfung löschen">
                             ${Icons.delete || '🗑️'}
                         </button>
                     </div>
