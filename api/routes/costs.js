@@ -46,16 +46,16 @@ router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (re
 // POST create cost
 router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
-    const { project_id, budget_item_id, category, description, amount, cost_type, date, supplier, invoice_number, file_path } = req.body;
+    const { project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path } = req.body;
     const userId = req.user.id;
 
     try {
         const result = await pool.query(`
             INSERT INTO costs
-            (project_id, budget_item_id, category, description, amount, cost_type, date, supplier, invoice_number, file_path, created_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            (project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             RETURNING *
-        `, [project_id, budget_item_id, category, description, amount, cost_type, date, supplier, invoice_number, file_path, userId]);
+        `, [project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path, userId]);
 
         res.status(201).json(result.rows[0]);
     } catch (err) {
