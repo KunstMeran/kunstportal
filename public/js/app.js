@@ -3304,9 +3304,12 @@ const App = {
         ).join('');
         document.getElementById('cost-project').innerHTML = projectOptions;
 
-        const categoryOptions = costTypes.map(ct =>
-            `<option value="${escapeHtml(ct.name)}"${ct.name === cost.category ? ' selected' : ''}>${escapeHtml(ct.name)}</option>`
-        ).join('');
+        // Kategorie-Vergleich case-insensitive (DB speichert lowercase)
+        const costCategory = (cost.category || '').toLowerCase();
+        const categoryOptions = costTypes.map(ct => {
+            const isSelected = ct.name.toLowerCase() === costCategory;
+            return `<option value="${escapeHtml(ct.name)}"${isSelected ? ' selected' : ''}>${escapeHtml(ct.name)}</option>`;
+        }).join('');
         document.getElementById('cost-category').innerHTML = categoryOptions;
 
         // Lieferant-Dropdown
