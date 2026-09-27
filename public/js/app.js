@@ -3557,10 +3557,13 @@ const App = {
         if (this.currentInvoiceFile && savedCost) {
             try {
                 console.log('📤 Uploading invoice file...');
+                // Dateiname mit Endung: cost-id.extension (z.B. abc123.pdf)
+                const fileExtension = this.currentInvoiceFile.name.split('.').pop() || 'pdf';
+                const customFilename = `${savedCost.id}.${fileExtension}`;
                 const uploadResult = await StorageService.uploadFile(
                     this.currentInvoiceFile,
-                    costData.projectId,
-                    savedCost.id
+                    `costs/${costData.projectId}`,
+                    customFilename
                 );
 
                 // Datei-Pfad zur Kosten-Datenbank hinzufügen
