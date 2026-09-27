@@ -376,6 +376,12 @@ const SupabaseDataAdapter = {
         // User-ID Funktion
         DataManager.getCurrentPublicUserId = this.getCurrentPublicUserId.bind(this);
 
+        // Cost-Links Funktionen
+        DataManager.getCostLinksForProject = this.getCostLinksForProject.bind(this);
+        DataManager.getExistingCostLinks = this.getExistingCostLinks.bind(this);
+        DataManager.createBulkCostLinks = this.createBulkCostLinks.bind(this);
+        DataManager.deleteCostLink = this.deleteCostLink.bind(this);
+
         console.log('✅ Supabase Data Adapter aktiviert');
     },
 
@@ -4518,6 +4524,48 @@ const SupabaseDataAdapter = {
         } catch (error) {
             console.error('Fehler beim Laden der Kursanbieter:', error);
             return [];
+        }
+    },
+
+    // ==================== COST LINKS ====================
+
+    async getCostLinksForProject(projectId) {
+        try {
+            return await ApiClient.getCostLinksForProject(projectId);
+        } catch (error) {
+            console.error('Fehler beim Laden der Kosten für Verknüpfung:', error);
+            return { planned: [], ist: [], manualIst: [] };
+        }
+    },
+
+    async getExistingCostLinks(projectId) {
+        try {
+            return await ApiClient.getExistingCostLinks(projectId);
+        } catch (error) {
+            console.error('Fehler beim Laden der bestehenden Verknüpfungen:', error);
+            return [];
+        }
+    },
+
+    async createBulkCostLinks(links) {
+        try {
+            const result = await ApiClient.createBulkCostLinks(links);
+            console.log('✅ Cost-Links erstellt:', result);
+            return result;
+        } catch (error) {
+            console.error('Fehler beim Erstellen der Verknüpfungen:', error);
+            throw error;
+        }
+    },
+
+    async deleteCostLink(linkId) {
+        try {
+            const result = await ApiClient.deleteCostLink(linkId);
+            console.log('✅ Cost-Link gelöscht:', linkId);
+            return result;
+        } catch (error) {
+            console.error('Fehler beim Löschen der Verknüpfung:', error);
+            throw error;
         }
     }
 };

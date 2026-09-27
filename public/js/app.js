@@ -3562,7 +3562,7 @@ const App = {
                 const customFilename = `${savedCost.id}.${fileExtension}`;
                 const uploadResult = await StorageService.uploadFile(
                     this.currentInvoiceFile,
-                    `costs/${costData.projectId}`,
+                    'costs',
                     customFilename
                 );
 

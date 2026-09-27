@@ -6403,6 +6403,87 @@
         </div>
     </div>
 
+    <!-- Cost Link Modal - Dual-Panel Verknüpfung Geplant mit IST -->
+    <div id="cost-link-modal" class="modal-overlay" onclick="if(event.target === this) App.hideCostLinkModal()">
+        <div class="modal" style="max-width: 1200px; height: 85vh; display: flex; flex-direction: column;">
+            <div class="modal-header">
+                <h2 class="modal-title">Kosten verknüpfen</h2>
+                <button class="modal-close" onclick="App.hideCostLinkModal()">&times;</button>
+            </div>
+            <div class="modal-body" style="flex: 1; overflow: hidden; display: flex; flex-direction: column;">
+                <!-- Info-Text -->
+                <p style="margin-bottom: 1rem; color: #666; font-size: 0.9rem;">
+                    Wählen Sie geplante Kosten (links) und IST-Kosten (rechts) aus, um diese miteinander zu verknüpfen.
+                </p>
+
+                <!-- Search/Filter Row -->
+                <div style="display: flex; gap: 1rem; margin-bottom: 1rem; flex-wrap: wrap;">
+                    <div class="form-group" style="flex: 1; min-width: 200px; margin-bottom: 0;">
+                        <label class="form-label">Suche</label>
+                        <input type="text" id="cost-link-search" class="form-control"
+                               placeholder="Beschreibung, Lieferant..."
+                               oninput="App.filterCostLinkLists()">
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label">Filter</label>
+                        <select id="cost-link-filter" class="form-control" onchange="App.filterCostLinkLists()">
+                            <option value="all">Alle anzeigen</option>
+                            <option value="unlinked">Nur nicht verknüpfte</option>
+                            <option value="linked">Nur verknüpfte</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Dual Panel Container -->
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; flex: 1; overflow: hidden;">
+                    <!-- Left Panel: Geplante Kosten -->
+                    <div style="display: flex; flex-direction: column; overflow: hidden;">
+                        <h4 style="margin-bottom: 0.5rem; border-bottom: 2px solid #f39c12; padding-bottom: 0.5rem; flex-shrink: 0;">
+                            Geplante Kosten
+                            <span id="cost-link-planned-count" style="font-weight: normal; font-size: 0.8rem; color: #666;"></span>
+                        </h4>
+                        <div id="cost-link-planned-list" style="flex: 1; overflow-y: auto; border: 1px solid #ddd; border-radius: 6px; min-height: 0;">
+                            <p style="padding: 1rem; text-align: center; color: #666;">Lade...</p>
+                        </div>
+                    </div>
+
+                    <!-- Right Panel: IST Kosten (DATEV) -->
+                    <div style="display: flex; flex-direction: column; overflow: hidden;">
+                        <h4 style="margin-bottom: 0.5rem; border-bottom: 2px solid #27ae60; padding-bottom: 0.5rem; flex-shrink: 0;">
+                            IST-Kosten (DATEV)
+                            <span id="cost-link-ist-count" style="font-weight: normal; font-size: 0.8rem; color: #666;"></span>
+                        </h4>
+                        <div id="cost-link-ist-list" style="flex: 1; overflow-y: auto; border: 1px solid #ddd; border-radius: 6px; min-height: 0;">
+                            <p style="padding: 1rem; text-align: center; color: #666;">Lade...</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Preview Section -->
+                <div id="cost-link-preview" style="display: none; margin-top: 1rem; padding: 1rem; background: #e8f5e9; border-radius: 8px; border: 2px solid #27ae60; flex-shrink: 0;">
+                    <h4 style="margin-bottom: 0.75rem;">Verknüpfung erstellen:</h4>
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+                        <div style="flex: 1;">
+                            <strong style="color: #f39c12;">Geplant:</strong>
+                            <div id="cost-link-preview-planned" style="font-size: 0.9rem; color: #666;"></div>
+                        </div>
+                        <div style="font-size: 1.5rem; color: #27ae60; align-self: center;">⟷</div>
+                        <div style="flex: 1;">
+                            <strong style="color: #27ae60;">IST:</strong>
+                            <div id="cost-link-preview-ist" style="font-size: 0.9rem; color: #666;"></div>
+                        </div>
+                        <button class="btn btn-success" onclick="App.confirmCostLinks()" style="white-space: nowrap;">
+                            Jetzt verknüpfen
+                        </button>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideCostLinkModal()">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Toast Notifications Container -->
     <div id="toast-container" class="toast-container"></div>
     <div id="click-effect-container" class="click-effect-container"></div>
