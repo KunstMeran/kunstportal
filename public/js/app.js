@@ -3553,6 +3553,7 @@ const App = {
         };
 
         // Speichern und ID erhalten
+        console.log('💾 Speichere Kosten:', { id, costData });
         let savedCost;
         if (id) {
             // Prüfen ob ID eine UUID ist (enthält Bindestriche)
@@ -3563,8 +3564,10 @@ const App = {
                 return;
             }
             savedCost = await DataManager.updateCost(id, costData);
+            console.log('✅ Kosten aktualisiert:', savedCost);
         } else {
             savedCost = await DataManager.addCost(costData);
+            console.log('✅ Kosten erstellt:', savedCost);
         }
 
         // Datei-Upload wenn vorhanden
@@ -14589,11 +14592,13 @@ const App = {
             const mitglieder = this.selectedMitgliedIds.map(id => this.membersData.find(m => m.id === id)).filter(Boolean);
 
             if (buchung && mitglieder.length > 0) {
-                const totalBetrag = Math.abs(buchung.betrag || 0);
+                // Negative Beträge (Rückzahlungen) beibehalten
+                const totalBetrag = buchung.betrag || 0;
                 const betragProMitglied = totalBetrag / mitglieder.length;
+                const isRefund = totalBetrag < 0;
 
                 document.getElementById('selected-buchung-text').textContent =
-                    `${buchung.buchungstext || buchung.beschreibung || 'Ohne Text'} (${this.formatCurrency(totalBetrag)})`;
+                    `${buchung.buchungstext || buchung.beschreibung || 'Ohne Text'} (${this.formatCurrency(totalBetrag)})${isRefund ? ' - Rückzahlung' : ''}`;
 
                 const mitgliederText = mitglieder.map(m =>
                     `${m.last_name}, ${m.first_name || ''}`
@@ -14626,7 +14631,8 @@ const App = {
         }
 
         const year = parseInt(document.getElementById('members-filter-year')?.value || new Date().getFullYear());
-        const totalBetrag = Math.abs(buchung.betrag || 0);
+        // Negative Beträge (Rückzahlungen) beibehalten - kein Math.abs()
+        const totalBetrag = buchung.betrag || 0;
         const betragProMitglied = totalBetrag / mitglieder.length;
 
         try {
