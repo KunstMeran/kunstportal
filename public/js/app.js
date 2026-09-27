@@ -2838,7 +2838,7 @@ const App = {
      */
     updateCostPlCategory: async function(costId, plCategory) {
         try {
-            await DataManager.updateCost(costId, { plCategory: plCategory || null });
+            await DataManager.updateCostPlCategory(costId, plCategory);
             this.showToast('PL aktualisiert', 'success');
             // Cache aktualisieren
             if (this.currentProjectManuelleKosten) {

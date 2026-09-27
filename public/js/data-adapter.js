@@ -97,6 +97,7 @@ const SupabaseDataAdapter = {
 
         DataManager.getCostById = this.getCostById.bind(this);
         DataManager.updateCostFilePath = this.updateCostFilePath.bind(this);
+        DataManager.updateCostPlCategory = this.updateCostPlCategory.bind(this);
 
         // Rechnungs-Funktionen überschreiben
         DataManager.addInvoice = this.addInvoice.bind(this);
@@ -1018,6 +1019,21 @@ const SupabaseDataAdapter = {
             return data;
         } catch (error) {
             console.error('Fehler beim Aktualisieren des file_path:', error);
+            throw error;
+        }
+    },
+
+    /**
+     * Aktualisiert nur die PL-Kategorie einer Kosten-Position
+     */
+    async updateCostPlCategory(costId, plCategory) {
+        try {
+            let updates = { pl_category: plCategory || null };
+            updates = await this.addUpdateMetadata(updates);
+            const data = await ApiClient.updateCost(costId, updates);
+            return data;
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren der PL-Kategorie:', error);
             throw error;
         }
     },
