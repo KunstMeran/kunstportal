@@ -2328,27 +2328,20 @@ const App = {
                 bearbeiterInfo = `<span style="font-size: 0.7rem; color: #888;">${userName}<br>${shortDate}</span>`;
             }
 
-            // PL-Dropdown für DATEV-Buchungen, Badge für manuelle Kosten
-            let plCell = '';
-            if (k.isDatev) {
-                // DATEV: editierbarer Dropdown - kompakt und dezent
-                const plValue = k.plCategory || '';
-                const plColor = plValue === 'PL1' ? '#3498db' : plValue === 'PL2' ? '#9b59b6' : plValue === 'PL3' ? '#1abc9c' : '#999';
-                plCell = `
-                    <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; width: 50px;"
-                            onchange="App.updateDatevPlCategory(${k.rechnungId}, this.value)">
-                        <option value="" ${!plValue ? 'selected' : ''} style="color: #999;">-</option>
-                        <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''} style="color: #3498db;">PL1</option>
-                        <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''} style="color: #9b59b6;">PL2</option>
-                        <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''} style="color: #1abc9c;">PL3</option>
-                    </select>`;
-            } else {
-                // Manuell: nur Badge anzeigen (editierbar über Edit-Button)
-                const plValue = k.plCategory || '';
-                plCell = plValue
-                    ? `<span class="badge" style="background: #e3f2fd; color: #1976d2;">${plValue}</span>`
-                    : '<span style="color: #ccc;">-</span>';
-            }
+            // PL-Dropdown - einheitlich für DATEV und manuelle Kosten
+            const plValue = k.plCategory || '';
+            const plColor = plValue === 'PL1' ? '#3498db' : plValue === 'PL2' ? '#9b59b6' : plValue === 'PL3' ? '#1abc9c' : '#999';
+            const updateFn = k.isDatev
+                ? `App.updateDatevPlCategory(${k.rechnungId}, this.value)`
+                : `App.updateCostPlCategory('${k.costId}', this.value)`;
+            const plCell = `
+                <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; width: 50px;"
+                        onchange="${updateFn}">
+                    <option value="" ${!plValue ? 'selected' : ''} style="color: #999;">-</option>
+                    <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''} style="color: #3498db;">PL1</option>
+                    <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''} style="color: #9b59b6;">PL2</option>
+                    <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''} style="color: #1abc9c;">PL3</option>
+                </select>`;
 
             row.innerHTML = `
                 <td><input type="checkbox" class="cost-checkbox" data-id="${k.id}" ${isSelected ? 'checked' : ''} onchange="App.toggleCostSelection('${k.id}')"></td>
@@ -2830,6 +2823,28 @@ const App = {
         try {
             await ApiClient.updateDatevBooking(datevId, { pl_category: plCategory || null });
             this.showToast('PL aktualisiert', 'success');
+            // Budget-Breakdown aktualisieren
+            if (this.currentProject) {
+                this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], this.currentProjectRechnungen || []);
+            }
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren des PL:', error);
+            this.showToast('Fehler beim Speichern', 'error');
+        }
+    },
+
+    /**
+     * Aktualisiert die PL-Kategorie einer manuellen Kosten-Position
+     */
+    updateCostPlCategory: async function(costId, plCategory) {
+        try {
+            await DataManager.updateCost(costId, { plCategory: plCategory || null });
+            this.showToast('PL aktualisiert', 'success');
+            // Cache aktualisieren
+            if (this.currentProjectManuelleKosten) {
+                const cost = this.currentProjectManuelleKosten.find(c => c.id === costId);
+                if (cost) cost.plCategory = plCategory || null;
+            }
             // Budget-Breakdown aktualisieren
             if (this.currentProject) {
                 this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], this.currentProjectRechnungen || []);
