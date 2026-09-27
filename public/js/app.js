@@ -3252,27 +3252,18 @@ const App = {
         }
     },
 
-    editCost: async function(costId) {
-        // Synchrone Daten sofort nutzen
+    editCost: function(costId) {
+        // Modal SOFORT anzeigen
+        this.showModal('cost-form-modal');
+
+        // Gecachte Daten
         const costTypes = DataManager.getActiveCostTypes();
         const suppliers = DataManager.getActiveSuppliers();
         const projects = this.allProjectsUnfiltered || [];
         const datevLieferanten = this.cachedDatevLieferanten || [];
 
-        // Versuche Cost aus Cache zu holen (viel schneller!)
-        let cost = this.currentProjectManuelleKosten?.find(c => c.id === costId);
-        console.log('📋 Cost aus Cache:', cost ? { id: cost.id, plCategory: cost.plCategory, category: cost.category } : 'nicht gefunden');
-
-        // Fallback: API-Call wenn nicht im Cache
-        if (!cost) {
-            // Modal mit Ladeindikator anzeigen nur wenn API-Call nötig
-            document.getElementById('cost-modal-title').textContent = 'Laden...';
-            this.showModal('cost-form-modal');
-            cost = await DataManager.getCostById(costId);
-        } else {
-            // Sofort Modal anzeigen wenn aus Cache
-            this.showModal('cost-form-modal');
-        }
+        // Cost aus Cache holen
+        const cost = this.currentProjectManuelleKosten?.find(c => c.id === costId);
 
         if (!cost) {
             this.closeModal('cost-form-modal');
