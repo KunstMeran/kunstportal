@@ -939,8 +939,8 @@ const SupabaseDataAdapter = {
                 amount: parseFloat(costData.amount) || 0,
                 cost_type: (costData.type === 'effektiv' || costData.type === 'ist') ? 'IST' : 'Provisorisch',
                 date: costData.date || new Date().toISOString().split('T')[0],
-                supplier: costData.supplier || null,
-                invoice_number: costData.invoiceNumber || null,
+                supplier: costData.supplier || costData.datevLieferant || null,
+                invoice_number: costData.invoiceNumber || costData.invoice || null,
                 file_path: costData.filePath || null,
                 created_at: new Date().toISOString()
             };
@@ -967,9 +967,9 @@ const SupabaseDataAdapter = {
                 description: updates.description,
                 amount: parseFloat(updates.amount),
                 cost_type: (updates.type === 'effektiv' || updates.type === 'ist') ? 'IST' : 'Provisorisch',
-                date: updates.date,
-                supplier: updates.supplier,
-                invoice_number: updates.invoiceNumber,
+                date: updates.date || null,
+                supplier: updates.supplier || updates.datevLieferant || null,
+                invoice_number: updates.invoiceNumber || updates.invoice || null,
                 file_path: updates.filePath !== undefined ? updates.filePath : undefined
             };
 
