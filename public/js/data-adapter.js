@@ -96,6 +96,7 @@ const SupabaseDataAdapter = {
         DataManager.deleteCost = this.deleteCost.bind(this);
 
         DataManager.getCostById = this.getCostById.bind(this);
+        DataManager.updateCostFilePath = this.updateCostFilePath.bind(this);
 
         // Rechnungs-Funktionen überschreiben
         DataManager.addInvoice = this.addInvoice.bind(this);
@@ -997,6 +998,21 @@ const SupabaseDataAdapter = {
         } catch (error) {
             console.error('Fehler beim Löschen der Kosten:', error);
             return DataManager._deleteCostOriginal(costId);
+        }
+    },
+
+    /**
+     * Aktualisiert nur den file_path einer Kosten-Position
+     */
+    async updateCostFilePath(costId, filePath) {
+        try {
+            let updates = { file_path: filePath };
+            updates = await this.addUpdateMetadata(updates);
+            const data = await ApiClient.updateCost(costId, updates);
+            return data;
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren des file_path:', error);
+            throw error;
         }
     },
 

@@ -3166,6 +3166,12 @@ const App = {
         document.getElementById('cost-form-id').value = '';
         document.getElementById('cost-modal-title').textContent = 'Kosten erfassen';
 
+        // Anhang-Bereich zurücksetzen
+        document.getElementById('cost-existing-attachments').style.display = 'none';
+        document.getElementById('cost-attachments-list').innerHTML = '';
+        this.currentCostFilePath = null;
+        this.removeInvoiceFile();
+
         // Modal sofort anzeigen für bessere UX
         this.showModal('cost-form-modal');
 
@@ -3337,10 +3343,86 @@ const App = {
         document.getElementById('cost-invoice').value = cost.invoice || '';
         document.getElementById('cost-mwst-type').value = cost.mwstType || 'brutto_it';
 
+        // Vorhandene Anhänge anzeigen
+        this.displayExistingAttachments(cost);
+
         // Modus und Titel setzen
         this.setCostMode(mode);
         document.getElementById('cost-modal-title').textContent = isGeplant ? 'Geplante Kosten bearbeiten' : 'Kosten bearbeiten';
         this.updateMwstPreview();
+    },
+
+    /**
+     * Zeigt vorhandene Anhänge im Bearbeiten-Modal an
+     */
+    displayExistingAttachments: function(cost) {
+        const container = document.getElementById('cost-existing-attachments');
+        const list = document.getElementById('cost-attachments-list');
+
+        // Reset
+        list.innerHTML = '';
+        container.style.display = 'none';
+        this.currentCostFilePath = null;
+
+        const filePath = cost.file_path || cost.filePath;
+        if (!filePath) return;
+
+        this.currentCostFilePath = filePath;
+        container.style.display = 'block';
+
+        // Dateiname extrahieren
+        const fileName = filePath.split('/').pop() || 'Anhang';
+        const isPdf = fileName.toLowerCase().endsWith('.pdf');
+        const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(fileName);
+
+        list.innerHTML = `
+            <div style="display: flex; align-items: center; justify-content: space-between; padding: 0.5rem 0.75rem; background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 4px;">
+                <div style="display: flex; align-items: center; gap: 0.5rem; flex: 1; min-width: 0;">
+                    <span style="font-size: 1.2rem;">${isPdf ? '📄' : (isImage ? '🖼️' : '📎')}</span>
+                    <span style="font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(fileName)}</span>
+                </div>
+                <div style="display: flex; gap: 0.5rem; flex-shrink: 0;">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="App.previewCostAttachment('${escapeHtml(filePath)}')" title="Anzeigen">
+                        👁
+                    </button>
+                    <button type="button" class="btn btn-sm" style="background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.removeCostAttachment('${escapeHtml(cost.id)}', '${escapeHtml(filePath)}')" title="Entfernen">
+                        🗑
+                    </button>
+                </div>
+            </div>
+        `;
+    },
+
+    /**
+     * Zeigt Anhang-Preview an
+     */
+    previewCostAttachment: async function(filePath) {
+        await this.previewPdfFromStorage(filePath);
+    },
+
+    /**
+     * Entfernt einen Anhang von den Kosten
+     */
+    removeCostAttachment: async function(costId, filePath) {
+        if (!confirm('Anhang wirklich entfernen?')) return;
+
+        try {
+            // Datei vom Storage löschen
+            await StorageService.deleteFile(filePath);
+
+            // file_path in DB auf null setzen
+            await DataManager.updateCostFilePath(costId, null);
+
+            // UI aktualisieren
+            document.getElementById('cost-existing-attachments').style.display = 'none';
+            document.getElementById('cost-attachments-list').innerHTML = '';
+            this.currentCostFilePath = null;
+
+            this.showToast('Anhang entfernt', 'success');
+        } catch (error) {
+            console.error('Fehler beim Entfernen des Anhangs:', error);
+            this.showToast('Fehler beim Entfernen: ' + error.message, 'error');
+        }
     },
 
     /**

@@ -3679,17 +3679,27 @@
                         <input type="text" id="cost-invoice" class="form-control" id="cost-invoice-placeholder" placeholder="z.B. RG-2026-0123">
                     </div>
                     <div class="form-group" id="cost-pdf-group">
-                        <label class="form-label" id="cost-pdf-label">Rechnung (PDF)</label>
-                        <div id="invoice-upload-zone" class="upload-zone">
-                            <input type="file" id="invoice-file-input" accept=".pdf,application/pdf" style="display: none;">
-                            <div class="upload-content">
-                                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <label class="form-label" id="cost-pdf-label">Anhänge</label>
+
+                        <!-- Vorhandene Anhänge -->
+                        <div id="cost-existing-attachments" style="display: none; margin-bottom: 0.75rem;">
+                            <div style="font-size: 0.8rem; color: #666; margin-bottom: 0.5rem;">Vorhandene Dateien:</div>
+                            <div id="cost-attachments-list" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                                <!-- Wird dynamisch gefüllt -->
+                            </div>
+                        </div>
+
+                        <!-- Upload-Zone für neue Dateien -->
+                        <div id="invoice-upload-zone" class="upload-zone" style="min-height: 80px;">
+                            <input type="file" id="invoice-file-input" accept=".pdf,application/pdf,image/*" style="display: none;">
+                            <div class="upload-content" style="padding: 1rem;">
+                                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                                     <polyline points="17 8 12 3 7 8"></polyline>
                                     <line x1="12" y1="3" x2="12" y2="15"></line>
                                 </svg>
-                                <p data-i18n="modals.pdfDropOrClick">PDF hier ablegen oder klicken zum Auswählen</p>
-                                <small data-i18n="modals.maxSize">Maximale Größe: 10 MB</small>
+                                <p style="margin: 0.5rem 0 0.25rem 0; font-size: 0.9rem;">PDF/Bild hier ablegen oder klicken</p>
+                                <small style="color: #888;">Max. 10 MB</small>
                             </div>
                             <div id="invoice-file-preview" class="file-preview" style="display: none;">
                                 <span class="file-name"></span>
