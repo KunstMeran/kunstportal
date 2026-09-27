@@ -14410,11 +14410,11 @@ const App = {
 
     buchungenZuweisungData: [],
     filteredBuchungenZuweisung: [],
-    selectedBuchungId: null,
-    selectedMitgliedIds: [],  // Array für mehrere Mitglieder (max. 2)
+    selectedBuchungIds: [],  // Array für mehrere Buchungen
+    selectedMitgliedIds: [],  // Array für mehrere Mitglieder
 
     showBuchungenZuweisungModal: async function() {
-        this.selectedBuchungId = null;
+        this.selectedBuchungIds = [];
         this.selectedMitgliedIds = [];
         document.getElementById('zuweisung-preview').style.display = 'none';
         document.getElementById('buchung-search').value = '';
@@ -14475,19 +14475,23 @@ const App = {
 
         let html = '';
         this.filteredBuchungenZuweisung.forEach(b => {
-            const isSelected = this.selectedBuchungId === (b.rechnungId || b.id);
+            const buchungId = b.rechnungId || b.id;
+            const isSelected = this.selectedBuchungIds.includes(buchungId);
             const assignedClass = b.isAssigned ? 'background: #f0f0f0; color: #888;' : '';
             const selectedClass = isSelected ? 'background: #e3f2fd; border-left: 3px solid #3182ce;' : '';
             const assignedBadge = b.isAssigned ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">zugewiesen</span>' : '';
+            const betrag = b.betrag || 0;
+            const isRefund = betrag < 0;
+            const refundBadge = isRefund ? '<span style="background: #e74c3c; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">Rückzahlung</span>' : '';
 
             html += `
-                <div onclick="App.selectBuchungForZuweisung('${b.rechnungId || b.id}')"
+                <div onclick="App.selectBuchungForZuweisung('${buchungId}')"
                      style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${assignedClass} ${selectedClass}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="flex: 1;">
-                            <strong style="font-size: 0.9rem;">${b.buchungstext || b.beschreibung || 'Ohne Text'}</strong>${assignedBadge}
+                            <strong style="font-size: 0.9rem;">${b.buchungstext || b.beschreibung || 'Ohne Text'}</strong>${assignedBadge}${refundBadge}
                             <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                ${this.formatDate(b.buchungsdatum || b.belegdatum)} | ${this.formatCurrency(Math.abs(b.betrag || 0))}
+                                ${this.formatDate(b.buchungsdatum || b.belegdatum)} | ${this.formatCurrency(betrag)}
                             </div>
                         </div>
                     </div>
@@ -14571,7 +14575,19 @@ const App = {
     },
 
     selectBuchungForZuweisung: function(buchungId) {
-        this.selectedBuchungId = buchungId;
+        // Toggle-Logik: Wenn bereits ausgewählt, entfernen; sonst hinzufügen (max 10)
+        const index = this.selectedBuchungIds.indexOf(buchungId);
+        if (index > -1) {
+            // Buchung entfernen
+            this.selectedBuchungIds.splice(index, 1);
+        } else {
+            // Buchung hinzufügen (max 10)
+            if (this.selectedBuchungIds.length < 10) {
+                this.selectedBuchungIds.push(buchungId);
+            } else {
+                this.showToast('warning', 'Maximum erreicht', 'Maximal 10 Buchungen pro Zuweisung möglich');
+            }
+        }
         this.renderBuchungenZuweisungListe();
         this.updateZuweisungPreview();
     },
@@ -14597,18 +14613,28 @@ const App = {
     updateZuweisungPreview: function() {
         const preview = document.getElementById('zuweisung-preview');
 
-        if (this.selectedBuchungId && this.selectedMitgliedIds.length > 0) {
-            const buchung = this.buchungenZuweisungData.find(b => (b.rechnungId || b.id) === this.selectedBuchungId);
+        if (this.selectedBuchungIds.length > 0 && this.selectedMitgliedIds.length > 0) {
+            const buchungen = this.selectedBuchungIds
+                .map(id => this.buchungenZuweisungData.find(b => (b.rechnungId || b.id) === id))
+                .filter(Boolean);
             const mitglieder = this.selectedMitgliedIds.map(id => this.membersData.find(m => m.id === id)).filter(Boolean);
 
-            if (buchung && mitglieder.length > 0) {
-                // Negative Beträge (Rückzahlungen) beibehalten
-                const totalBetrag = buchung.betrag || 0;
+            if (buchungen.length > 0 && mitglieder.length > 0) {
+                // Gesamtbetrag aller Buchungen (inkl. negative für Rückzahlungen)
+                const totalBetrag = buchungen.reduce((sum, b) => sum + (b.betrag || 0), 0);
                 const betragProMitglied = totalBetrag / mitglieder.length;
-                const isRefund = totalBetrag < 0;
 
-                document.getElementById('selected-buchung-text').textContent =
-                    `${buchung.buchungstext || buchung.beschreibung || 'Ohne Text'} (${this.formatCurrency(totalBetrag)})${isRefund ? ' - Rückzahlung' : ''}`;
+                // Buchungen-Text
+                let buchungenText;
+                if (buchungen.length === 1) {
+                    const b = buchungen[0];
+                    const isRefund = (b.betrag || 0) < 0;
+                    buchungenText = `${b.buchungstext || b.beschreibung || 'Ohne Text'} (${this.formatCurrency(b.betrag || 0)})${isRefund ? ' - Rückzahlung' : ''}`;
+                } else {
+                    buchungenText = `${buchungen.length} Buchungen (Gesamt: ${this.formatCurrency(totalBetrag)})`;
+                }
+
+                document.getElementById('selected-buchung-text').textContent = buchungenText;
 
                 const mitgliederText = mitglieder.map(m =>
                     `${m.last_name}, ${m.first_name || ''}`
@@ -14627,42 +14653,47 @@ const App = {
     },
 
     confirmBuchungZuweisung: async function() {
-        if (!this.selectedBuchungId || this.selectedMitgliedIds.length === 0) {
-            alert('Bitte wählen Sie eine Buchung und mindestens ein Mitglied aus.');
+        if (this.selectedBuchungIds.length === 0 || this.selectedMitgliedIds.length === 0) {
+            alert('Bitte wählen Sie mindestens eine Buchung und ein Mitglied aus.');
             return;
         }
 
-        const buchung = this.buchungenZuweisungData.find(b => (b.rechnungId || b.id) === this.selectedBuchungId);
+        const buchungen = this.selectedBuchungIds
+            .map(id => this.buchungenZuweisungData.find(b => (b.rechnungId || b.id) === id))
+            .filter(Boolean);
         const mitglieder = this.selectedMitgliedIds.map(id => this.membersData.find(m => m.id === id)).filter(Boolean);
 
-        if (!buchung || mitglieder.length === 0) {
+        if (buchungen.length === 0 || mitglieder.length === 0) {
             alert('Fehler: Buchung oder Mitglied nicht gefunden.');
             return;
         }
 
         const year = parseInt(document.getElementById('members-filter-year')?.value || new Date().getFullYear());
-        // Negative Beträge (Rückzahlungen) beibehalten - kein Math.abs()
-        const totalBetrag = buchung.betrag || 0;
-        const betragProMitglied = totalBetrag / mitglieder.length;
 
         try {
-            // Für jedes Mitglied eine Zahlung erstellen
-            for (const mitglied of mitglieder) {
-                await DataManager.addMemberPayment({
-                    member_id: mitglied.id,
-                    year: year,
-                    amount: betragProMitglied,
-                    payment_date: buchung.datum || buchung.buchungsdatum || buchung.belegdatum || null,
-                    datev_buchung_id: buchung.rechnungId || buchung.id,
-                    datev_buchungstext: buchung.buchungstext || buchung.beschreibung || null
-                });
+            // Für jede Buchung und jedes Mitglied eine Zahlung erstellen
+            for (const buchung of buchungen) {
+                const betrag = buchung.betrag || 0;
+                const betragProMitglied = betrag / mitglieder.length;
+
+                for (const mitglied of mitglieder) {
+                    await DataManager.addMemberPayment({
+                        member_id: mitglied.id,
+                        year: year,
+                        amount: betragProMitglied,
+                        payment_date: buchung.datum || buchung.buchungsdatum || buchung.belegdatum || null,
+                        datev_buchung_id: buchung.rechnungId || buchung.id,
+                        datev_buchungstext: buchung.buchungstext || buchung.beschreibung || null
+                    });
+                }
             }
 
             const namen = mitglieder.map(m => m.last_name).join(' & ');
-            this.showToast('success', 'Zugewiesen', `Buchung wurde ${namen} zugewiesen`);
+            const buchungenText = buchungen.length === 1 ? 'Buchung' : `${buchungen.length} Buchungen`;
+            this.showToast('success', 'Zugewiesen', `${buchungenText} wurde ${namen} zugewiesen`);
 
             // Zurücksetzen
-            this.selectedBuchungId = null;
+            this.selectedBuchungIds = [];
             this.selectedMitgliedIds = [];
             document.getElementById('zuweisung-preview').style.display = 'none';
 
