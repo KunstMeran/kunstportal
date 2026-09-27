@@ -3352,8 +3352,18 @@ const App = {
         document.getElementById('cost-pl').value = cost.plCategory || '';
         document.getElementById('cost-description').value = cost.description;
         document.getElementById('cost-amount').value = cost.amount;
-        document.getElementById('cost-date').value = cost.date;
-        document.getElementById('cost-invoice').value = cost.invoice || '';
+
+        // Datum formatieren für input type="date" (YYYY-MM-DD)
+        let dateValue = '';
+        if (cost.date) {
+            const d = new Date(cost.date);
+            if (!isNaN(d.getTime())) {
+                dateValue = d.toISOString().split('T')[0];
+            }
+        }
+        document.getElementById('cost-date').value = dateValue;
+
+        document.getElementById('cost-invoice').value = cost.invoiceNumber || cost.invoice || '';
         document.getElementById('cost-mwst-type').value = cost.mwstType || 'brutto_it';
 
         // Vorhandene Anhänge anzeigen
@@ -8880,7 +8890,11 @@ const App = {
     formatDate: function(dateString) {
         if (!dateString) return '-';
         const date = new Date(dateString);
-        return date.toLocaleDateString('de-DE');
+        // Mit führenden Nullen: 01.02.2027 statt 1.2.2027
+        const day = String(date.getDate()).padStart(2, '0');
+        const month = String(date.getMonth() + 1).padStart(2, '0');
+        const year = date.getFullYear();
+        return `${day}.${month}.${year}`;
     },
 
     formatDateTime: function(dateTimeString) {
