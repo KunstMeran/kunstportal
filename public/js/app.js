@@ -3737,8 +3737,7 @@ const App = {
         });
 
         this.costLinkState.istCosts.forEach(c => {
-            const id = c.rechnungs_id || c.id;
-            c.isLinked = linkedIstIds.has(id);
+            c.isLinked = linkedIstIds.has(c.id);
         });
     },
 
@@ -3762,7 +3761,7 @@ const App = {
             if (filter === 'unlinked' && c.isLinked) return false;
             if (filter === 'linked' && !c.isLinked) return false;
             if (search) {
-                const searchStr = `${c.buchungstext || c.description || ''} ${c.lieferant || ''}`.toLowerCase();
+                const searchStr = `${c.beschreibung || c.description || ''} ${c.fornitore_name || ''}`.toLowerCase();
                 if (!searchStr.includes(search)) return false;
             }
             return true;
@@ -3811,7 +3810,7 @@ const App = {
             istContainer.innerHTML = '<p style="padding: 1rem; text-align: center; color: #666;">Keine IST-Kosten gefunden</p>';
         } else {
             istContainer.innerHTML = this.costLinkState.filteredIst.map(c => {
-                const id = String(c.rechnungs_id || c.id);
+                const id = String(c.id);
                 const isSelected = this.costLinkState.selectedIstIds.includes(id);
                 const linkedBadge = c.isLinked
                     ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">verknüpft</span>'
@@ -3827,9 +3826,9 @@ const App = {
                          style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${selectedStyle}">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                             <div style="flex: 1;">
-                                <strong>${this.escapeHtml(c.buchungstext || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
+                                <strong>${this.escapeHtml(c.beschreibung || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
                                 <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                    ${this.formatDate(c.belegdatum || c.date)} | ${c.lieferant || '-'} | ${this.formatCurrency(c.betrag || c.amount)}
+                                    ${this.formatDate(c.datum || c.date)} | ${c.fornitore_name || '-'} | ${this.formatCurrency(c.betrag || c.amount)}
                                 </div>
                             </div>
                         </div>
@@ -3880,7 +3879,7 @@ const App = {
                 .map(id => this.costLinkState.plannedCosts.find(c => c.id === id))
                 .filter(Boolean);
             const selectedIst = this.costLinkState.selectedIstIds
-                .map(id => this.costLinkState.istCosts.find(c => String(c.rechnungs_id || c.id) === id))
+                .map(id => this.costLinkState.istCosts.find(c => String(c.id) === id))
                 .filter(Boolean);
 
             // Preview-Text erstellen
@@ -3889,7 +3888,7 @@ const App = {
                 : `${selectedPlanned.length} Positionen (${this.formatCurrency(selectedPlanned.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0))})`;
 
             const istText = selectedIst.length === 1
-                ? `${selectedIst[0].buchungstext || selectedIst[0].description} (${this.formatCurrency(selectedIst[0].betrag || selectedIst[0].amount)})`
+                ? `${selectedIst[0].beschreibung || selectedIst[0].description} (${this.formatCurrency(selectedIst[0].betrag || selectedIst[0].amount)})`
                 : `${selectedIst.length} Positionen (${this.formatCurrency(selectedIst.reduce((s, c) => s + (parseFloat(c.betrag) || parseFloat(c.amount) || 0), 0))})`;
 
             document.getElementById('cost-link-preview-planned').textContent = plannedText;
@@ -3910,12 +3909,12 @@ const App = {
         const links = [];
         for (const plannedId of this.costLinkState.selectedPlannedIds) {
             for (const istId of this.costLinkState.selectedIstIds) {
-                const ist = this.costLinkState.istCosts.find(c => String(c.rechnungs_id || c.id) === istId);
+                const ist = this.costLinkState.istCosts.find(c => String(c.id) === istId);
                 if (ist) {
                     links.push({
                         planned_cost_id: plannedId,
-                        datev_booking_id: ist.rechnungs_id || null,
-                        actual_cost_id: ist.rechnungs_id ? null : ist.id,
+                        datev_booking_id: ist.id,
+                        actual_cost_id: null,
                         amount: parseFloat(ist.betrag || ist.amount) || 0
                     });
                 }

@@ -29,11 +29,11 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
         let istResult = { rows: [] };
         if (datevId) {
             istResult = await pool.query(`
-                SELECT rechnungs_id, projekt_id, betrag, buchungstext, belegdatum,
-                       lieferant, konto_nr, dokument_nr
+                SELECT id, projekt_id, betrag, beschreibung, datum,
+                       fornitore_name, konto_nr, dokument_nr
                 FROM datev_bookings
                 WHERE projekt_id = $1
-                ORDER BY belegdatum DESC
+                ORDER BY datum DESC
             `, [datevId]);
         }
 
@@ -67,11 +67,11 @@ router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read
         const result = await pool.query(`
             SELECT cl.*,
                    c.description as planned_description, c.amount as planned_amount,
-                   db.buchungstext as datev_text, db.betrag as datev_amount, db.belegdatum as datev_date,
+                   db.beschreibung as datev_text, db.betrag as datev_amount, db.datum as datev_date,
                    ac.description as actual_description, ac.amount as actual_amount
             FROM cost_links cl
             LEFT JOIN costs c ON cl.planned_cost_id = c.id
-            LEFT JOIN datev_bookings db ON cl.datev_booking_id = db.rechnungs_id
+            LEFT JOIN datev_bookings db ON cl.datev_booking_id = db.id
             LEFT JOIN costs ac ON cl.actual_cost_id = ac.id
             WHERE c.project_id = $1
             ORDER BY cl.created_at DESC
