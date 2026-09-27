@@ -3261,6 +3261,7 @@ const App = {
 
         // Versuche Cost aus Cache zu holen (viel schneller!)
         let cost = this.currentProjectManuelleKosten?.find(c => c.id === costId);
+        console.log('📋 Cost aus Cache:', cost ? { id: cost.id, plCategory: cost.plCategory, category: cost.category } : 'nicht gefunden');
 
         // Fallback: API-Call wenn nicht im Cache
         if (!cost) {
