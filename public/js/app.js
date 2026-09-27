@@ -1834,7 +1834,6 @@ const App = {
         // IST und Geplant pro PL berechnen
         const istByPl = { PL1: 0, PL2: 0, PL3: 0 };
         const geplantByPl = { PL1: 0, PL2: 0, PL3: 0 };
-        const verknuepftByPl = { PL1: 0, PL2: 0, PL3: 0 }; // Verknüpfte Beträge aus Geplant
 
         costs.forEach(c => {
             if (c.plCategory && istByPl.hasOwnProperty(c.plCategory)) {
@@ -1843,10 +1842,6 @@ const App = {
                 } else {
                     // provisorisch oder geplant
                     geplantByPl[c.plCategory] += c.amount || 0;
-                    // Verknüpfte Beträge hinzufügen
-                    if (linkSummary[c.id]) {
-                        verknuepftByPl[c.plCategory] += linkSummary[c.id].total || 0;
-                    }
                 }
             }
         });
@@ -1855,9 +1850,9 @@ const App = {
         const isPlBudgetOverTotal = gesamtBudget > 0 && totalPlBudget > gesamtBudget;
 
         const plData = [
-            { name: 'PL1 - Ausstellung', key: 'PL1', budget: budgetPl1, ist: istByPl.PL1, geplant: geplantByPl.PL1, verknuepft: verknuepftByPl.PL1, color: '#3498db' },
-            { name: 'PL2 - Kommunikation', key: 'PL2', budget: budgetPl2, ist: istByPl.PL2, geplant: geplantByPl.PL2, verknuepft: verknuepftByPl.PL2, color: '#9b59b6' },
-            { name: 'PL3 - Vermittlung', key: 'PL3', budget: budgetPl3, ist: istByPl.PL3, geplant: geplantByPl.PL3, verknuepft: verknuepftByPl.PL3, color: '#1abc9c' }
+            { name: 'PL1 - Ausstellung', key: 'PL1', budget: budgetPl1, ist: istByPl.PL1, geplant: geplantByPl.PL1, color: '#3498db' },
+            { name: 'PL2 - Kommunikation', key: 'PL2', budget: budgetPl2, ist: istByPl.PL2, geplant: geplantByPl.PL2, color: '#9b59b6' },
+            { name: 'PL3 - Vermittlung', key: 'PL3', budget: budgetPl3, ist: istByPl.PL3, geplant: geplantByPl.PL3, color: '#1abc9c' }
         ].filter(pl => pl.budget > 0); // Nur PLs mit Budget anzeigen
 
         if (plData.length === 0) {
@@ -1884,23 +1879,15 @@ const App = {
         `;
 
         plData.forEach(pl => {
-            // Geplant = Original-Planung, Verknüpft = davon bereits in IST gebucht
-            // Offen (nicht verknüpftes Geplant) = geplant - verknüpft
-            const offenGeplant = Math.max(0, pl.geplant - pl.verknuepft);
-            const verbraucht = pl.ist + offenGeplant; // IST + noch offene Planung
+            const verbraucht = pl.ist + pl.geplant;
             const remaining = pl.budget - verbraucht;
             const isOverBudget = remaining < 0;
 
-            // Prozente für Balken (IST + offene Planung)
+            // Prozente für Balken (IST + Geplant)
             const istProzent = pl.budget > 0 ? Math.min(Math.round((pl.ist / pl.budget) * 100), 100) : 0;
-            const offenGeplantProzent = pl.budget > 0 ? Math.min(Math.round((offenGeplant / pl.budget) * 100), 100 - istProzent) : 0;
+            const geplantProzent = pl.budget > 0 ? Math.min(Math.round((pl.geplant / pl.budget) * 100), 100 - istProzent) : 0;
 
             const budgetColor = isOverBudget ? '#e74c3c' : '#333';
-
-            // Verknüpfungs-Info wenn vorhanden
-            const verknuepftInfo = pl.verknuepft > 0
-                ? `<span style="color: #1565c0; font-size: 0.65rem; margin-left: 0.25rem;">(${this.formatCurrency(pl.verknuepft)} verknüpft)</span>`
-                : '';
 
             html += `
                 <div style="margin-bottom: 1.25rem;">
@@ -1910,11 +1897,11 @@ const App = {
                     </div>
                     <div style="background: #e9ecef; border-radius: 4px; height: 12px; overflow: hidden; display: flex;">
                         <div style="background: #e74c3c; height: 100%; width: ${istProzent}%;" title="IST: ${istProzent}%"></div>
-                        <div style="background: #f39c12; height: 100%; width: ${offenGeplantProzent}%;" title="Offen geplant: ${offenGeplantProzent}%"></div>
+                        <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="Geplant: ${geplantProzent}%"></div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.35rem; gap: 0.25rem 0.5rem;">
                         <span style="color: #e74c3c; white-space: nowrap;">IST ${this.formatCurrency(pl.ist)}</span>
-                        <span style="color: #f39c12; white-space: nowrap;">Geplant ${this.formatCurrency(pl.geplant)}${verknuepftInfo}</span>
+                        <span style="color: #f39c12; white-space: nowrap;">Geplant ${this.formatCurrency(pl.geplant)}</span>
                         <span style="color: ${isOverBudget ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">
                             ${isOverBudget ? 'Über ' : 'Frei '}${this.formatCurrency(Math.abs(remaining))}
                         </span>
