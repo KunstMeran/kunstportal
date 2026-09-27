@@ -3253,19 +3253,25 @@ const App = {
     },
 
     editCost: async function(costId) {
-        // Modal sofort anzeigen mit Ladeindikator
-        document.getElementById('cost-modal-title').textContent = 'Laden...';
-        document.getElementById('cost-form-id').value = '';
-        this.showModal('cost-form-modal');
-
         // Synchrone Daten sofort nutzen
         const costTypes = DataManager.getActiveCostTypes();
         const suppliers = DataManager.getActiveSuppliers();
         const projects = this.allProjectsUnfiltered || [];
         const datevLieferanten = this.cachedDatevLieferanten || [];
 
-        // Cost laden (einziger notwendiger API-Call)
-        const cost = await DataManager.getCostById(costId);
+        // Versuche Cost aus Cache zu holen (viel schneller!)
+        let cost = this.currentProjectManuelleKosten?.find(c => c.id === costId);
+
+        // Fallback: API-Call wenn nicht im Cache
+        if (!cost) {
+            // Modal mit Ladeindikator anzeigen nur wenn API-Call nötig
+            document.getElementById('cost-modal-title').textContent = 'Laden...';
+            this.showModal('cost-form-modal');
+            cost = await DataManager.getCostById(costId);
+        } else {
+            // Sofort Modal anzeigen wenn aus Cache
+            this.showModal('cost-form-modal');
+        }
 
         if (!cost) {
             this.closeModal('cost-form-modal');
