@@ -3595,15 +3595,11 @@ const App = {
         }
 
         this.hideModal('cost-form-modal');
+        this.showToast('Kosten gespeichert', 'success');
 
-        // View aktualisieren
+        // View aktualisieren - Kosten neu laden
         if (this.currentProjectId) {
-            this.filterProjectCosts();
-            const summary = DataManager.getProjectSummary(this.currentProjectId);
-            document.getElementById('fp-ist-total').textContent = this.formatCurrency(summary.ist);
-            document.getElementById('fp-prov-total').textContent = this.formatCurrency(summary.provisorisch);
-            document.getElementById('fp-available').textContent = this.formatCurrency(summary.verfuegbar);
-            this.loadCategoryBreakdown(this.currentProjectId);
+            await this.loadProjectCosts(this.currentProjectId);
         } else {
             this.filterCosts();
         }
