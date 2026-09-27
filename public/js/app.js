@@ -3792,9 +3792,9 @@ const App = {
                          style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${selectedStyle}">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                             <div style="flex: 1;">
-                                <strong>${this.escapeHtml(c.description || '-')}</strong>${selectionBadge}${linkedBadge}
+                                <strong>${escapeHtml(c.description || '-')}</strong>${selectionBadge}${linkedBadge}
                                 <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                    ${c.category || '-'} | ${this.formatCurrency(c.amount)}
+                                    ${c.category || '-'} | ${App.formatCurrency(c.amount)}
                                 </div>
                             </div>
                         </div>
@@ -3826,9 +3826,9 @@ const App = {
                          style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${selectedStyle}">
                         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                             <div style="flex: 1;">
-                                <strong>${this.escapeHtml(c.beschreibung || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
+                                <strong>${escapeHtml(c.beschreibung || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
                                 <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                    ${this.formatDate(c.datum || c.date)} | ${c.fornitore_name || '-'} | ${this.formatCurrency(c.betrag || c.amount)}
+                                    ${App.formatDate(c.datum || c.date)} | ${c.fornitore_name || '-'} | ${App.formatCurrency(c.betrag || c.amount)}
                                 </div>
                             </div>
                         </div>
