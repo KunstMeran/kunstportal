@@ -3457,7 +3457,14 @@ const App = {
         // Speichern und ID erhalten
         let savedCost;
         if (id) {
-            savedCost = await DataManager.updateCost(parseInt(id), costData);
+            // Prüfen ob ID eine UUID ist (enthält Bindestriche)
+            if (!id.includes('-')) {
+                // Alte numerische ID - nicht mehr unterstützt
+                this.showToast('Alte Daten können nicht bearbeitet werden. Bitte neu erstellen.', 'error');
+                this.closeModal('cost-form-modal');
+                return;
+            }
+            savedCost = await DataManager.updateCost(id, costData);
         } else {
             savedCost = await DataManager.addCost(costData);
         }
