@@ -3651,6 +3651,292 @@ const App = {
     },
 
     // ==========================================
+    // COST LINKS - Dual-Panel Verknüpfung
+    // ==========================================
+
+    // State für Cost Link Modal
+    costLinkState: {
+        projectId: null,
+        plannedCosts: [],
+        istCosts: [],
+        existingLinks: [],
+        filteredPlanned: [],
+        filteredIst: [],
+        selectedPlannedIds: [],
+        selectedIstIds: []
+    },
+
+    openCostLinkModal: async function(projectId) {
+        // Projektid übernehmen
+        this.costLinkState.projectId = projectId || this.currentProjectId;
+        this.costLinkState.selectedPlannedIds = [];
+        this.costLinkState.selectedIstIds = [];
+
+        // Filter zurücksetzen
+        const searchInput = document.getElementById('cost-link-search');
+        const filterSelect = document.getElementById('cost-link-filter');
+        if (searchInput) searchInput.value = '';
+        if (filterSelect) filterSelect.value = 'all';
+
+        // Preview verstecken
+        document.getElementById('cost-link-preview').style.display = 'none';
+
+        // Modal anzeigen
+        document.getElementById('cost-link-modal').classList.add('active');
+
+        // Daten laden
+        await this.loadCostLinkData();
+    },
+
+    hideCostLinkModal: function() {
+        document.getElementById('cost-link-modal').classList.remove('active');
+        this.costLinkState = {
+            projectId: null,
+            plannedCosts: [],
+            istCosts: [],
+            existingLinks: [],
+            filteredPlanned: [],
+            filteredIst: [],
+            selectedPlannedIds: [],
+            selectedIstIds: []
+        };
+    },
+
+    loadCostLinkData: async function() {
+        try {
+            // Daten parallel laden
+            const [costsData, links] = await Promise.all([
+                DataManager.getCostLinksForProject(this.costLinkState.projectId),
+                DataManager.getExistingCostLinks(this.costLinkState.projectId)
+            ]);
+
+            this.costLinkState.plannedCosts = costsData.planned || [];
+            this.costLinkState.istCosts = costsData.ist || [];
+            this.costLinkState.existingLinks = links || [];
+
+            // Items die bereits verknüpft sind markieren
+            this.markLinkedItems();
+
+            // Filter anwenden und rendern
+            this.filterCostLinkLists();
+        } catch (error) {
+            console.error('Fehler beim Laden der Kosten:', error);
+            this.showToast('Fehler beim Laden', 'error');
+        }
+    },
+
+    markLinkedItems: function() {
+        // Geplante IDs die bereits verknüpft sind
+        const linkedPlannedIds = new Set(this.costLinkState.existingLinks.map(l => l.planned_cost_id));
+        // IST IDs die bereits verknüpft sind
+        const linkedIstIds = new Set(this.costLinkState.existingLinks.map(l => l.datev_booking_id || l.actual_cost_id));
+
+        this.costLinkState.plannedCosts.forEach(c => {
+            c.isLinked = linkedPlannedIds.has(c.id);
+            c.linkCount = this.costLinkState.existingLinks.filter(l => l.planned_cost_id === c.id).length;
+        });
+
+        this.costLinkState.istCosts.forEach(c => {
+            const id = c.rechnungs_id || c.id;
+            c.isLinked = linkedIstIds.has(id);
+        });
+    },
+
+    filterCostLinkLists: function() {
+        const search = (document.getElementById('cost-link-search')?.value || '').toLowerCase();
+        const filter = document.getElementById('cost-link-filter')?.value || 'all';
+
+        // Geplante Kosten filtern
+        this.costLinkState.filteredPlanned = this.costLinkState.plannedCosts.filter(c => {
+            if (filter === 'unlinked' && c.isLinked) return false;
+            if (filter === 'linked' && !c.isLinked) return false;
+            if (search) {
+                const searchStr = `${c.description || ''} ${c.supplier || ''} ${c.category || ''}`.toLowerCase();
+                if (!searchStr.includes(search)) return false;
+            }
+            return true;
+        });
+
+        // IST Kosten filtern
+        this.costLinkState.filteredIst = this.costLinkState.istCosts.filter(c => {
+            if (filter === 'unlinked' && c.isLinked) return false;
+            if (filter === 'linked' && !c.isLinked) return false;
+            if (search) {
+                const searchStr = `${c.buchungstext || c.description || ''} ${c.lieferant || ''}`.toLowerCase();
+                if (!searchStr.includes(search)) return false;
+            }
+            return true;
+        });
+
+        this.renderCostLinkLists();
+    },
+
+    renderCostLinkLists: function() {
+        // Geplante Kosten rendern (links)
+        const plannedContainer = document.getElementById('cost-link-planned-list');
+        if (this.costLinkState.filteredPlanned.length === 0) {
+            plannedContainer.innerHTML = '<p style="padding: 1rem; text-align: center; color: #666;">Keine geplanten Kosten gefunden</p>';
+        } else {
+            plannedContainer.innerHTML = this.costLinkState.filteredPlanned.map(c => {
+                const isSelected = this.costLinkState.selectedPlannedIds.includes(c.id);
+                const linkedBadge = c.isLinked
+                    ? `<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${c.linkCount} verknüpft</span>`
+                    : '';
+                const selectedStyle = isSelected ? 'background: #fff3e0; border-left: 3px solid #f39c12;' : '';
+                const selectionIndex = this.costLinkState.selectedPlannedIds.indexOf(c.id);
+                const selectionBadge = isSelected
+                    ? `<span style="background: #f39c12; color: white; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${selectionIndex + 1}</span>`
+                    : '';
+
+                return `
+                    <div onclick="App.selectPlannedCost('${c.id}')"
+                         style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${selectedStyle}">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div style="flex: 1;">
+                                <strong>${this.escapeHtml(c.description || '-')}</strong>${selectionBadge}${linkedBadge}
+                                <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
+                                    ${c.category || '-'} | ${this.formatCurrency(c.amount)}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        document.getElementById('cost-link-planned-count').textContent = `(${this.costLinkState.filteredPlanned.length})`;
+
+        // IST Kosten rendern (rechts)
+        const istContainer = document.getElementById('cost-link-ist-list');
+        if (this.costLinkState.filteredIst.length === 0) {
+            istContainer.innerHTML = '<p style="padding: 1rem; text-align: center; color: #666;">Keine IST-Kosten gefunden</p>';
+        } else {
+            istContainer.innerHTML = this.costLinkState.filteredIst.map(c => {
+                const id = String(c.rechnungs_id || c.id);
+                const isSelected = this.costLinkState.selectedIstIds.includes(id);
+                const linkedBadge = c.isLinked
+                    ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">verknüpft</span>'
+                    : '';
+                const selectedStyle = isSelected ? 'background: #e8f5e9; border-left: 3px solid #27ae60;' : '';
+                const selectionIndex = this.costLinkState.selectedIstIds.indexOf(id);
+                const selectionBadge = isSelected
+                    ? `<span style="background: #27ae60; color: white; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${selectionIndex + 1}</span>`
+                    : '';
+
+                return `
+                    <div onclick="App.selectIstCost('${id}')"
+                         style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${selectedStyle}">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                            <div style="flex: 1;">
+                                <strong>${this.escapeHtml(c.buchungstext || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
+                                <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
+                                    ${this.formatDate(c.belegdatum || c.date)} | ${c.lieferant || '-'} | ${this.formatCurrency(c.betrag || c.amount)}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+        document.getElementById('cost-link-ist-count').textContent = `(${this.costLinkState.filteredIst.length})`;
+    },
+
+    selectPlannedCost: function(costId) {
+        const index = this.costLinkState.selectedPlannedIds.indexOf(costId);
+        if (index > -1) {
+            this.costLinkState.selectedPlannedIds.splice(index, 1);
+        } else {
+            if (this.costLinkState.selectedPlannedIds.length < 10) {
+                this.costLinkState.selectedPlannedIds.push(costId);
+            } else {
+                this.showToast('Maximum 10 Auswahl möglich', 'warning');
+            }
+        }
+        this.renderCostLinkLists();
+        this.updateCostLinkPreview();
+    },
+
+    selectIstCost: function(costId) {
+        const id = String(costId);
+        const index = this.costLinkState.selectedIstIds.indexOf(id);
+        if (index > -1) {
+            this.costLinkState.selectedIstIds.splice(index, 1);
+        } else {
+            if (this.costLinkState.selectedIstIds.length < 10) {
+                this.costLinkState.selectedIstIds.push(id);
+            } else {
+                this.showToast('Maximum 10 Auswahl möglich', 'warning');
+            }
+        }
+        this.renderCostLinkLists();
+        this.updateCostLinkPreview();
+    },
+
+    updateCostLinkPreview: function() {
+        const preview = document.getElementById('cost-link-preview');
+
+        if (this.costLinkState.selectedPlannedIds.length > 0 && this.costLinkState.selectedIstIds.length > 0) {
+            // Ausgewählte Items holen
+            const selectedPlanned = this.costLinkState.selectedPlannedIds
+                .map(id => this.costLinkState.plannedCosts.find(c => c.id === id))
+                .filter(Boolean);
+            const selectedIst = this.costLinkState.selectedIstIds
+                .map(id => this.costLinkState.istCosts.find(c => String(c.rechnungs_id || c.id) === id))
+                .filter(Boolean);
+
+            // Preview-Text erstellen
+            const plannedText = selectedPlanned.length === 1
+                ? `${selectedPlanned[0].description} (${this.formatCurrency(selectedPlanned[0].amount)})`
+                : `${selectedPlanned.length} Positionen (${this.formatCurrency(selectedPlanned.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0))})`;
+
+            const istText = selectedIst.length === 1
+                ? `${selectedIst[0].buchungstext || selectedIst[0].description} (${this.formatCurrency(selectedIst[0].betrag || selectedIst[0].amount)})`
+                : `${selectedIst.length} Positionen (${this.formatCurrency(selectedIst.reduce((s, c) => s + (parseFloat(c.betrag) || parseFloat(c.amount) || 0), 0))})`;
+
+            document.getElementById('cost-link-preview-planned').textContent = plannedText;
+            document.getElementById('cost-link-preview-ist').textContent = istText;
+            preview.style.display = 'block';
+        } else {
+            preview.style.display = 'none';
+        }
+    },
+
+    confirmCostLinks: async function() {
+        if (this.costLinkState.selectedPlannedIds.length === 0 || this.costLinkState.selectedIstIds.length === 0) {
+            this.showToast('Bitte mindestens eine Position auf jeder Seite auswählen', 'warning');
+            return;
+        }
+
+        // Alle Link-Kombinationen erstellen
+        const links = [];
+        for (const plannedId of this.costLinkState.selectedPlannedIds) {
+            for (const istId of this.costLinkState.selectedIstIds) {
+                const ist = this.costLinkState.istCosts.find(c => String(c.rechnungs_id || c.id) === istId);
+                if (ist) {
+                    links.push({
+                        planned_cost_id: plannedId,
+                        datev_booking_id: ist.rechnungs_id || null,
+                        actual_cost_id: ist.rechnungs_id ? null : ist.id,
+                        amount: parseFloat(ist.betrag || ist.amount) || 0
+                    });
+                }
+            }
+        }
+
+        try {
+            await DataManager.createBulkCostLinks(links);
+            this.showToast(`${links.length} Verknüpfung(en) erstellt`, 'success');
+
+            // Auswahl zurücksetzen und neu laden
+            this.costLinkState.selectedPlannedIds = [];
+            this.costLinkState.selectedIstIds = [];
+            await this.loadCostLinkData();
+
+        } catch (error) {
+            console.error('Fehler beim Erstellen der Verknüpfungen:', error);
+            this.showToast('Fehler beim Verknüpfen', 'error');
+        }
+    },
+
     // ==========================================
     // ZEITERFASSUNG
     // ==========================================
