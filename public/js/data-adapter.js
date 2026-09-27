@@ -723,6 +723,8 @@ const SupabaseDataAdapter = {
                     kostentypAm: b.kostentyp_am || null,
                     kostentypVon: b.kostentyp_von || null,
                     notizen: b.notizen || '',
+                    // PL-Kategorie (PL1, PL2, PL3)
+                    plCategory: b.pl_category || null,
                     // Änderungsdatum
                     updatedAt: b.updated_at || null,
                     // Audit-Felder für User-Tracking
