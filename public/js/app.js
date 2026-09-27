@@ -2309,11 +2309,15 @@ const App = {
 
             if (!aktionen) aktionen = '-';
 
-            // Verknüpft-Badge
+            // Verknüpft-Badge (klickbar wenn verknüpft)
             let verknuepftBadge = '';
             if (k.verknuepft) {
                 const count = k.verknuepftCount || 1;
-                verknuepftBadge = `<span class="badge" style="background: #e8f5e9; color: #2e7d32;" title="${count} Verknüpfung(en)">${Icons.link || '🔗'} ${count}</span>`;
+                const costId = k.costId || k.rechnungId || k.id;
+                const costType = k.typ === 'Geplant' ? 'planned' : (k.isDatev ? 'datev' : 'actual');
+                verknuepftBadge = `<span class="badge" style="background: #e8f5e9; color: #2e7d32; cursor: pointer;"
+                    title="Klicken um Verknüpfungen anzuzeigen"
+                    onclick="event.stopPropagation(); App.showCostLinkDetails('${costId}', '${costType}')">${Icons.link || '🔗'} ${count}</span>`;
             } else {
                 verknuepftBadge = '<span style="color: #ccc;">-</span>';
             }
@@ -4077,6 +4081,119 @@ const App = {
         } catch (error) {
             console.error('Fehler beim Erstellen der Verknüpfungen:', error);
             this.showToast('Fehler beim Verknüpfen', 'error');
+        }
+    },
+
+    /**
+     * Zeigt die Verknüpfungsdetails für eine Kosten-Position in einem Popup
+     */
+    showCostLinkDetails: function(costId, costType) {
+        const links = this.currentProjectCostLinks || [];
+
+        // Relevante Verknüpfungen finden
+        let relevantLinks = [];
+        if (costType === 'planned') {
+            relevantLinks = links.filter(l => String(l.planned_cost_id) === String(costId));
+        } else if (costType === 'datev') {
+            relevantLinks = links.filter(l => String(l.datev_booking_id) === String(costId));
+        } else if (costType === 'actual') {
+            relevantLinks = links.filter(l => String(l.actual_cost_id) === String(costId));
+        }
+
+        if (relevantLinks.length === 0) {
+            this.showToast('Keine Verknüpfungen gefunden', 'info');
+            return;
+        }
+
+        // Popup-Inhalt erstellen
+        let linksHtml = relevantLinks.map(link => {
+            const plannedDesc = link.planned_description || 'Geplante Kosten';
+            const plannedAmount = link.planned_amount ? this.formatCurrency(link.planned_amount) : '-';
+            const istDesc = link.datev_text || link.actual_description || 'IST-Kosten';
+            const istAmount = link.datev_amount || link.actual_amount;
+            const istAmountStr = istAmount ? this.formatCurrency(istAmount) : '-';
+            const istDate = link.datev_date ? this.formatDate(link.datev_date) : '';
+
+            return `
+                <div style="padding: 0.75rem; border: 1px solid #e0e0e0; border-radius: 6px; margin-bottom: 0.5rem; background: #fafafa;">
+                    <div style="display: flex; justify-content: space-between; align-items: flex-start;">
+                        <div style="flex: 1;">
+                            <div style="margin-bottom: 0.5rem;">
+                                <span style="color: #f39c12; font-weight: 500;">Geplant:</span>
+                                <span style="margin-left: 0.5rem;">${escapeHtml(plannedDesc)}</span>
+                                <span style="color: #666; margin-left: 0.5rem;">(${plannedAmount})</span>
+                            </div>
+                            <div>
+                                <span style="color: #27ae60; font-weight: 500;">IST:</span>
+                                <span style="margin-left: 0.5rem;">${escapeHtml(istDesc)}</span>
+                                <span style="color: #666; margin-left: 0.5rem;">(${istAmountStr})</span>
+                                ${istDate ? `<span style="color: #999; margin-left: 0.5rem; font-size: 0.85rem;">${istDate}</span>` : ''}
+                            </div>
+                        </div>
+                        <button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
+                            onclick="App.deleteCostLinkById(${link.id})" title="Verknüpfung löschen">
+                            ${Icons.delete || '🗑️'}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        // Modal anzeigen
+        const modalHtml = `
+            <div id="cost-link-details-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10000; display: flex; align-items: center; justify-content: center;">
+                <div style="background: white; border-radius: 8px; max-width: 600px; width: 90%; max-height: 80vh; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
+                    <div style="padding: 1rem; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: center;">
+                        <h3 style="margin: 0; font-size: 1.1rem;">Verknüpfungen (${relevantLinks.length})</h3>
+                        <button onclick="App.closeCostLinkDetailsModal()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666;">&times;</button>
+                    </div>
+                    <div style="padding: 1rem; overflow-y: auto; max-height: calc(80vh - 60px);">
+                        ${linksHtml}
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // Vorhandenes Modal entfernen falls vorhanden
+        const existing = document.getElementById('cost-link-details-modal');
+        if (existing) existing.remove();
+
+        // Modal einfügen
+        document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+        // Klick außerhalb schließt Modal
+        document.getElementById('cost-link-details-modal').addEventListener('click', (e) => {
+            if (e.target.id === 'cost-link-details-modal') {
+                this.closeCostLinkDetailsModal();
+            }
+        });
+    },
+
+    closeCostLinkDetailsModal: function() {
+        const modal = document.getElementById('cost-link-details-modal');
+        if (modal) modal.remove();
+    },
+
+    /**
+     * Löscht eine einzelne Verknüpfung nach ID
+     */
+    deleteCostLinkById: async function(linkId) {
+        if (!confirm('Verknüpfung wirklich löschen?')) return;
+
+        try {
+            await DataManager.deleteCostLink(linkId);
+            this.showToast('Verknüpfung gelöscht', 'success');
+
+            // Modal schließen
+            this.closeCostLinkDetailsModal();
+
+            // Projektdetails neu laden
+            if (this.currentProjectId) {
+                await this.loadProjectDetails(this.currentProjectId);
+            }
+        } catch (error) {
+            console.error('Fehler beim Löschen der Verknüpfung:', error);
+            this.showToast('Fehler beim Löschen', 'error');
         }
     },
 
