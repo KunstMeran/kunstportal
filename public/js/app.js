@@ -2253,7 +2253,7 @@ const App = {
                     aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="Bearbeiten">${Icons.edit}</button>`;
                 }
                 if (DataManager.hasDeleteAccess && DataManager.hasDeleteAccess('access_projekte')) {
-                    aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #fee; color: #c0392b; border: 1px solid #e74c3c;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="Löschen">${Icons.delete}</button>`;
+                    aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="Löschen">${Icons.delete}</button>`;
                 }
                 // Verknüpfungs-Button für geplante Kosten
                 if (k.typ === 'Geplant' && DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
@@ -3279,68 +3279,50 @@ const App = {
         document.getElementById('cost-form-id').value = '';
         this.showModal('cost-form-modal');
 
-        // Gecachte Daten nutzen wenn verfügbar, sonst parallel laden
+        // Synchrone Daten sofort nutzen
         const costTypes = DataManager.getActiveCostTypes();
         const suppliers = DataManager.getActiveSuppliers();
+        const projects = this.allProjectsUnfiltered || [];
+        const datevLieferanten = this.cachedDatevLieferanten || [];
 
-        // Nur Cost muss geladen werden - Projekte und Lieferanten aus Cache
+        // Cost laden (einziger notwendiger API-Call)
         const cost = await DataManager.getCostById(costId);
-        const projects = this.allProjectsUnfiltered || await DataManager.getProjects();
-        const datevLieferanten = this.cachedDatevLieferanten || await DataManager.getDatevLieferanten();
-
-        // Cache für nächstes Mal speichern
-        if (!this.cachedDatevLieferanten) {
-            this.cachedDatevLieferanten = datevLieferanten;
-        }
 
         if (!cost) {
             this.closeModal('cost-form-modal');
-            alert('Kosten konnten nicht gefunden werden.');
+            this.showToast('Kosten nicht gefunden', 'error');
             return;
         }
 
-        // Modus bestimmen (IST oder Geplant/Provisorisch)
+        // Modus bestimmen
         const isGeplant = cost.type === 'geplant' || cost.type === 'provisorisch';
         const mode = isGeplant ? 'geplant' : 'ist';
 
-        // Projekt-Dropdown befüllen
-        const projectSelect = document.getElementById('cost-project');
-        projectSelect.innerHTML = '';
-        projects.forEach(p => {
-            projectSelect.innerHTML += `<option value="${escapeHtml(p.id)}" ${p.id === cost.projectId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`;
-        });
+        // Dropdowns mit Arrays bauen (schneller als innerHTML += )
+        const projectOptions = projects.map(p =>
+            `<option value="${escapeHtml(p.id)}"${p.id === cost.projectId ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
+        ).join('');
+        document.getElementById('cost-project').innerHTML = projectOptions;
 
-        // Kategorie-Dropdown befüllen
-        const categorySelect = document.getElementById('cost-category');
-        categorySelect.innerHTML = '';
-        costTypes.forEach(ct => {
-            categorySelect.innerHTML += `<option value="${escapeHtml(ct.name)}" ${ct.name === cost.category ? 'selected' : ''}>${escapeHtml(ct.name)}</option>`;
-        });
+        const categoryOptions = costTypes.map(ct =>
+            `<option value="${escapeHtml(ct.name)}"${ct.name === cost.category ? ' selected' : ''}>${escapeHtml(ct.name)}</option>`
+        ).join('');
+        document.getElementById('cost-category').innerHTML = categoryOptions;
 
-        // Lieferant-Dropdown befüllen (Manuelle + DATEV-Lieferanten)
-        const supplierSelect = document.getElementById('cost-supplier');
-        supplierSelect.innerHTML = '<option value="">-- Kein Lieferant --</option>';
-
-        // DATEV-Lieferanten
+        // Lieferant-Dropdown
+        let supplierHtml = '<option value="">-- Kein Lieferant --</option>';
         if (datevLieferanten.length > 0) {
-            supplierSelect.innerHTML += '<optgroup label="DATEV-Lieferanten">';
-            datevLieferanten.forEach(l => {
-                const value = `datev_${escapeHtml(l.partitaIva)}`;
-                const selected = cost.supplierId === value ? 'selected' : '';
-                supplierSelect.innerHTML += `<option value="${value}" ${selected}>${escapeHtml(l.name)} (${escapeHtml(l.partitaIva)})</option>`;
-            });
-            supplierSelect.innerHTML += '</optgroup>';
+            supplierHtml += '<optgroup label="DATEV-Lieferanten">' + datevLieferanten.map(l => {
+                const value = `datev_${l.partitaIva}`;
+                return `<option value="${escapeHtml(value)}"${cost.supplierId === value ? ' selected' : ''}>${escapeHtml(l.name)} (${l.partitaIva})</option>`;
+            }).join('') + '</optgroup>';
         }
-
-        // Manuelle Lieferanten
         if (suppliers.length > 0) {
-            supplierSelect.innerHTML += '<optgroup label="Manuelle Lieferanten">';
-            suppliers.forEach(s => {
-                const selected = cost.supplierId === s.id ? 'selected' : '';
-                supplierSelect.innerHTML += `<option value="${escapeHtml(s.id)}" ${selected}>${escapeHtml(s.name)}</option>`;
-            });
-            supplierSelect.innerHTML += '</optgroup>';
+            supplierHtml += '<optgroup label="Manuelle Lieferanten">' + suppliers.map(s =>
+                `<option value="${escapeHtml(s.id)}"${cost.supplierId === s.id ? ' selected' : ''}>${escapeHtml(s.name)}</option>`
+            ).join('') + '</optgroup>';
         }
+        document.getElementById('cost-supplier').innerHTML = supplierHtml;
 
         // Formular-Felder setzen
         document.getElementById('cost-form-id').value = cost.id;
@@ -3352,12 +3334,9 @@ const App = {
         document.getElementById('cost-invoice').value = cost.invoice || '';
         document.getElementById('cost-mwst-type').value = cost.mwstType || 'brutto_it';
 
-        // Modus setzen (NACH dem Befüllen der Felder)
+        // Modus und Titel setzen
         this.setCostMode(mode);
-
-        // Titel setzen und Modal anzeigen
         document.getElementById('cost-modal-title').textContent = isGeplant ? 'Geplante Kosten bearbeiten' : 'Kosten bearbeiten';
-        this.showModal('cost-form-modal');
         this.updateMwstPreview();
     },
 
@@ -3610,7 +3589,9 @@ const App = {
 
         // Modal-Infos befüllen
         document.getElementById('cost-link-description').textContent = cost.description || '-';
-        document.getElementById('cost-link-category').textContent = cost.category || '-';
+        // Kategorie: Erste Buchstabe groß
+        const categoryDisplay = cost.category ? cost.category.charAt(0).toUpperCase() + cost.category.slice(1) : '-';
+        document.getElementById('cost-link-category').textContent = categoryDisplay;
         document.getElementById('cost-link-pl').textContent = cost.plCategory || cost.pl_category || '-';
         document.getElementById('cost-link-amount').textContent = this.formatBudgetValue(this.costLinkContext.plannedAmount) + ' €';
 
