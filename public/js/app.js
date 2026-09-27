@@ -1396,8 +1396,8 @@ const App = {
             // Kategorie-Zusammenfassung berechnen und anzeigen
             this.renderCategoryBreakdown(projektRechnungen);
 
-            // PL-Budget-Übersicht anzeigen
-            this.renderPlBudgetBreakdown(project, manuelleKosten);
+            // PL-Budget-Übersicht anzeigen (manuelle Kosten + DATEV-Buchungen)
+            this.renderPlBudgetBreakdown(project, manuelleKosten, projektRechnungen);
 
             // Verknüpfungen für dieses Projekt laden
             let costLinks = [];
@@ -1822,7 +1822,7 @@ const App = {
     /**
      * Rendert die PL-Budget-Übersicht mit Verbrauch (IST/Geplant/Frei Balken)
      */
-    renderPlBudgetBreakdown: async function(project, costs) {
+    renderPlBudgetBreakdown: async function(project, costs, datevRechnungen = []) {
         const container = document.getElementById('fp-pl-budget-breakdown');
         const card = document.getElementById('fp-pl-budget-card');
         if (!container) return;
@@ -1844,6 +1844,7 @@ const App = {
         const istByPl = { PL1: 0, PL2: 0, PL3: 0 };
         const geplantByPl = { PL1: 0, PL2: 0, PL3: 0 };
 
+        // Manuelle Kosten zählen
         costs.forEach(c => {
             if (c.plCategory && istByPl.hasOwnProperty(c.plCategory)) {
                 if (c.type === 'ist' || c.type === 'effektiv') {
@@ -1852,6 +1853,13 @@ const App = {
                     // provisorisch oder geplant
                     geplantByPl[c.plCategory] += c.amount || 0;
                 }
+            }
+        });
+
+        // DATEV-Buchungen mit PL zählen (sind immer IST)
+        datevRechnungen.forEach(r => {
+            if (r.plCategory && istByPl.hasOwnProperty(r.plCategory)) {
+                istByPl[r.plCategory] += r.betrag || 0;
             }
         });
 
@@ -2065,6 +2073,7 @@ const App = {
                     invoiceId: r.invoiceId || null,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    plCategory: r.plCategory || null,
                     created_by: r.created_by,
                     created_at: r.created_at,
                     updated_by: r.updated_by,
@@ -2091,6 +2100,7 @@ const App = {
                     costId: k.id,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    plCategory: k.plCategory || null,
                     created_by: k.created_by,
                     created_at: k.created_at,
                     updated_by: k.updated_by,
@@ -2117,6 +2127,7 @@ const App = {
                     costId: k.id,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    plCategory: k.plCategory || null,
                     created_by: k.created_by,
                     created_at: k.created_at,
                     updated_by: k.updated_by,
@@ -2133,6 +2144,10 @@ const App = {
                 case 'datum':
                     valA = a.datum || '';
                     valB = b.datum || '';
+                    break;
+                case 'pl':
+                    valA = a.plCategory || '';
+                    valB = b.plCategory || '';
                     break;
                 case 'quelle':
                     valA = a.quelle || '';
@@ -2195,7 +2210,7 @@ const App = {
         const totalItems = this.allProjectCosts.length;
 
         if (totalItems === 0) {
-            tbody.innerHTML = '<tr><td colspan="13" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="14" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
             this.updateCostsPagination(0, 0, 0);
             return;
         }
@@ -2313,10 +2328,32 @@ const App = {
                 bearbeiterInfo = `<span style="font-size: 0.7rem; color: #888;">${userName}<br>${shortDate}</span>`;
             }
 
+            // PL-Dropdown für DATEV-Buchungen, Badge für manuelle Kosten
+            let plCell = '';
+            if (k.isDatev) {
+                // DATEV: editierbarer Dropdown
+                const plValue = k.plCategory || '';
+                plCell = `
+                    <select class="form-control" style="padding: 0.15rem; font-size: 0.75rem; min-width: 55px;"
+                            onchange="App.updateDatevPlCategory(${k.rechnungId}, this.value)">
+                        <option value="" ${!plValue ? 'selected' : ''}>-</option>
+                        <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''}>PL1</option>
+                        <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''}>PL2</option>
+                        <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''}>PL3</option>
+                    </select>`;
+            } else {
+                // Manuell: nur Badge anzeigen (editierbar über Edit-Button)
+                const plValue = k.plCategory || '';
+                plCell = plValue
+                    ? `<span class="badge" style="background: #e3f2fd; color: #1976d2;">${plValue}</span>`
+                    : '<span style="color: #ccc;">-</span>';
+            }
+
             row.innerHTML = `
                 <td><input type="checkbox" class="cost-checkbox" data-id="${k.id}" ${isSelected ? 'checked' : ''} onchange="App.toggleCostSelection('${k.id}')"></td>
                 <td style="color: #999; font-size: 0.85rem;">${globalIndex}</td>
                 <td>${this.formatDate(k.datum)}</td>
+                <td>${plCell}</td>
                 <td>${quelleBadge}</td>
                 <td>${escapeHtml(k.lieferant)}</td>
                 <td>${escapeHtml(k.beschreibung)}</td>
@@ -2344,7 +2381,7 @@ const App = {
                 const istRow = document.createElement('tr');
                 istRow.style.background = '#fef3f3';
                 istRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
+                    <td colspan="12" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
                     <td style="text-align: right; font-weight: 600; color: #e74c3c;">${this.formatCurrency(istSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2356,7 +2393,7 @@ const App = {
                 const geplantRow = document.createElement('tr');
                 geplantRow.style.background = '#fffbf0';
                 geplantRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
+                    <td colspan="12" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
                     <td style="text-align: right; font-weight: 600; color: #f57f17;">${this.formatCurrency(geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2369,7 +2406,7 @@ const App = {
                 sumRow.style.background = '#f8f9fa';
                 sumRow.style.fontWeight = '600';
                 sumRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">Gesamt (IST + Geplant):</td>
+                    <td colspan="12" style="text-align: right;">Gesamt (IST + Geplant):</td>
                     <td style="text-align: right;">${this.formatCurrency(istSumme + geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2676,6 +2713,7 @@ const App = {
             const kostentypName = b.kostentyp ? DataManager.getKostentypName(b.kostentyp) : null;
             return {
                 id: 'datev_' + b.id,
+                datevId: b.id, // Original DATEV-Buchungs-ID für Updates
                 date: b.datum,
                 category: kostentypName || 'Nicht zugeordnet',
                 categoryId: b.kostentyp,
@@ -2685,7 +2723,8 @@ const App = {
                 isDatev: true,
                 lieferant: b.fornitoreName || b.partitaIva || '-',
                 dokumentNr: b.dokumentNr,
-                rechnungId: b.rechnungId
+                rechnungId: b.rechnungId,
+                plCategory: b.plCategory || null // PL-Kategorie für DATEV-Buchungen
             };
         });
 
@@ -2719,8 +2758,18 @@ const App = {
                 const categoryStyle = cost.categoryId
                     ? ''
                     : 'background: #fff3e0; color: #e65100;';
+                const plValue = cost.plCategory || '';
                 row.innerHTML = `
                     <td>${this.formatDate(cost.date)}</td>
+                    <td>
+                        <select class="form-control" style="padding: 0.25rem; font-size: 0.85rem; min-width: 70px;"
+                                onchange="App.updateDatevPlCategory(${cost.datevId}, this.value)">
+                            <option value="" ${!plValue ? 'selected' : ''}>-</option>
+                            <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''}>PL1</option>
+                            <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''}>PL2</option>
+                            <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''}>PL3</option>
+                        </select>
+                    </td>
                     <td>
                         <span class="badge" style="${categoryStyle || 'background: #e8f5e9; color: #2e7d32;'}">${cost.category}</span>
                     </td>
@@ -2737,8 +2786,12 @@ const App = {
             } else {
                 // Manuelle Kosten
                 const supplier = cost.supplierId ? DataManager.getSupplierById(cost.supplierId) : null;
+                const manualPlValue = cost.plCategory || '';
                 row.innerHTML = `
                     <td>${this.formatDate(cost.date)}</td>
+                    <td>
+                        <span class="badge" style="background: #e3f2fd; color: #1976d2;">${manualPlValue || '-'}</span>
+                    </td>
                     <td>${cost.category}</td>
                     <td>${supplier ? escapeHtml(supplier.name) : '-'}</td>
                     <td>${escapeHtml(cost.description)}</td>
@@ -2753,10 +2806,10 @@ const App = {
                             <button class="btn btn-sm btn-convert" onclick="App.showConvertModal(${cost.id})">In IST</button>
                         ` : ''}
                         ${DataManager.hasWriteAccess('access_projekte') ? `
-                            <button class="btn btn-sm btn-primary" onclick="App.editCost(${cost.id})">Edit</button>
+                            <button class="btn btn-sm btn-primary" onclick="App.editCost('${cost.id}')">Edit</button>
                         ` : ''}
                         ${DataManager.hasDeleteAccess('access_projekte') ? `
-                            <button class="btn btn-sm btn-danger" onclick="App.deleteCostFromProject(${cost.id})">X</button>
+                            <button class="btn btn-sm btn-danger" onclick="App.deleteCostFromProject('${cost.id}')">X</button>
                         ` : ''}
                     </td>
                 `;
@@ -2765,7 +2818,24 @@ const App = {
         });
 
         if (allCosts.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666;">Keine Kosten gefunden</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666;">Keine Kosten gefunden</td></tr>';
+        }
+    },
+
+    /**
+     * Aktualisiert die PL-Kategorie einer DATEV-Buchung
+     */
+    updateDatevPlCategory: async function(datevId, plCategory) {
+        try {
+            await ApiClient.updateDatevBooking(datevId, { pl_category: plCategory || null });
+            this.showToast('PL aktualisiert', 'success');
+            // Budget-Breakdown aktualisieren
+            if (this.currentProject) {
+                this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], this.currentProjectRechnungen || []);
+            }
+        } catch (error) {
+            console.error('Fehler beim Aktualisieren des PL:', error);
+            this.showToast('Fehler beim Speichern', 'error');
         }
     },
 
