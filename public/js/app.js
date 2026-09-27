@@ -4175,16 +4175,55 @@ const App = {
     },
 
     /**
-     * Löscht eine einzelne Verknüpfung nach ID
+     * Zeigt Bestätigungs-Dialog zum Löschen einer Verknüpfung
      */
-    deleteCostLinkById: async function(linkId) {
-        if (!confirm('Verknüpfung wirklich löschen?')) return;
+    deleteCostLinkById: function(linkId) {
+        // Custom Confirm Dialog erstellen
+        const confirmHtml = `
+            <div id="cost-link-confirm-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 10001; display: flex; align-items: center; justify-content: center;">
+                <div style="background: white; border-radius: 12px; max-width: 400px; width: 90%; padding: 1.5rem; box-shadow: 0 4px 20px rgba(0,0,0,0.3); text-align: center;">
+                    <div style="font-size: 2.5rem; margin-bottom: 1rem;">🔗</div>
+                    <h3 style="margin: 0 0 0.5rem 0; font-size: 1.2rem; color: #333;">Verknüpfung löschen?</h3>
+                    <p style="color: #666; margin: 0 0 1.5rem 0; font-size: 0.95rem;">Diese Verknüpfung wird dauerhaft entfernt.</p>
+                    <div style="display: flex; gap: 0.75rem; justify-content: center;">
+                        <button onclick="App.closeCostLinkConfirmModal()"
+                            style="padding: 0.6rem 1.5rem; border: 1px solid #ddd; background: #f5f5f5; border-radius: 6px; cursor: pointer; font-size: 0.95rem; color: #666;">
+                            Abbrechen
+                        </button>
+                        <button onclick="App.executeDeleteCostLink('${linkId}')"
+                            style="padding: 0.6rem 1.5rem; border: none; background: #e74c3c; color: white; border-radius: 6px; cursor: pointer; font-size: 0.95rem; font-weight: 500;">
+                            Löschen
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        // Vorhandenes Confirm-Modal entfernen falls vorhanden
+        const existing = document.getElementById('cost-link-confirm-modal');
+        if (existing) existing.remove();
+
+        // Modal einfügen
+        document.body.insertAdjacentHTML('beforeend', confirmHtml);
+    },
+
+    closeCostLinkConfirmModal: function() {
+        const modal = document.getElementById('cost-link-confirm-modal');
+        if (modal) modal.remove();
+    },
+
+    /**
+     * Führt das Löschen einer Verknüpfung aus
+     */
+    executeDeleteCostLink: async function(linkId) {
+        // Confirm-Modal schließen
+        this.closeCostLinkConfirmModal();
 
         try {
             await DataManager.deleteCostLink(linkId);
             this.showToast('Verknüpfung gelöscht', 'success');
 
-            // Modal schließen
+            // Details-Modal schließen
             this.closeCostLinkDetailsModal();
 
             // Projektdetails neu laden
