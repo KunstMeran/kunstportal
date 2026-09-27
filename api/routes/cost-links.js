@@ -8,13 +8,13 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
     const { projectId } = req.params;
 
     try {
-        // Get planned costs (type = 'geplant' or 'provisorisch')
+        // Get planned costs (cost_type = 'Provisorisch' - in DB as uppercase)
         const plannedResult = await pool.query(`
             SELECT id, project_id, description, amount, category, cost_type, date, supplier, pl_category
             FROM costs
             WHERE project_id = $1
               AND deleted_at IS NULL
-              AND (cost_type = 'geplant' OR cost_type = 'provisorisch')
+              AND cost_type = 'Provisorisch'
             ORDER BY date DESC, created_at DESC
         `, [projectId]);
 
@@ -37,13 +37,13 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
             `, [datevId]);
         }
 
-        // Also get manual IST costs from costs table
+        // Also get manual IST costs from costs table (cost_type = 'IST' in DB)
         const manualIstResult = await pool.query(`
             SELECT id, project_id, description, amount, category, cost_type, date, supplier
             FROM costs
             WHERE project_id = $1
               AND deleted_at IS NULL
-              AND cost_type = 'ist'
+              AND cost_type = 'IST'
             ORDER BY date DESC
         `, [projectId]);
 
