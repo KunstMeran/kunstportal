@@ -3597,9 +3597,9 @@ const App = {
         this.hideModal('cost-form-modal');
         this.showToast('Kosten gespeichert', 'success');
 
-        // View aktualisieren - Kosten neu laden
+        // View aktualisieren - Projekt-Ansicht komplett neu laden
         if (this.currentProjectId) {
-            await this.loadProjectCosts(this.currentProjectId);
+            await this.openProjectFullpage(this.currentProjectId);
         } else {
             this.filterCosts();
         }
