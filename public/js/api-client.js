@@ -827,6 +827,27 @@ const ApiClient = {
         return this.getFileUrl(path);
     },
 
+    // ========== COST LINKS ==========
+
+    async getCostLinksForProject(projectId) {
+        return await this.request(`/cost-links/project/${projectId}`);
+    },
+
+    async getExistingCostLinks(projectId) {
+        return await this.request(`/cost-links/links/${projectId}`);
+    },
+
+    async createBulkCostLinks(links) {
+        return await this.request('/cost-links/bulk', {
+            method: 'POST',
+            body: JSON.stringify({ links }),
+        });
+    },
+
+    async deleteCostLink(linkId) {
+        return await this.request(`/cost-links/${linkId}`, { method: 'DELETE' });
+    },
+
     // ========== HEALTH CHECK ==========
 
     async healthCheck() {
