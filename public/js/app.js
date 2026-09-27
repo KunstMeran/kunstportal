@@ -3312,16 +3312,24 @@ const App = {
 
         // Kategorie-Vergleich case-insensitive (DB speichert lowercase)
         const costCategory = (cost.category || '').toLowerCase().trim();
-        console.log('📋 Kategorie aus DB:', cost.category, '→ normalisiert:', costCategory);
-        console.log('📋 Verfügbare Kostentypen:', costTypes.map(ct => ct.name));
 
-        const categoryOptions = costTypes.map(ct => {
-            const ctNameLower = ct.name.toLowerCase().trim();
-            const isSelected = ctNameLower === costCategory;
-            if (isSelected) console.log('✅ Match gefunden:', ct.name);
+        // Prüfen ob Kategorie in verfügbaren Kostentypen existiert
+        const matchingType = costTypes.find(ct => ct.name.toLowerCase().trim() === costCategory);
+
+        let categoryOptionsHtml = '';
+
+        // Wenn keine Übereinstimmung, alte Kategorie als erste Option anzeigen
+        if (!matchingType && costCategory) {
+            const displayCategory = cost.category.charAt(0).toUpperCase() + cost.category.slice(1);
+            categoryOptionsHtml = `<option value="${escapeHtml(cost.category)}" selected>${escapeHtml(displayCategory)} (nicht mehr verfügbar)</option>`;
+        }
+
+        categoryOptionsHtml += costTypes.map(ct => {
+            const isSelected = matchingType && ct.name.toLowerCase().trim() === costCategory;
             return `<option value="${escapeHtml(ct.name)}"${isSelected ? ' selected' : ''}>${escapeHtml(ct.name)}</option>`;
         }).join('');
-        document.getElementById('cost-category').innerHTML = categoryOptions;
+
+        document.getElementById('cost-category').innerHTML = categoryOptionsHtml;
 
         // Lieferant-Dropdown
         let supplierHtml = '<option value="">-- Kein Lieferant --</option>';
