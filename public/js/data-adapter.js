@@ -1146,18 +1146,14 @@ const SupabaseDataAdapter = {
     },
 
     mapCategoryToSupabase(category) {
-        const categoryMap = {
-            'personal': 'Personal',
-            'material': 'Material',
-            'dienstleistungen': 'Dienstleistungen',
-            'reise': 'Reise',
-            'sonstiges': 'Sonstiges'
-        };
-        return categoryMap[category?.toLowerCase()] || 'Sonstiges';
+        // Kategorie direkt durchgeben - die neuen Kategorien haben bereits den richtigen Namen
+        // (z.B. "Künstlerhonorare", "Produktionskosten", etc.)
+        return category || 'Sonstiges';
     },
 
     mapCategoryFromSupabase(category) {
-        return category?.toLowerCase() || 'sonstiges';
+        // Kategorie direkt zurückgeben (nicht mehr lowercase konvertieren)
+        return category || 'Sonstiges';
     },
 
     /**

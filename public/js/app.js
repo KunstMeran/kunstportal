@@ -14564,19 +14564,17 @@ const App = {
     },
 
     selectMitgliedForZuweisung: function(mitgliedId) {
-        // Toggle-Logik: Wenn bereits ausgewählt, entfernen; sonst hinzufügen (max 2)
+        // Toggle-Logik: Wenn bereits ausgewählt, entfernen; sonst hinzufügen (max 10)
         const index = this.selectedMitgliedIds.indexOf(mitgliedId);
         if (index > -1) {
             // Mitglied entfernen
             this.selectedMitgliedIds.splice(index, 1);
         } else {
-            // Mitglied hinzufügen (max 2)
-            if (this.selectedMitgliedIds.length < 2) {
+            // Mitglied hinzufügen (max 10)
+            if (this.selectedMitgliedIds.length < 10) {
                 this.selectedMitgliedIds.push(mitgliedId);
             } else {
-                // Wenn bereits 2, das erste durch das neue ersetzen
-                this.selectedMitgliedIds.shift();
-                this.selectedMitgliedIds.push(mitgliedId);
+                this.showToast('warning', 'Maximum erreicht', 'Maximal 10 Mitglieder pro Buchung möglich');
             }
         }
         this.renderMitgliederZuweisungListe();
