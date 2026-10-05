@@ -44,13 +44,25 @@ router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req
             values.push(kontrolliert === 'true');
             conditions.push(`kontrolliert = $${values.length}`);
         }
-        if (partita_iva) {
-            values.push(partita_iva);
-            conditions.push(`partita_iva = $${values.length}`);
+        // partita_iva / dokument_nr: Ein LEERER Wert ('') heißt "ohne Partita IVA" bzw. "ohne Rechnungsnr."
+        // – NICHT "Filter ignorieren". Sonst trifft z.B. die Suche nach einer Rechnung ohne Partita IVA
+        // alle Buchungen mit derselben Rechnungsnummer, auch die von anderen Lieferanten
+        // (Projekt zuweisen, Archivieren, Löschen, ... würden dann zu viele Buchungen ändern).
+        if (partita_iva !== undefined) {
+            if (partita_iva === '') {
+                conditions.push(`(partita_iva IS NULL OR partita_iva = '')`);
+            } else {
+                values.push(partita_iva);
+                conditions.push(`partita_iva = $${values.length}`);
+            }
         }
-        if (dokument_nr) {
-            values.push(dokument_nr);
-            conditions.push(`dokument_nr = $${values.length}`);
+        if (dokument_nr !== undefined) {
+            if (dokument_nr === '') {
+                conditions.push(`(dokument_nr IS NULL OR dokument_nr = '')`);
+            } else {
+                values.push(dokument_nr);
+                conditions.push(`dokument_nr = $${values.length}`);
+            }
         }
 
         if (conditions.length > 0) {
