@@ -129,16 +129,23 @@ const Auth = {
             console.error('Backend Logout Error:', error);
         }
 
-        // MSAL Logout (optional - räumt nur den lokalen Cache auf)
-        if (this.msalInstance) {
-            const accounts = this.msalInstance.getAllAccounts();
-            if (accounts.length > 0) {
-                this.msalInstance.clearCache();
-            }
+        // MSAL-Cache lokal leeren (MSAL 2.x hat kein clearCache() – Einträge liegen im sessionStorage)
+        try {
+            Object.keys(sessionStorage)
+                .filter(k => k.startsWith('msal.') || k.includes('login.windows.net') || k.includes('login.microsoftonline.com'))
+                .forEach(k => sessionStorage.removeItem(k));
+        } catch (error) {
+            console.error('MSAL Cache Error:', error);
         }
 
         // Lokale Session löschen
-        DataManager.clearSession();
+        try {
+            DataManager.clearSession();
+        } catch (error) {
+            console.error('Session Clear Error:', error);
+        }
+
+        // Immer zur Login-Seite – auch wenn oben etwas schiefgeht
         window.location.href = 'index.html';
     },
 
