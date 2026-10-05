@@ -960,7 +960,8 @@ const translations_it = {
         categories: "Categorie",
         chartOfAccounts: "Piano dei conti",
         balanceSheet: "Bilancio/C.E.",
-        visitors: "Visitatori"
+        visitors: "Visitatori",
+        liquidity: "Liquidità"
     },
 
     // Budget tabs

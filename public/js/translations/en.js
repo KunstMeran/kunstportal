@@ -960,7 +960,8 @@ const translations_en = {
         categories: "Categories",
         chartOfAccounts: "Chart of Accounts",
         balanceSheet: "Balance Sheet/P&L",
-        visitors: "Visitors"
+        visitors: "Visitors",
+        liquidity: "Liquidity"
     },
 
     // Budget tabs

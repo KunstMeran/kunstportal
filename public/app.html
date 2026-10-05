@@ -1933,6 +1933,7 @@
                         <button class="btn reporting-tab-btn" data-tab="4" onclick="App.showReportingTab(4)">5. <span data-i18n="reportingTabs.chartOfAccounts">Kontenplan</span></button>
                         <button class="btn reporting-tab-btn" data-tab="5" onclick="App.showReportingTab(5)">6. <span data-i18n="reportingTabs.balanceSheet">Bilanz/GuV</span></button>
                         <button class="btn reporting-tab-btn" data-tab="6" onclick="App.showReportingTab(6)">7. <span data-i18n="reportingTabs.visitors">Besucher</span></button>
+                        <button class="btn reporting-tab-btn" data-tab="7" onclick="App.showReportingTab(7)">8. <span data-i18n="reportingTabs.liquidity">Liquidität</span></button>
                     </div>
                     <button class="btn btn-outline" onclick="App.nextReportingTab()" id="reporting-next-btn" style="padding: 0.5rem 1rem; font-size: 1.5rem; line-height: 1;">
                         &#8594;
@@ -1941,7 +1942,7 @@
 
                 <!-- Seiten-Indikator -->
                 <div style="text-align: center; margin-bottom: 1rem; color: #666; font-size: 0.9rem;">
-                    <span id="reporting-page-indicator">Seite 1 von 7</span>
+                    <span id="reporting-page-indicator">Seite 1 von 8</span>
                 </div>
 
                 <!-- TAB 1: Projektübersicht -->
@@ -2317,6 +2318,72 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- TAB 8: Liquidität -->
+                <div class="reporting-tab-content hidden" id="reporting-tab-7">
+                    <div class="card" style="margin-bottom: 1rem;">
+                        <div class="card-header">
+                            <h3 class="card-title">Kontostände</h3>
+                            <span id="kontostand-summary" style="font-size: 0.9rem; color: #333;"></span>
+                        </div>
+                        <p style="margin: 0 1rem 1rem; font-size: 0.85rem; color: #666;">
+                            Echter Saldo laut Kontoauszug, je Bankkonto und Kassa. Der letzte Stand ist der Startwert der Liquiditätsplanung &ndash; am besten einmal im Monat nachtragen.
+                        </p>
+                        <form id="kontostand-form" onsubmit="App.saveKontostand(event)" style="padding: 0 1rem 1rem;">
+                            <input type="hidden" id="kontostand-id">
+                            <div class="form-row" style="align-items: flex-end; flex-wrap: wrap;">
+                                <div class="form-group" style="flex: 0 0 160px;">
+                                    <label class="form-label">Stichtag *</label>
+                                    <input type="date" id="kontostand-stichtag" class="form-control" required>
+                                </div>
+                                <div class="form-group" style="flex: 1 1 200px;">
+                                    <label class="form-label">Konto *</label>
+                                    <input type="text" id="kontostand-konto" class="form-control" list="kontostand-konten-liste" required placeholder="z.B. Raiffeisen Hauptkonto, Kassa">
+                                    <datalist id="kontostand-konten-liste"></datalist>
+                                </div>
+                                <div class="form-group" style="flex: 0 0 160px;">
+                                    <label class="form-label">Saldo (EUR) *</label>
+                                    <input type="number" id="kontostand-saldo" class="form-control" step="0.01" required placeholder="0,00">
+                                </div>
+                                <div class="form-group" style="flex: 1 1 160px;">
+                                    <label class="form-label">Notiz</label>
+                                    <input type="text" id="kontostand-notiz" class="form-control">
+                                </div>
+                                <div class="form-group" style="flex: 0 0 auto; display: flex; gap: 0.5rem;">
+                                    <button type="submit" class="btn btn-primary" id="kontostand-submit-btn">Speichern</button>
+                                    <button type="button" class="btn btn-outline hidden" id="kontostand-cancel-btn" onclick="App.resetKontostandForm()">Abbrechen</button>
+                                </div>
+                            </div>
+                        </form>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Stichtag</th>
+                                        <th>Konto</th>
+                                        <th style="text-align: right;">Saldo</th>
+                                        <th>Notiz</th>
+                                        <th>Geändert</th>
+                                        <th>Aktionen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="kontostaende-table-body">
+                                    <tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #666;">Lade Kontostände...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">Liquiditätsplan</h3>
+                        </div>
+                        <p style="padding: 1rem; margin: 0; color: #666;">
+                            Die Monatsübersicht (Anfangsbestand, Einzahlungen, Auszahlungen, Endbestand) kommt im nächsten Schritt.
+                            Bis dahin: Kontostände eintragen und in der Einnahmenplanung die Raten mit Datum erfassen.
+                        </p>
+                    </div>
+                </div>
             </div>
 
             <!-- ==================== EINNAHMENPLANUNG ==================== -->
@@ -2403,6 +2470,7 @@
                                     <th style="text-align: right;" data-i18n="revenuePage.expenses">Ausgaben</th>
                                     <th style="text-align: right;" data-i18n="projects.available">Verfügbar</th>
                                     <th data-i18n="forms.status">Status</th>
+                                    <th style="text-align: right;" title="Erhaltene / geplante Raten (Zahlungseingänge)">Zahlungseingang</th>
                                     <th data-i18n="submissionPoints.title">Abgabestelle</th>
                                     <th data-i18n="revenue.document">Dokument</th>
                                     <th data-i18n="projects.modified">Geändert</th>
@@ -2420,6 +2488,8 @@
                                     <td style="text-align: right;" id="einnahmen-summe-prozent">-</td>
                                     <td style="text-align: right;" id="einnahmen-summe-ausgaben">0,00 EUR</td>
                                     <td style="text-align: right;" id="einnahmen-summe-verfuegbar">0,00 EUR</td>
+                                    <td></td>
+                                    <td style="text-align: right;" id="einnahmen-summe-raten">-</td>
                                     <td colspan="4"></td>
                                 </tr>
                             </tfoot>
@@ -4564,6 +4634,69 @@
         </div>
     </div>
 
+    <!-- Raten einer Einnahme (Zahlungseingänge für die Liquiditätsplanung) -->
+    <div id="einnahme-raten-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 860px;">
+            <div class="modal-header">
+                <h2 id="raten-modal-title">Raten</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('einnahme-raten-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="raten-funding-source-id">
+                <div id="raten-modal-summary" style="display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 1rem; font-size: 0.9rem;"></div>
+                <div class="table-container">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Erwartet am</th>
+                                <th style="text-align: right;">Betrag</th>
+                                <th>Status</th>
+                                <th>Notiz</th>
+                                <th>Aktionen</th>
+                            </tr>
+                        </thead>
+                        <tbody id="raten-table-body"></tbody>
+                    </table>
+                </div>
+                <form id="rate-form" onsubmit="App.saveEinnahmeRate(event)" style="margin-top: 1rem; padding: 1rem; background: #f8f9fa; border-radius: 8px;">
+                    <input type="hidden" id="rate-id">
+                    <h4 id="rate-form-title" style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">Neue Rate</h4>
+                    <div class="form-row" style="align-items: flex-end; flex-wrap: wrap;">
+                        <div class="form-group" style="flex: 0 0 160px;">
+                            <label class="form-label">Erwartet am *</label>
+                            <input type="date" id="rate-faellig" class="form-control" required>
+                        </div>
+                        <div class="form-group" style="flex: 0 0 190px;">
+                            <label class="form-label">Betrag (EUR) *</label>
+                            <div style="display: flex; gap: 0.25rem;">
+                                <input type="number" id="rate-betrag" class="form-control" step="0.01" required placeholder="0,00">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="App.fillRateRestbetrag()" title="Noch nicht verplanten Rest übernehmen">Rest</button>
+                            </div>
+                        </div>
+                        <div class="form-group" style="flex: 0 0 auto;">
+                            <label class="form-label" style="display: flex; align-items: center; gap: 0.4rem;">
+                                <input type="checkbox" id="rate-erhalten" style="width: auto;" onchange="App.toggleRateErhalten()">
+                                Erhalten
+                            </label>
+                            <input type="date" id="rate-erhalten-am" class="form-control" disabled title="Eingangsdatum">
+                        </div>
+                        <div class="form-group" style="flex: 1 1 160px;">
+                            <label class="form-label">Notiz</label>
+                            <input type="text" id="rate-notiz" class="form-control" placeholder="z.B. 2. Rate, Akonto">
+                        </div>
+                        <div class="form-group" style="flex: 0 0 auto; display: flex; gap: 0.5rem;">
+                            <button type="submit" class="btn btn-primary" id="rate-submit-btn">Rate hinzufügen</button>
+                            <button type="button" class="btn btn-outline hidden" id="rate-cancel-btn" onclick="App.resetRateForm()">Abbrechen</button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('einnahme-raten-modal')">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Budget-Eintrag Modal -->
     <div id="budget-entry-modal" class="modal-overlay" onclick="if(event.target===this) App.closeBudgetEntryModal()">
         <div class="modal" style="max-width: 800px;">
@@ -6506,20 +6639,20 @@
             crossorigin="anonymous"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20260825"></script>
-    <script src="js/translations/en.js?v=20260825"></script>
-    <script src="js/translations/it.js?v=20260825"></script>
+    <script src="js/translations/de.js?v=20261005b"></script>
+    <script src="js/translations/en.js?v=20261005b"></script>
+    <script src="js/translations/it.js?v=20261005b"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20260820"></script>
+    <script src="js/api-client.js?v=20261005b"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20260820"></script>
     <script src="js/data.js?v=20260820"></script>
     <script src="js/data-adapter.js?v=20261005"></script>
     <script src="js/auth.js?v=20260820"></script>
     <script src="js/migration.js?v=20260820"></script>
-    <script src="js/app.js?v=20261005"></script>
+    <script src="js/app.js?v=20261005b"></script>
 </body>
 </html>

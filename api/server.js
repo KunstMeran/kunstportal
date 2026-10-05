@@ -92,6 +92,7 @@ app.use('/api/v1/anwesenheit', require('./routes/anwesenheit'));
 app.use('/api/v1/funding-sources', require('./routes/funding-sources'));
 app.use('/api/v1/costs', require('./routes/costs'));
 app.use('/api/v1/cost-links', require('./routes/cost-links'));
+app.use('/api/v1/liquiditaet', require('./routes/liquiditaet'));
 
 // Health check
 app.get('/api/v1/health', async (req, res) => {

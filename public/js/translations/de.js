@@ -961,7 +961,8 @@ const translations_de = {
         categories: "Kategorien",
         chartOfAccounts: "Kontenplan",
         balanceSheet: "Bilanz/GuV",
-        visitors: "Besucher"
+        visitors: "Besucher",
+        liquidity: "Liquidität"
     },
 
     // Budget tabs

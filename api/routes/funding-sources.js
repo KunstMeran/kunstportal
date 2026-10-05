@@ -28,6 +28,154 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
     }
 });
 
+// ========== RATEN (erwartete Zahlungseingänge je Einnahme) ==========
+// WICHTIG: Diese Routen müssen VOR '/:id' stehen, sonst wird 'raten' als ID interpretiert.
+
+// Datumsspalten als Text ('YYYY-MM-DD') zurückgeben – sonst verschiebt die Zeitzone das Datum
+const RATE_COLUMNS = `id, funding_source_id, faellig_am::text AS faellig_am, betrag, erhalten,
+    erhalten_am::text AS erhalten_am, notiz, created_at, updated_at, created_by, updated_by`;
+
+const parseRateInput = (body) => {
+    const { faellig_am, betrag, erhalten, erhalten_am, notiz } = body || {};
+    const errors = [];
+    if (!faellig_am || !/^\d{4}-\d{2}-\d{2}$/.test(String(faellig_am))) errors.push('Fälligkeitsdatum fehlt oder ist ungültig');
+    const betragNum = parseFloat(betrag);
+    if (betrag === undefined || betrag === null || betrag === '' || isNaN(betragNum)) errors.push('Betrag fehlt oder ist ungültig');
+    if (erhalten_am && !/^\d{4}-\d{2}-\d{2}$/.test(String(erhalten_am))) errors.push('Eingangsdatum ist ungültig');
+    const istErhalten = erhalten === true || erhalten === 'true';
+    return {
+        errors,
+        values: {
+            faellig_am,
+            betrag: betragNum,
+            erhalten: istErhalten,
+            // Eingangsdatum nur bei erhaltenen Raten speichern
+            erhalten_am: istErhalten ? (erhalten_am || null) : null,
+            notiz: notiz || null
+        }
+    };
+};
+
+// GET alle Raten (optional ?year=2026 = Geschäftsjahr der Einnahme, ?from/&to = Fälligkeitsbereich)
+router.get('/raten', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { year, from, to } = req.query;
+
+    try {
+        let query = `
+            SELECT r.id, r.funding_source_id, r.faellig_am::text AS faellig_am, r.betrag, r.erhalten,
+                   r.erhalten_am::text AS erhalten_am, r.notiz, r.created_at, r.updated_at,
+                   r.created_by, r.updated_by,
+                   fs.code, fs.name AS funding_source_name, fs.source,
+                   fs.status AS funding_source_status, fs.fiscal_year
+            FROM einnahmen_raten r
+            JOIN funding_sources fs ON fs.id = r.funding_source_id
+            WHERE 1=1`;
+        const values = [];
+
+        if (year) {
+            values.push(parseInt(year));
+            query += ` AND fs.fiscal_year = $${values.length}`;
+        }
+        if (from) {
+            values.push(from);
+            query += ` AND r.faellig_am >= $${values.length}`;
+        }
+        if (to) {
+            values.push(to);
+            query += ` AND r.faellig_am <= $${values.length}`;
+        }
+
+        query += ' ORDER BY r.faellig_am, fs.code';
+        const result = await pool.query(query, values);
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// PUT Rate aktualisieren
+router.put('/raten/:rateId', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { rateId } = req.params;
+    const { errors, values: v } = parseRateInput(req.body);
+    if (errors.length) return res.status(400).json({ error: errors.join(', ') });
+
+    try {
+        const result = await pool.query(`
+            UPDATE einnahmen_raten
+            SET faellig_am = $1, betrag = $2, erhalten = $3, erhalten_am = $4, notiz = $5,
+                updated_at = NOW(), updated_by = $6
+            WHERE id = $7
+            RETURNING ${RATE_COLUMNS}
+        `, [v.faellig_am, v.betrag, v.erhalten, v.erhalten_am, v.notiz, req.user.id, rateId]);
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Rate nicht gefunden' });
+        }
+        res.json(result.rows[0]);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// DELETE Rate
+router.delete('/raten/:rateId', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { rateId } = req.params;
+
+    try {
+        const result = await pool.query(`DELETE FROM einnahmen_raten WHERE id = $1 RETURNING ${RATE_COLUMNS}`, [rateId]);
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Rate nicht gefunden' });
+        }
+        res.json({ message: 'Rate gelöscht', data: result.rows[0] });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// GET Raten einer Einnahme
+router.get('/:id/raten', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { id } = req.params;
+
+    try {
+        const result = await pool.query(
+            `SELECT ${RATE_COLUMNS} FROM einnahmen_raten WHERE funding_source_id = $1 ORDER BY faellig_am, created_at`,
+            [id]
+        );
+        res.json(result.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// POST neue Rate zu einer Einnahme
+router.post('/:id/raten', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { id } = req.params;
+    const { errors, values: v } = parseRateInput(req.body);
+    if (errors.length) return res.status(400).json({ error: errors.join(', ') });
+
+    try {
+        const result = await pool.query(`
+            INSERT INTO einnahmen_raten
+            (funding_source_id, faellig_am, betrag, erhalten, erhalten_am, notiz, created_by, updated_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $7)
+            RETURNING ${RATE_COLUMNS}
+        `, [id, v.faellig_am, v.betrag, v.erhalten, v.erhalten_am, v.notiz, req.user.id]);
+
+        res.status(201).json(result.rows[0]);
+    } catch (err) {
+        if (err.code === '23503') { // Foreign key: Einnahme existiert nicht
+            res.status(404).json({ error: 'Einnahme nicht gefunden' });
+        } else {
+            res.status(500).json({ error: err.message });
+        }
+    }
+});
+
 // GET funding source by ID
 router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;

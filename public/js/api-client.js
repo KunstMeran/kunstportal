@@ -367,6 +367,59 @@ const ApiClient = {
         });
     },
 
+    // ========== EINNAHMEN-RATEN (Liquiditätsplanung) ==========
+
+    async getEinnahmenRaten(filters = {}) {
+        const params = new URLSearchParams(filters).toString();
+        return await this.request(`/funding-sources/raten${params ? '?' + params : ''}`);
+    },
+
+    async getRatenForFundingSource(fundingSourceId) {
+        return await this.request(`/funding-sources/${fundingSourceId}/raten`);
+    },
+
+    async createEinnahmeRate(fundingSourceId, data) {
+        return await this.request(`/funding-sources/${fundingSourceId}/raten`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async updateEinnahmeRate(rateId, data) {
+        return await this.request(`/funding-sources/raten/${rateId}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async deleteEinnahmeRate(rateId) {
+        return await this.request(`/funding-sources/raten/${rateId}`, { method: 'DELETE' });
+    },
+
+    // ========== LIQUIDITÄT: KONTOSTÄNDE ==========
+
+    async getKontostaende() {
+        return await this.request('/liquiditaet/kontostaende');
+    },
+
+    async createKontostand(data) {
+        return await this.request('/liquiditaet/kontostaende', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async updateKontostand(id, data) {
+        return await this.request(`/liquiditaet/kontostaende/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async deleteKontostand(id) {
+        return await this.request(`/liquiditaet/kontostaende/${id}`, { method: 'DELETE' });
+    },
+
     // ========== BUDGET ==========
 
     async getBudgetEntries(filters = {}) {

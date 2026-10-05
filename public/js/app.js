@@ -10691,7 +10691,7 @@ const App = {
 
     // Aktueller Reporting-Tab
     currentReportingTab: 0,
-    totalReportingTabs: 7,
+    totalReportingTabs: 8,
 
     loadReporting: function() {
         const jahr = document.getElementById('reporting-jahr')?.value || new Date().getFullYear();
@@ -10785,6 +10785,215 @@ const App = {
         // Bei Tab 6 (Besucher) automatisch Statistik laden
         if (this.currentReportingTab === 6) {
             this.loadBesucherStatistik();
+        }
+
+        // Bei Tab 7 (Liquidität) Kontostände laden
+        if (this.currentReportingTab === 7) {
+            this.loadKontostaende();
+        }
+    },
+
+    // ==========================================
+    // LIQUIDITÄT: KONTOSTÄNDE
+    // ==========================================
+
+    // Datum als 'YYYY-MM-DD' (lokale Zeit) – für <input type="date"> und Vergleiche
+    toIsoDate: function(value) {
+        if (!value) return '';
+        if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+        const d = new Date(value);
+        if (isNaN(d.getTime())) return '';
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    },
+
+    // 'YYYY-MM-DD' -> 'TT.MM.JJJJ' (ohne Zeitzonen-Umrechnung)
+    formatIsoDate: function(iso) {
+        const v = this.toIsoDate(iso);
+        if (!v) return '-';
+        const [y, m, d] = v.split('-');
+        return `${d}.${m}.${y}`;
+    },
+
+    loadKontostaende: async function() {
+        const tbody = document.getElementById('kontostaende-table-body');
+        if (!tbody) return;
+
+        const canWrite = DataManager.hasWriteAccess ? DataManager.hasWriteAccess('access_reporting') : true;
+        const form = document.getElementById('kontostand-form');
+        if (form) form.classList.toggle('hidden', !canWrite);
+
+        const stichtagInput = document.getElementById('kontostand-stichtag');
+        if (stichtagInput && !stichtagInput.value) stichtagInput.value = this.toIsoDate(new Date());
+
+        try {
+            const rows = await ApiClient.getKontostaende();
+            this.kontostaende = (rows || []).map(k => ({
+                id: k.id,
+                stichtag: this.toIsoDate(k.stichtag),
+                konto: k.konto || '',
+                saldo: parseFloat(k.saldo) || 0,
+                notiz: k.notiz || '',
+                created_at: k.created_at,
+                created_by: k.created_by,
+                updated_at: k.updated_at,
+                updated_by: k.updated_by
+            }));
+        } catch (error) {
+            console.error('Fehler beim Laden der Kontostände:', error);
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #e74c3c;">
+                Kontostände konnten nicht geladen werden (${escapeHtml(error.message)}).</td></tr>`;
+            return;
+        }
+
+        this.renderKontostaende(canWrite);
+    },
+
+    renderKontostaende: function(canWrite) {
+        const tbody = document.getElementById('kontostaende-table-body');
+        const summaryEl = document.getElementById('kontostand-summary');
+        const datalist = document.getElementById('kontostand-konten-liste');
+        const liste = this.kontostaende || [];
+
+        // Kontonamen für Vorschläge im Eingabefeld
+        const konten = [...new Set(liste.map(k => k.konto))].sort((a, b) => a.localeCompare(b));
+        if (datalist) datalist.innerHTML = konten.map(k => `<option value="${escapeHtml(k)}"></option>`).join('');
+
+        // Aktueller Stand: je Konto der neueste Saldo
+        if (summaryEl) {
+            if (liste.length === 0) {
+                summaryEl.innerHTML = '<span style="color: #e67e22;">Noch kein Kontostand erfasst</span>';
+            } else {
+                const neuesteJeKonto = new Map();
+                liste.forEach(k => {
+                    const bisher = neuesteJeKonto.get(k.konto);
+                    if (!bisher || k.stichtag > bisher.stichtag) neuesteJeKonto.set(k.konto, k);
+                });
+                const aktuell = [...neuesteJeKonto.values()];
+                const summe = aktuell.reduce((sum, k) => sum + k.saldo, 0);
+                const maxStichtag = aktuell.reduce((max, k) => k.stichtag > max ? k.stichtag : max, '');
+                const aeltere = aktuell.filter(k => k.stichtag < maxStichtag);
+                const farbe = summe < 0 ? '#e74c3c' : '#27ae60';
+                let html = `Aktueller Stand: <strong style="color: ${farbe};">${this.formatCurrency(summe)}</strong>
+                    <span style="color: #666;">(${this.formatIsoDate(maxStichtag)}, ${aktuell.length} ${aktuell.length === 1 ? 'Konto' : 'Konten'})</span>`;
+                if (aeltere.length > 0) {
+                    html += `<br><small style="color: #e67e22;">Älterer Stand bei: ${aeltere.map(k =>
+                        `${escapeHtml(k.konto)} (${this.formatIsoDate(k.stichtag)})`).join(', ')}</small>`;
+                }
+                summaryEl.innerHTML = html;
+            }
+        }
+
+        if (!tbody) return;
+        if (liste.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #666;">
+                Noch keine Kontostände erfasst.</td></tr>`;
+            return;
+        }
+
+        // Nach Stichtag gruppieren (neueste zuerst)
+        const gruppen = new Map();
+        [...liste]
+            .sort((a, b) => b.stichtag.localeCompare(a.stichtag) || a.konto.localeCompare(b.konto))
+            .forEach(k => {
+                if (!gruppen.has(k.stichtag)) gruppen.set(k.stichtag, []);
+                gruppen.get(k.stichtag).push(k);
+            });
+
+        let html = '';
+        gruppen.forEach((eintraege, stichtag) => {
+            eintraege.forEach(k => {
+                const geaendertVon = resolveUserName(k.updated_by || k.created_by);
+                html += `<tr>
+                    <td>${this.formatIsoDate(k.stichtag)}</td>
+                    <td>${escapeHtml(k.konto)}</td>
+                    <td style="text-align: right; ${k.saldo < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(k.saldo)}</td>
+                    <td>${escapeHtml(k.notiz)}</td>
+                    <td style="font-size: 12px;">
+                        <div>${this.formatDateTime(k.updated_at || k.created_at)}</div>
+                        ${geaendertVon ? `<small style="color: #666;">${escapeHtml(geaendertVon)}</small>` : ''}
+                    </td>
+                    <td>${canWrite ? `<div style="display: flex; gap: 0.25rem;">
+                        <button class="btn btn-outline btn-sm" onclick="App.editKontostand('${k.id}')" title="Bearbeiten">${Icons.edit}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.deleteKontostand('${k.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                    </div>` : ''}</td>
+                </tr>`;
+            });
+            if (eintraege.length > 1) {
+                const summe = eintraege.reduce((sum, k) => sum + k.saldo, 0);
+                html += `<tr style="background: #f5f5f5; font-weight: 600;">
+                    <td colspan="2">Summe ${this.formatIsoDate(stichtag)}</td>
+                    <td style="text-align: right; ${summe < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(summe)}</td>
+                    <td colspan="3"></td>
+                </tr>`;
+            }
+        });
+        tbody.innerHTML = html;
+    },
+
+    saveKontostand: async function(event) {
+        event.preventDefault();
+        const id = document.getElementById('kontostand-id').value;
+        const data = {
+            stichtag: document.getElementById('kontostand-stichtag').value,
+            konto: document.getElementById('kontostand-konto').value.trim(),
+            saldo: parseFloat(document.getElementById('kontostand-saldo').value),
+            notiz: document.getElementById('kontostand-notiz').value.trim()
+        };
+        if (!data.stichtag || !data.konto || isNaN(data.saldo)) {
+            this.showToast('warning', 'Unvollständig', 'Bitte Stichtag, Konto und Saldo angeben');
+            return;
+        }
+
+        try {
+            if (id) {
+                await ApiClient.updateKontostand(id, data);
+            } else {
+                // Gleiches Konto + gleicher Stichtag wird überschrieben
+                await ApiClient.createKontostand(data);
+            }
+            this.showToast('success', 'Gespeichert', `Kontostand ${data.konto}: ${this.formatCurrency(data.saldo)}`);
+            this.resetKontostandForm();
+            await this.loadKontostaende();
+        } catch (error) {
+            console.error('Fehler beim Speichern des Kontostands:', error);
+            this.showToast('error', 'Fehler', 'Kontostand konnte nicht gespeichert werden: ' + error.message);
+        }
+    },
+
+    editKontostand: function(id) {
+        const k = (this.kontostaende || []).find(x => x.id === id);
+        if (!k) return;
+        document.getElementById('kontostand-id').value = k.id;
+        document.getElementById('kontostand-stichtag').value = k.stichtag;
+        document.getElementById('kontostand-konto').value = k.konto;
+        document.getElementById('kontostand-saldo').value = k.saldo;
+        document.getElementById('kontostand-notiz').value = k.notiz || '';
+        document.getElementById('kontostand-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('kontostand-cancel-btn').classList.remove('hidden');
+        document.getElementById('kontostand-konto').focus();
+    },
+
+    // Formular leeren – Stichtag bleibt stehen, damit man mehrere Konten nacheinander erfassen kann
+    resetKontostandForm: function() {
+        document.getElementById('kontostand-id').value = '';
+        document.getElementById('kontostand-konto').value = '';
+        document.getElementById('kontostand-saldo').value = '';
+        document.getElementById('kontostand-notiz').value = '';
+        document.getElementById('kontostand-submit-btn').textContent = 'Speichern';
+        document.getElementById('kontostand-cancel-btn').classList.add('hidden');
+    },
+
+    deleteKontostand: async function(id) {
+        const k = (this.kontostaende || []).find(x => x.id === id);
+        const label = k ? `${k.konto} vom ${this.formatIsoDate(k.stichtag)}` : 'diesen Kontostand';
+        if (!confirm(`Kontostand ${label} wirklich löschen?`)) return;
+        try {
+            await ApiClient.deleteKontostand(id);
+            this.showToast('success', 'Gelöscht', 'Kontostand gelöscht');
+            await this.loadKontostaende();
+        } catch (error) {
+            console.error('Fehler beim Löschen des Kontostands:', error);
+            this.showToast('error', 'Fehler', 'Kontostand konnte nicht gelöscht werden: ' + error.message);
         }
     },
 
@@ -13648,6 +13857,19 @@ const App = {
                 }
             }
 
+            // Raten (erwartete Zahlungseingänge) laden – Spalte "Zahlungseingang" und Liquiditätsplanung
+            this.einnahmenRatenBySource = {};
+            try {
+                const raten = await ApiClient.getEinnahmenRaten({ year: jahr });
+                (raten || []).forEach(r => {
+                    if (!this.einnahmenRatenBySource[r.funding_source_id]) this.einnahmenRatenBySource[r.funding_source_id] = [];
+                    this.einnahmenRatenBySource[r.funding_source_id].push(this.normalizeEinnahmeRate(r));
+                });
+            } catch (err) {
+                // Einnahmen trotzdem anzeigen, auch wenn die Raten-Tabelle (noch) fehlt
+                console.warn('Raten konnten nicht geladen werden:', err);
+            }
+
             // Vorjahres-Spaltenüberschrift aktualisieren
             const thVorjahr = document.getElementById('th-einnahmen-vorjahr');
             if (thVorjahr) thVorjahr.textContent = vorjahr;
@@ -13703,6 +13925,7 @@ const App = {
 
         tbody.innerHTML = '';
         let summeBudget = 0, summeAusgaben = 0, summeVerfuegbar = 0, summeVorjahr = 0;
+        let summeRatenErhalten = 0, summeRatenGeplant = 0;
 
         const statusColors = {
             'zugesagt': '#27ae60',
@@ -13725,6 +13948,10 @@ const App = {
             summeAusgaben += e.ausgaben || 0;
             summeVerfuegbar += e.verfuegbar || 0;
             summeVorjahr += e.vorjahr || 0;
+
+            const ratenSumme = this.summarizeEinnahmeRaten((this.einnahmenRatenBySource || {})[e.id] || [], e.amount);
+            summeRatenErhalten += ratenSumme.erhalten;
+            summeRatenGeplant += ratenSumme.geplant;
 
             const verfuegbarStyle = e.verfuegbar < 0 ? 'color: #e74c3c; font-weight: bold;' : '';
 
@@ -13774,6 +14001,7 @@ const App = {
                         ${statusLabels[e.status] || e.status}
                     </span>
                 </td>
+                <td style="text-align: right; white-space: nowrap;">${this.renderEinnahmeRatenCell(e)}</td>
                 <td style="text-align: center;">
                     ${e.isAbgabestelle ?
                         '<span style="background: #e3f2fd; color: #1976d2; padding: 2px 8px; border-radius: 4px; font-size: 11px;">Aktiv</span>' :
@@ -13799,6 +14027,12 @@ const App = {
         });
 
         // Summen aktualisieren
+        const summeRatenEl = document.getElementById('einnahmen-summe-raten');
+        if (summeRatenEl) {
+            summeRatenEl.textContent = summeRatenGeplant > 0
+                ? `${this.formatCurrency(summeRatenErhalten)} / ${this.formatCurrency(summeRatenGeplant)}`
+                : '-';
+        }
         document.getElementById('einnahmen-summe-budget').textContent = this.formatCurrency(summeBudget);
         document.getElementById('einnahmen-summe-ausgaben').textContent = this.formatCurrency(summeAusgaben);
         document.getElementById('einnahmen-summe-verfuegbar').textContent = this.formatCurrency(summeVerfuegbar);
@@ -14108,6 +14342,263 @@ const App = {
         }
 
         this.showModal('dokument-preview-modal');
+    },
+
+    // ==========================================
+    // EINNAHMEN-RATEN (Zahlungseingänge mit Datum)
+    // ==========================================
+
+    normalizeEinnahmeRate: function(r) {
+        return {
+            id: r.id,
+            fundingSourceId: r.funding_source_id,
+            faelligAm: this.toIsoDate(r.faellig_am),
+            betrag: parseFloat(r.betrag) || 0,
+            erhalten: r.erhalten === true,
+            erhaltenAm: this.toIsoDate(r.erhalten_am),
+            notiz: r.notiz || ''
+        };
+    },
+
+    summarizeEinnahmeRaten: function(raten, budget) {
+        const heute = this.toIsoDate(new Date());
+        const geplant = raten.reduce((sum, r) => sum + r.betrag, 0);
+        const erhalten = raten.filter(r => r.erhalten).reduce((sum, r) => sum + r.betrag, 0);
+        const offeneRaten = raten.filter(r => !r.erhalten).sort((a, b) => a.faelligAm.localeCompare(b.faelligAm));
+        return {
+            geplant,
+            erhalten,
+            offen: geplant - erhalten,
+            nichtVerplant: Math.round(((budget || 0) - geplant) * 100) / 100,
+            naechste: offeneRaten[0] || null,
+            ueberfaellig: offeneRaten.filter(r => r.faelligAm < heute).length
+        };
+    },
+
+    renderEinnahmeRatenCell: function(e) {
+        const raten = (this.einnahmenRatenBySource || {})[e.id] || [];
+        if (raten.length === 0) {
+            if (e.status === 'abgelehnt') return '<span style="color: #ccc;">-</span>';
+            // Bei zugesagten/beantragten Einnahmen fehlen die Raten für die Liquiditätsplanung
+            const wichtig = e.status === 'zugesagt' || e.status === 'beantragt';
+            return `<a href="#" onclick="App.showEinnahmeRaten('${e.id}'); return false;"
+                style="color: ${wichtig ? '#e67e22' : '#1976d2'}; text-decoration: none; font-size: 12px;"
+                title="Erwartete Zahlungseingänge mit Datum erfassen (für die Liquiditätsplanung)">+ Raten erfassen</a>`;
+        }
+        const s = this.summarizeEinnahmeRaten(raten, e.amount);
+        const naechste = s.naechste ? `nächste ${this.formatIsoDate(s.naechste.faelligAm)}` : 'alles erhalten';
+        const hinweise = [];
+        if (s.ueberfaellig > 0) hinweise.push(`<span style="color: #e74c3c;">${s.ueberfaellig} überfällig</span>`);
+        if (Math.abs(s.nichtVerplant) >= 0.01) {
+            hinweise.push(`<span style="color: #e67e22;">${s.nichtVerplant > 0 ? 'nicht verplant' : 'zu viel verplant'}: ${this.formatCurrency(Math.abs(s.nichtVerplant))}</span>`);
+        }
+        return `<a href="#" onclick="App.showEinnahmeRaten('${e.id}'); return false;" style="color: #1976d2; text-decoration: none;"
+                title="Erhalten / geplant – klicken für Details">
+                ${this.formatCurrency(s.erhalten)} / ${this.formatCurrency(s.geplant)}
+                <br><small style="color: #666;">${raten.length} ${raten.length === 1 ? 'Rate' : 'Raten'} · ${naechste}</small>
+            </a>${hinweise.length ? `<br><small>${hinweise.join(' · ')}</small>` : ''}`;
+    },
+
+    showEinnahmeRaten: async function(fundingSourceId) {
+        const fs = (this.allEinnahmen || []).find(e => e.id === fundingSourceId);
+        document.getElementById('raten-funding-source-id').value = fundingSourceId;
+        document.getElementById('raten-modal-title').textContent = fs ? `Raten: ${fs.code} – ${fs.name}` : 'Raten';
+        this.resetRateForm();
+        this.renderRatenModal(fundingSourceId);
+        this.showModal('einnahme-raten-modal');
+        await this.refreshRatenForSource(fundingSourceId);
+    },
+
+    refreshRatenForSource: async function(fundingSourceId) {
+        try {
+            const raten = await ApiClient.getRatenForFundingSource(fundingSourceId);
+            if (!this.einnahmenRatenBySource) this.einnahmenRatenBySource = {};
+            this.einnahmenRatenBySource[fundingSourceId] = (raten || []).map(r => this.normalizeEinnahmeRate(r));
+        } catch (error) {
+            console.error('Fehler beim Laden der Raten:', error);
+            this.showToast('error', 'Fehler', 'Raten konnten nicht geladen werden: ' + error.message);
+        }
+        this.renderRatenModal(fundingSourceId);
+        // Spalte "Zahlungseingang" in der Einnahmen-Tabelle aktualisieren (Filter bleiben)
+        if (this.allEinnahmen) this.filterEinnahmen();
+    },
+
+    renderRatenModal: function(fundingSourceId) {
+        const fs = (this.allEinnahmen || []).find(e => e.id === fundingSourceId);
+        const raten = [...((this.einnahmenRatenBySource || {})[fundingSourceId] || [])]
+            .sort((a, b) => a.faelligAm.localeCompare(b.faelligAm));
+        const budget = fs ? fs.amount : 0;
+        const s = this.summarizeEinnahmeRaten(raten, budget);
+        const heute = this.toIsoDate(new Date());
+
+        const summaryEl = document.getElementById('raten-modal-summary');
+        if (summaryEl) {
+            const item = (label, value, color) =>
+                `<div><div style="font-size: 0.75rem; color: #666;">${label}</div><div style="font-weight: 600; ${color ? 'color: ' + color + ';' : ''}">${value}</div></div>`;
+            summaryEl.innerHTML =
+                item('Budget', this.formatCurrency(budget)) +
+                item('Geplante Raten', this.formatCurrency(s.geplant)) +
+                item('Erhalten', this.formatCurrency(s.erhalten), '#27ae60') +
+                item('Noch offen', this.formatCurrency(s.offen)) +
+                item(s.nichtVerplant >= 0 ? 'Nicht verplant' : 'Zu viel verplant',
+                     this.formatCurrency(Math.abs(s.nichtVerplant)),
+                     Math.abs(s.nichtVerplant) >= 0.01 ? '#e67e22' : '#27ae60');
+        }
+
+        const tbody = document.getElementById('raten-table-body');
+        if (!tbody) return;
+        if (raten.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 1.5rem; color: #666;">
+                Noch keine Raten erfasst. Unten die erwarteten Zahlungseingänge mit Datum anlegen.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = raten.map(r => {
+            let status;
+            if (r.erhalten) {
+                status = `<span style="background: #27ae60; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Erhalten</span>
+                    ${r.erhaltenAm ? `<small style="color: #666;"> am ${this.formatIsoDate(r.erhaltenAm)}</small>` : ''}`;
+            } else if (r.faelligAm < heute) {
+                status = '<span style="background: #e74c3c; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Überfällig</span>';
+            } else {
+                status = '<span style="background: #95a5a6; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Erwartet</span>';
+            }
+            return `<tr>
+                <td>${this.formatIsoDate(r.faelligAm)}</td>
+                <td style="text-align: right;">${this.formatCurrency(r.betrag)}</td>
+                <td>${status}</td>
+                <td>${escapeHtml(r.notiz)}</td>
+                <td>
+                    <div style="display: flex; gap: 0.25rem;">
+                        ${!r.erhalten ? `<button class="btn btn-outline btn-sm" onclick="App.markEinnahmeRateErhalten('${r.id}')" title="Als erhalten markieren (heute)" style="color: #27ae60;">${Icons.check}</button>` : ''}
+                        <button class="btn btn-outline btn-sm" onclick="App.editEinnahmeRate('${r.id}')" title="Bearbeiten">${Icons.edit}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.deleteEinnahmeRate('${r.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    },
+
+    findEinnahmeRate: function(rateId) {
+        const fundingSourceId = document.getElementById('raten-funding-source-id').value;
+        return ((this.einnahmenRatenBySource || {})[fundingSourceId] || []).find(r => r.id === rateId);
+    },
+
+    resetRateForm: function() {
+        document.getElementById('rate-id').value = '';
+        document.getElementById('rate-faellig').value = '';
+        document.getElementById('rate-betrag').value = '';
+        document.getElementById('rate-erhalten').checked = false;
+        document.getElementById('rate-erhalten-am').value = '';
+        document.getElementById('rate-erhalten-am').disabled = true;
+        document.getElementById('rate-notiz').value = '';
+        document.getElementById('rate-form-title').textContent = 'Neue Rate';
+        document.getElementById('rate-submit-btn').textContent = 'Rate hinzufügen';
+        document.getElementById('rate-cancel-btn').classList.add('hidden');
+    },
+
+    toggleRateErhalten: function() {
+        const erhalten = document.getElementById('rate-erhalten').checked;
+        const datum = document.getElementById('rate-erhalten-am');
+        datum.disabled = !erhalten;
+        if (erhalten && !datum.value) datum.value = this.toIsoDate(new Date());
+        if (!erhalten) datum.value = '';
+    },
+
+    // Übernimmt den noch nicht verplanten Rest des Budgets als Betrag
+    fillRateRestbetrag: function() {
+        const fundingSourceId = document.getElementById('raten-funding-source-id').value;
+        const fs = (this.allEinnahmen || []).find(e => e.id === fundingSourceId);
+        const editId = document.getElementById('rate-id').value;
+        const andere = ((this.einnahmenRatenBySource || {})[fundingSourceId] || []).filter(r => r.id !== editId);
+        const rest = Math.round(((fs ? fs.amount : 0) - andere.reduce((sum, r) => sum + r.betrag, 0)) * 100) / 100;
+        if (rest <= 0) {
+            this.showToast('info', 'Kein Rest', 'Das Budget ist schon komplett auf Raten verteilt');
+            return;
+        }
+        document.getElementById('rate-betrag').value = rest.toFixed(2);
+    },
+
+    editEinnahmeRate: function(rateId) {
+        const r = this.findEinnahmeRate(rateId);
+        if (!r) return;
+        document.getElementById('rate-id').value = r.id;
+        document.getElementById('rate-faellig').value = r.faelligAm;
+        document.getElementById('rate-betrag').value = r.betrag;
+        document.getElementById('rate-erhalten').checked = r.erhalten;
+        document.getElementById('rate-erhalten-am').value = r.erhaltenAm || '';
+        document.getElementById('rate-erhalten-am').disabled = !r.erhalten;
+        document.getElementById('rate-notiz').value = r.notiz || '';
+        document.getElementById('rate-form-title').textContent = 'Rate bearbeiten';
+        document.getElementById('rate-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('rate-cancel-btn').classList.remove('hidden');
+    },
+
+    saveEinnahmeRate: async function(event) {
+        event.preventDefault();
+        const fundingSourceId = document.getElementById('raten-funding-source-id').value;
+        const id = document.getElementById('rate-id').value;
+        const erhalten = document.getElementById('rate-erhalten').checked;
+        const data = {
+            faellig_am: document.getElementById('rate-faellig').value,
+            betrag: parseFloat(document.getElementById('rate-betrag').value),
+            erhalten: erhalten,
+            erhalten_am: erhalten ? (document.getElementById('rate-erhalten-am').value || this.toIsoDate(new Date())) : null,
+            notiz: document.getElementById('rate-notiz').value.trim()
+        };
+        if (!data.faellig_am || isNaN(data.betrag)) {
+            this.showToast('warning', 'Unvollständig', 'Bitte Datum und Betrag angeben');
+            return;
+        }
+
+        try {
+            if (id) {
+                await ApiClient.updateEinnahmeRate(id, data);
+            } else {
+                await ApiClient.createEinnahmeRate(fundingSourceId, data);
+            }
+            this.showToast('success', 'Gespeichert', id ? 'Rate aktualisiert' : 'Rate hinzugefügt');
+            this.resetRateForm();
+            await this.refreshRatenForSource(fundingSourceId);
+        } catch (error) {
+            console.error('Fehler beim Speichern der Rate:', error);
+            this.showToast('error', 'Fehler', 'Rate konnte nicht gespeichert werden: ' + error.message);
+        }
+    },
+
+    markEinnahmeRateErhalten: async function(rateId) {
+        const r = this.findEinnahmeRate(rateId);
+        if (!r) return;
+        const fundingSourceId = document.getElementById('raten-funding-source-id').value;
+        try {
+            await ApiClient.updateEinnahmeRate(rateId, {
+                faellig_am: r.faelligAm,
+                betrag: r.betrag,
+                erhalten: true,
+                erhalten_am: this.toIsoDate(new Date()),
+                notiz: r.notiz
+            });
+            this.showToast('success', 'Erhalten', `${this.formatCurrency(r.betrag)} als erhalten markiert`);
+            await this.refreshRatenForSource(fundingSourceId);
+        } catch (error) {
+            console.error('Fehler beim Markieren der Rate:', error);
+            this.showToast('error', 'Fehler', 'Rate konnte nicht aktualisiert werden: ' + error.message);
+        }
+    },
+
+    deleteEinnahmeRate: async function(rateId) {
+        const r = this.findEinnahmeRate(rateId);
+        const label = r ? `${this.formatCurrency(r.betrag)} am ${this.formatIsoDate(r.faelligAm)}` : '';
+        if (!confirm(`Rate ${label} wirklich löschen?`)) return;
+        const fundingSourceId = document.getElementById('raten-funding-source-id').value;
+        try {
+            await ApiClient.deleteEinnahmeRate(rateId);
+            this.showToast('success', 'Gelöscht', 'Rate gelöscht');
+            await this.refreshRatenForSource(fundingSourceId);
+        } catch (error) {
+            console.error('Fehler beim Löschen der Rate:', error);
+            this.showToast('error', 'Fehler', 'Rate konnte nicht gelöscht werden: ' + error.message);
+        }
     },
 
     exportEinnahmenCSV: async function() {
