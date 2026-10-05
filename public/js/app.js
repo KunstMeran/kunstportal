@@ -10787,9 +10787,9 @@ const App = {
             this.loadBesucherStatistik();
         }
 
-        // Bei Tab 7 (Liquidität) Kontostände laden
+        // Bei Tab 7 (Liquidität) Plan, Kontostände und Planpositionen laden
         if (this.currentReportingTab === 7) {
-            this.loadKontostaende();
+            this.loadLiquiditaet();
         }
     },
 
@@ -10840,6 +10840,7 @@ const App = {
             }));
         } catch (error) {
             console.error('Fehler beim Laden der Kontostände:', error);
+            this.kontostaende = [];
             tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #e74c3c;">
                 Kontostände konnten nicht geladen werden (${escapeHtml(error.message)}).</td></tr>`;
             return;
@@ -10953,7 +10954,7 @@ const App = {
             }
             this.showToast('success', 'Gespeichert', `Kontostand ${data.konto}: ${this.formatCurrency(data.saldo)}`);
             this.resetKontostandForm();
-            await this.loadKontostaende();
+            await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Speichern des Kontostands:', error);
             this.showToast('error', 'Fehler', 'Kontostand konnte nicht gespeichert werden: ' + error.message);
@@ -10990,10 +10991,381 @@ const App = {
         try {
             await ApiClient.deleteKontostand(id);
             this.showToast('success', 'Gelöscht', 'Kontostand gelöscht');
-            await this.loadKontostaende();
+            await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Löschen des Kontostands:', error);
             this.showToast('error', 'Fehler', 'Kontostand konnte nicht gelöscht werden: ' + error.message);
+        }
+    },
+
+    // ==========================================
+    // LIQUIDITÄTSPLAN (Monatsübersicht)
+    // Berechnung: js/liquiditaet.js (Liquiditaet.berechne)
+    // ==========================================
+
+    loadLiquiditaet: async function() {
+        const tabelle = document.getElementById('liq-tabelle');
+        if (!tabelle) return;
+
+        const canWrite = DataManager.hasWriteAccess ? DataManager.hasWriteAccess('access_reporting') : true;
+        const positionForm = document.getElementById('liq-position-form');
+        if (positionForm) positionForm.classList.toggle('hidden', !canWrite);
+        const startInput = document.getElementById('liq-position-start');
+        if (startInput && !startInput.value) startInput.value = this.toIsoDate(new Date());
+
+        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liquiditätsplan...</td></tr></tbody>';
+
+        // 1. Kontostände zuerst – sie bestimmen den Stichtag
+        await this.loadKontostaende();
+        const stand = Liquiditaet.kontostandBis(this.kontostaende || [], null);
+        const startJahr = stand.stichtag ? parseInt(stand.stichtag.substring(0, 4)) : new Date().getFullYear();
+
+        // 2. Restliche Daten parallel laden; ein Fehler bei einer Quelle blockiert den Plan nicht
+        const fehler = [];
+        const sicher = (promise, name) => promise.catch(err => {
+            console.error(`Liquidität – ${name}:`, err);
+            fehler.push(`${name}: ${err.message}`);
+            return [];
+        });
+        const [raten, positionen, rechnungen, plankosten, fixkosten] = await Promise.all([
+            sicher(ApiClient.getLiquiditaetRaten(), 'Raten der Einnahmen'),
+            sicher(ApiClient.getLiquiditaetPositionen(), 'Sonstige Planpositionen'),
+            sicher(ApiClient.getLiquiditaetOffeneRechnungen(stand.stichtag), 'Offene Rechnungen'),
+            sicher(ApiClient.getLiquiditaetPlankosten(), 'Geplante Projektkosten'),
+            sicher(ApiClient.getLiquiditaetFixkosten([startJahr, startJahr + 1, startJahr + 2]), 'Budgetplanung')
+        ]);
+
+        this.liqDaten = { kontostaende: this.kontostaende || [], raten, positionen, rechnungen, plankosten, fixkosten };
+        this.liqLadeFehler = fehler;
+        this.liqPositionen = (positionen || []).map(p => ({
+            ...p,
+            start_datum: this.toIsoDate(p.start_datum),
+            end_datum: this.toIsoDate(p.end_datum),
+            betrag: parseFloat(p.betrag) || 0
+        }));
+        this.renderLiquiditaetPositionen(canWrite);
+        this.renderLiquiditaetPlan();
+    },
+
+    // Ganze Euro für die Tabelle (Details zeigen Cent)
+    formatLiqBetrag: function(v, leerBeiNull = true) {
+        if (leerBeiNull && (!v || Math.abs(v) < 0.5)) return '';
+        return Math.round(v).toLocaleString('de-DE');
+    },
+
+    renderLiquiditaetPlan: function() {
+        const tabelle = document.getElementById('liq-tabelle');
+        if (!tabelle || !this.liqDaten) return;
+
+        const monate = parseInt(document.getElementById('liq-monate')?.value) || 18;
+        const nurZugesagt = document.getElementById('liq-nur-zugesagt')?.checked || false;
+        const plan = Liquiditaet.berechne(this.liqDaten, { monate, nurZugesagt, heute: this.toIsoDate(new Date()) });
+        this.liqPlan = plan;
+        const k = plan.kennzahlen;
+        const f = (v) => this.formatCurrency(v);
+
+        // ---------- Kennzahlen ----------
+        const kachel = (titel, wert, sub, farbe, wertFarbe, klick) => `
+            <div style="background: white; padding: 1rem; border-radius: 8px; border-left: 4px solid ${farbe}; box-shadow: 0 2px 4px rgba(0,0,0,0.08); ${klick ? 'cursor: pointer;' : ''}"
+                 ${klick ? `data-liq-key="${klick}" title="Details anzeigen"` : ''}>
+                <div style="font-size: 0.75rem; color: #666;">${titel}</div>
+                <div style="font-size: 1.35rem; font-weight: 700; color: ${wertFarbe || '#333'};">${wert}</div>
+                <div style="font-size: 0.75rem; color: #666;">${sub}</div>
+            </div>`;
+        const kennzahlenEl = document.getElementById('liq-kennzahlen');
+        if (kennzahlenEl) {
+            kennzahlenEl.innerHTML =
+                kachel('Anfangsbestand', f(k.anfangsbestand),
+                       plan.stichtag ? `Kontostand vom ${this.formatIsoDate(plan.stichtag)}` : 'noch kein Kontostand erfasst',
+                       '#3498db') +
+                kachel('Tiefster Stand', k.tiefster ? f(k.tiefster.wert) : '-',
+                       k.tiefster ? `Ende ${k.tiefster.label}` : '', k.tiefster && k.tiefster.wert < 0 ? '#e74c3c' : '#27ae60',
+                       k.tiefster && k.tiefster.wert < 0 ? '#e74c3c' : null) +
+                kachel(`Endbestand ${plan.spalten.length ? plan.spalten[plan.spalten.length - 1].label : ''}`, f(k.endbestand),
+                       `${f(k.summeEinzahlungen)} rein · ${f(k.summeAuszahlungen)} raus`,
+                       k.endbestand < 0 ? '#e74c3c' : '#9b59b6', k.endbestand < 0 ? '#e74c3c' : null) +
+                kachel('Offene Rechnungen', f(k.offeneRechnungen.summe),
+                       k.offeneRechnungen.anzahl
+                           ? `${k.offeneRechnungen.anzahl} Rechnungen ohne Status „bezahlt“${k.offeneRechnungen.aelteste ? ' · älteste ' + this.formatIsoDate(k.offeneRechnungen.aelteste) : ''}`
+                           : 'keine offenen Rechnungen',
+                       '#f39c12', null, k.offeneRechnungen.anzahl ? 'rechnungen:offen|' : null);
+        }
+
+        // ---------- Warnungen ----------
+        const warnEl = document.getElementById('liq-warnungen');
+        if (warnEl) {
+            const fehler = (this.liqLadeFehler || []).map(t =>
+                `<div style="color: #c0392b;">Konnte nicht geladen werden – ${escapeHtml(t)}</div>`).join('');
+            const warn = plan.warnungen.map(t => `<div>• ${escapeHtml(t)}</div>`).join('');
+            warnEl.innerHTML = (fehler || warn)
+                ? `<div style="background: #fff8e1; border: 1px solid #ffe0b2; border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.85rem; color: #8a5a00; line-height: 1.6;">${fehler}${warn}</div>`
+                : '';
+        }
+
+        // ---------- Tabelle ----------
+        const ist = plan.istSpalten;
+        const sp = plan.spalten;
+        const nCols = 1 + ist.length + sp.length + 1;
+        const stickyTd = (bg) => `position: sticky; left: 0; z-index: 1; background: ${bg}; min-width: 240px; max-width: 320px;`;
+        const zelle = (inhalt, stil = '', attr = '') => `<td style="text-align: right; padding: 0.35rem 0.6rem; white-space: nowrap; ${stil}" ${attr}>${inhalt}</td>`;
+        const leerIst = (bg) => ist.map(() => zelle('', `background: ${bg};`)).join('');
+        const rot = (v) => v < 0 ? 'color: #e74c3c;' : '';
+
+        let html = '<thead><tr>';
+        html += `<th style="position: sticky; left: 0; top: 0; z-index: 3; background: #f1f3f5; text-align: left; padding: 0.5rem 0.6rem;">Position (in €)</th>`;
+        ist.forEach(c => { html += `<th style="position: sticky; top: 0; z-index: 2; background: #e9ecef; color: #888; text-align: right; padding: 0.5rem 0.6rem; white-space: nowrap;">${c.label}<br><small>Ist</small></th>`; });
+        sp.forEach((c, i) => { html += `<th style="position: sticky; top: 0; z-index: 2; background: #f1f3f5; text-align: right; padding: 0.5rem 0.6rem; white-space: nowrap;">${c.label}${i === 0 && plan.stichtag && !Liquiditaet.istMonatsEnde(plan.stichtag) ? `<br><small style="color:#888;">ab ${this.formatIsoDate(plan.stichtag).substring(0, 6)}</small>` : ''}</th>`; });
+        html += `<th style="position: sticky; top: 0; z-index: 2; background: #f1f3f5; text-align: right; padding: 0.5rem 0.6rem;">Summe</th></tr></thead><tbody>`;
+
+        // Anfangsbestand
+        html += `<tr style="background: #eef5fb; font-weight: 600;"><td style="${stickyTd('#eef5fb')} padding: 0.4rem 0.6rem;">Anfangsbestand</td>`;
+        ist.forEach((c, i) => { html += zelle(i > 0 ? this.formatLiqBetrag(ist[i - 1].endbestand, false) : '', 'background: #f4f4f4; color: #999;'); });
+        sp.forEach(c => { html += zelle(this.formatLiqBetrag(c.anfang, false), rot(c.anfang)); });
+        html += zelle('') + '</tr>';
+
+        const abschnitt = (richtung, titel, farbe, summenFeld) => {
+            let h = `<tr><td colspan="${nCols}" style="background: ${farbe}; font-weight: 700; padding: 0.45rem 0.6rem; position: sticky; left: 0;">${titel}</td></tr>`;
+            const bloecke = plan.zeilen[richtung];
+            if (!bloecke.length) {
+                h += `<tr><td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; color: #999; font-style: italic;">keine Planwerte</td>${leerIst('#fafafa')}${sp.map(() => zelle('')).join('')}${zelle('')}</tr>`;
+            }
+            bloecke.forEach(block => {
+                h += `<tr><td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.1rem; font-size: 0.75rem; color: #888; text-transform: uppercase; letter-spacing: 0.03em;">${escapeHtml(block.bereich)}</td>${leerIst('#fafafa')}${sp.map(() => zelle('')).join('')}${zelle('')}</tr>`;
+                block.zeilen.forEach(z => {
+                    const key = escapeHtml(z.key);
+                    h += `<tr class="liq-zeile">`;
+                    h += `<td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; cursor: pointer;" data-liq-key="${key}|" title="Alle Posten anzeigen">${escapeHtml(z.label)}</td>`;
+                    h += leerIst('#fafafa');
+                    sp.forEach(c => {
+                        const v = z.werte[c.monat];
+                        h += zelle(this.formatLiqBetrag(v), v ? 'cursor: pointer;' : '', v ? `data-liq-key="${key}|${c.monat}" title="Details"` : '');
+                    });
+                    h += zelle(this.formatLiqBetrag(z.summe), 'font-weight: 600;');
+                    h += '</tr>';
+                });
+            });
+            // Summenzeile
+            const summe = sp.reduce((s, c) => s + c[summenFeld], 0);
+            h += `<tr style="font-weight: 700; border-top: 1px solid #ddd;"><td style="${stickyTd('#f8f9fa')} padding: 0.4rem 0.6rem;">Summe ${titel}</td>${leerIst('#f4f4f4')}`;
+            sp.forEach(c => { h += zelle(this.formatLiqBetrag(c[summenFeld]), 'background: #f8f9fa; cursor: pointer;', `data-liq-key="summe:${richtung}|${c.monat}"`); });
+            h += zelle(this.formatLiqBetrag(summe), 'background: #f8f9fa;') + '</tr>';
+            return h;
+        };
+        html += abschnitt('einzahlung', 'Einzahlungen', '#e8f5e9', 'einzahlungen');
+        html += abschnitt('auszahlung', 'Auszahlungen', '#fdecea', 'auszahlungen');
+
+        // Endbestand
+        html += `<tr style="background: #1e3a5f; color: white; font-weight: 700;"><td style="${stickyTd('#1e3a5f')} padding: 0.5rem 0.6rem;">Endbestand</td>`;
+        ist.forEach(c => { html += zelle(this.formatLiqBetrag(c.endbestand, false), `background: #5c6b7a; ${c.endbestand < 0 ? 'color: #ffb3b3;' : ''}`); });
+        sp.forEach(c => { html += zelle(this.formatLiqBetrag(c.ende, false), c.ende < 0 ? 'background: #c0392b;' : ''); });
+        html += zelle('') + '</tr></tbody>';
+        tabelle.innerHTML = html;
+
+        // Klick auf Zahlen/Zeilen → Details (ein Handler für Tabelle und Kennzahlen)
+        const handler = (ev) => {
+            const el = ev.target.closest('[data-liq-key]');
+            if (!el) return;
+            const raw = el.getAttribute('data-liq-key');
+            const trenner = raw.lastIndexOf('|');
+            this.showLiquiditaetDetails(raw.substring(0, trenner), raw.substring(trenner + 1) || null);
+        };
+        tabelle.onclick = handler;
+        if (kennzahlenEl) kennzahlenEl.onclick = handler;
+
+        // ---------- Legende ----------
+        const legendeEl = document.getElementById('liq-legende');
+        if (legendeEl) {
+            const teile = [
+                '<strong>Endbestand</strong> = Anfangsbestand + Einzahlungen − Auszahlungen',
+                plan.stichtag
+                    ? `<strong>Anfangsbestand ${sp.length ? sp[0].label : ''}</strong> = Summe der letzten Kontostände je Konto (Stichtag ${this.formatIsoDate(plan.stichtag)}, ${plan.konten.length} ${plan.konten.length === 1 ? 'Konto' : 'Konten'})`
+                    : '<strong>Anfangsbestand</strong> = 0 € (noch kein Kontostand erfasst)',
+                '<strong>Folgemonate:</strong> Anfangsbestand = Endbestand Vormonat',
+                '<strong>Offene Eingangsrechnungen</strong> (ohne Status „bezahlt“, brutto) stehen als „demnächst fällig“ im ersten Monat',
+                '<strong>Überfällige</strong> Raten und geplante Kosten (Datum vor dem Stichtag) stehen ebenfalls im ersten Monat',
+                'Beträge auf ganze Euro gerundet · Klick auf eine Zahl oder Zeile zeigt die einzelnen Posten'
+            ];
+            if (plan.budgetAusgeschlosseneKonten.length) {
+                const liste = plan.budgetAusgeschlosseneKonten.slice(0, 12).join(', ') + (plan.budgetAusgeschlosseneKonten.length > 12 ? ' …' : '');
+                teile.push(`<strong>Budget nicht als Fixkosten gezählt</strong> (Erträge, nicht zahlungswirksam oder projektbezogen): ${escapeHtml(liste)}`);
+            }
+            if (plan.ausserhalbZeitraum) {
+                teile.push(`${plan.ausserhalbZeitraum} Posten liegen nach dem Planungszeitraum und sind nicht enthalten`);
+            }
+            legendeEl.innerHTML = teile.join('<br>');
+        }
+    },
+
+    showLiquiditaetDetails: function(key, monat) {
+        const plan = this.liqPlan;
+        if (!plan) return;
+        let posten, titel;
+        if (key.startsWith('summe:')) {
+            const richtung = key.substring(6);
+            posten = plan.posten.filter(p => p.richtung === richtung && (!monat || p.monat === monat));
+            titel = richtung === 'einzahlung' ? 'Alle Einzahlungen' : 'Alle Auszahlungen';
+        } else {
+            posten = plan.posten.filter(p => p.zeileKey === key && (!monat || p.monat === monat));
+            titel = posten.length ? posten[0].zeileLabel : 'Details';
+        }
+        if (monat) titel += ` – ${Liquiditaet.monatLabel(monat)}`;
+        posten = [...posten].sort((a, b) => a.monat.localeCompare(b.monat) || a.datum.localeCompare(b.datum) || a.text.localeCompare(b.text));
+        const summe = posten.reduce((s, p) => s + p.betrag, 0);
+
+        document.getElementById('liq-detail-titel').textContent = titel;
+        document.getElementById('liq-detail-info').innerHTML =
+            `${posten.length} Posten · Summe <strong>${this.formatCurrency(summe)}</strong>`;
+        document.getElementById('liq-detail-body').innerHTML = posten.length
+            ? posten.map(p => `<tr>
+                    <td style="white-space: nowrap;">${Liquiditaet.monatLabel(p.monat)}</td>
+                    <td style="white-space: nowrap;">${p.zeileKey === 'rechnungen:offen' ? 'demnächst' : this.formatIsoDate(p.datum)}</td>
+                    <td>${escapeHtml(p.text)}${key.startsWith('summe:') ? `<br><small style="color: #888;">${escapeHtml(p.zeileLabel)}</small>` : ''}</td>
+                    <td style="font-size: 0.8rem; color: ${/überfällig|vorbei/.test(p.hinweis) ? '#e74c3c' : '#666'};">${escapeHtml(p.hinweis || '')}</td>
+                    <td style="text-align: right; white-space: nowrap;">${this.formatCurrency(p.betrag)}</td>
+                </tr>`).join('')
+            : '<tr><td colspan="5" style="text-align: center; padding: 1rem; color: #666;">Keine Posten</td></tr>';
+        this.showModal('liquiditaet-detail-modal');
+    },
+
+    exportLiquiditaetCsv: function() {
+        const plan = this.liqPlan;
+        if (!plan) return;
+        const z = (v) => (Math.round((v || 0) * 100) / 100).toFixed(2).replace('.', ',');
+        const q = (t) => `"${String(t || '').replace(/"/g, '""')}"`;
+        const kopf = ['Position', 'Bereich', ...plan.spalten.map(c => c.label), 'Summe'];
+        const zeilen = [kopf.map(q).join(';')];
+        zeilen.push([q('Anfangsbestand'), q(''), ...plan.spalten.map(c => z(c.anfang)), ''].join(';'));
+        [['einzahlung', 'Einzahlungen', 'einzahlungen'], ['auszahlung', 'Auszahlungen', 'auszahlungen']].forEach(([richtung, titel, feld]) => {
+            plan.zeilen[richtung].forEach(block => block.zeilen.forEach(row => {
+                zeilen.push([q(row.label), q(block.bereich), ...plan.spalten.map(c => z(row.werte[c.monat])), z(row.summe)].join(';'));
+            }));
+            zeilen.push([q('Summe ' + titel), q(''), ...plan.spalten.map(c => z(c[feld])), z(plan.spalten.reduce((s, c) => s + c[feld], 0))].join(';'));
+        });
+        zeilen.push([q('Endbestand'), q(''), ...plan.spalten.map(c => z(c.ende)), ''].join(';'));
+        zeilen.push('');
+        zeilen.push(q(`Stichtag Kontostand: ${plan.stichtag ? this.formatIsoDate(plan.stichtag) : 'keiner'} · Endbestand = Anfangsbestand + Einzahlungen - Auszahlungen`));
+
+        const blob = new Blob(['﻿' + zeilen.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `Liquiditaetsplan_${plan.startMonat}.csv`;
+        link.click();
+    },
+
+    // ---------- Sonstige Planpositionen ----------
+
+    renderLiquiditaetPositionen: function(canWrite) {
+        const tbody = document.getElementById('liq-positionen-body');
+        if (!tbody) return;
+        const liste = this.liqPositionen || [];
+        if (liste.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 1.5rem; color: #666;">
+                Noch keine Planpositionen erfasst.</td></tr>`;
+            return;
+        }
+        const wdhLabel = { einmalig: 'Einmalig', monatlich: 'Monatlich', quartalsweise: 'Quartalsweise', halbjaehrlich: 'Halbjährlich', jaehrlich: 'Jährlich' };
+        tbody.innerHTML = liste.map(p => {
+            const zeitraum = p.wiederholung === 'einmalig'
+                ? this.formatIsoDate(p.start_datum)
+                : `ab ${this.formatIsoDate(p.start_datum)}${p.end_datum ? ' bis ' + this.formatIsoDate(p.end_datum) : ' (unbefristet)'}`;
+            const art = p.richtung === 'einzahlung'
+                ? '<span style="color: #27ae60; font-weight: 600;">Einzahlung</span>'
+                : '<span style="color: #e74c3c; font-weight: 600;">Auszahlung</span>';
+            return `<tr>
+                <td>${escapeHtml(p.bezeichnung)}</td>
+                <td>${art}</td>
+                <td style="text-align: right;">${this.formatCurrency(p.betrag)}</td>
+                <td>${wdhLabel[p.wiederholung] || p.wiederholung}</td>
+                <td>${zeitraum}</td>
+                <td>${escapeHtml(p.notiz || '')}</td>
+                <td>${canWrite ? `<div style="display: flex; gap: 0.25rem;">
+                    <button class="btn btn-outline btn-sm" onclick="App.editLiquiditaetPosition('${p.id}')" title="Bearbeiten">${Icons.edit}</button>
+                    <button class="btn btn-outline btn-sm" onclick="App.deleteLiquiditaetPosition('${p.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                </div>` : ''}</td>
+            </tr>`;
+        }).join('');
+    },
+
+    toggleLiquiditaetPositionEnde: function() {
+        const einmalig = document.getElementById('liq-position-wiederholung').value === 'einmalig';
+        const ende = document.getElementById('liq-position-ende');
+        ende.disabled = einmalig;
+        if (einmalig) ende.value = '';
+    },
+
+    resetLiquiditaetPositionForm: function() {
+        document.getElementById('liq-position-id').value = '';
+        document.getElementById('liq-position-bezeichnung').value = '';
+        document.getElementById('liq-position-richtung').value = 'einzahlung';
+        document.getElementById('liq-position-betrag').value = '';
+        document.getElementById('liq-position-start').value = this.toIsoDate(new Date());
+        document.getElementById('liq-position-wiederholung').value = 'einmalig';
+        document.getElementById('liq-position-ende').value = '';
+        document.getElementById('liq-position-ende').disabled = true;
+        document.getElementById('liq-position-notiz').value = '';
+        document.getElementById('liq-position-submit-btn').textContent = 'Hinzufügen';
+        document.getElementById('liq-position-cancel-btn').classList.add('hidden');
+    },
+
+    editLiquiditaetPosition: function(id) {
+        const p = (this.liqPositionen || []).find(x => x.id === id);
+        if (!p) return;
+        document.getElementById('liq-position-id').value = p.id;
+        document.getElementById('liq-position-bezeichnung').value = p.bezeichnung;
+        document.getElementById('liq-position-richtung').value = p.richtung;
+        document.getElementById('liq-position-betrag').value = p.betrag;
+        document.getElementById('liq-position-start').value = p.start_datum;
+        document.getElementById('liq-position-wiederholung').value = p.wiederholung;
+        document.getElementById('liq-position-ende').value = p.end_datum || '';
+        document.getElementById('liq-position-ende').disabled = p.wiederholung === 'einmalig';
+        document.getElementById('liq-position-notiz').value = p.notiz || '';
+        document.getElementById('liq-position-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('liq-position-cancel-btn').classList.remove('hidden');
+        document.getElementById('liq-position-bezeichnung').focus();
+    },
+
+    saveLiquiditaetPosition: async function(event) {
+        event.preventDefault();
+        const id = document.getElementById('liq-position-id').value;
+        const wiederholung = document.getElementById('liq-position-wiederholung').value;
+        const data = {
+            bezeichnung: document.getElementById('liq-position-bezeichnung').value.trim(),
+            richtung: document.getElementById('liq-position-richtung').value,
+            betrag: parseFloat(document.getElementById('liq-position-betrag').value),
+            start_datum: document.getElementById('liq-position-start').value,
+            wiederholung,
+            end_datum: wiederholung === 'einmalig' ? null : (document.getElementById('liq-position-ende').value || null),
+            notiz: document.getElementById('liq-position-notiz').value.trim()
+        };
+        if (!data.bezeichnung || isNaN(data.betrag) || !data.start_datum) {
+            this.showToast('warning', 'Unvollständig', 'Bitte Bezeichnung, Betrag und Datum angeben');
+            return;
+        }
+        try {
+            if (id) {
+                await ApiClient.updateLiquiditaetPosition(id, data);
+            } else {
+                await ApiClient.createLiquiditaetPosition(data);
+            }
+            this.showToast('success', 'Gespeichert', `${data.bezeichnung}: ${this.formatCurrency(data.betrag)}`);
+            this.resetLiquiditaetPositionForm();
+            await this.loadLiquiditaet();
+        } catch (error) {
+            console.error('Fehler beim Speichern der Planposition:', error);
+            this.showToast('error', 'Fehler', 'Position konnte nicht gespeichert werden: ' + error.message);
+        }
+    },
+
+    deleteLiquiditaetPosition: async function(id) {
+        const p = (this.liqPositionen || []).find(x => x.id === id);
+        if (!confirm(`Planposition "${p ? p.bezeichnung : ''}" wirklich löschen?`)) return;
+        try {
+            await ApiClient.deleteLiquiditaetPosition(id);
+            this.showToast('success', 'Gelöscht', 'Planposition gelöscht');
+            await this.loadLiquiditaet();
+        } catch (error) {
+            console.error('Fehler beim Löschen der Planposition:', error);
+            this.showToast('error', 'Fehler', 'Position konnte nicht gelöscht werden: ' + error.message);
         }
     },
 

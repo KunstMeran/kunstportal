@@ -26,7 +26,7 @@
 - PostgreSQL User: `kunstmeran_app`
 - PostgreSQL DB: `kunstmeran`
 
-**Hinweis:** Root-Passwort (`ControllArt26.`) funktioniert nicht mehr fuer SSH/su.
+**Hinweis:** Root-Login per SSH/su funktioniert nicht mehr.
 Nutze User `kunstmeran` mit sudo.
 
 ---

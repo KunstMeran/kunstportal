@@ -420,6 +420,46 @@ const ApiClient = {
         return await this.request(`/liquiditaet/kontostaende/${id}`, { method: 'DELETE' });
     },
 
+    // ========== LIQUIDITÄT: PLANPOSITIONEN + DATEN FÜR DEN PLAN ==========
+
+    async getLiquiditaetPositionen() {
+        return await this.request('/liquiditaet/positionen');
+    },
+
+    async createLiquiditaetPosition(data) {
+        return await this.request('/liquiditaet/positionen', {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async updateLiquiditaetPosition(id, data) {
+        return await this.request(`/liquiditaet/positionen/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async deleteLiquiditaetPosition(id) {
+        return await this.request(`/liquiditaet/positionen/${id}`, { method: 'DELETE' });
+    },
+
+    async getLiquiditaetRaten() {
+        return await this.request('/liquiditaet/raten');
+    },
+
+    async getLiquiditaetOffeneRechnungen(stichtag = null) {
+        return await this.request(`/liquiditaet/offene-rechnungen${stichtag ? '?stichtag=' + encodeURIComponent(stichtag) : ''}`);
+    },
+
+    async getLiquiditaetPlankosten() {
+        return await this.request('/liquiditaet/plankosten');
+    },
+
+    async getLiquiditaetFixkosten(jahre) {
+        return await this.request(`/liquiditaet/fixkosten?jahre=${encodeURIComponent(jahre.join(','))}`);
+    },
+
     // ========== BUDGET ==========
 
     async getBudgetEntries(filters = {}) {

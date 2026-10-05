@@ -2322,6 +2322,55 @@
                 <!-- TAB 8: Liquidität -->
                 <div class="reporting-tab-content hidden" id="reporting-tab-7">
                     <div class="card" style="margin-bottom: 1rem;">
+                        <div class="card-header" style="flex-wrap: wrap; gap: 0.5rem;">
+                            <h3 class="card-title">Liquiditätsplan</h3>
+                            <div style="display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;">
+                                <select id="liq-monate" class="form-control" style="width: auto; font-size: 0.85rem;" onchange="App.renderLiquiditaetPlan()">
+                                    <option value="12">12 Monate</option>
+                                    <option value="18" selected>18 Monate</option>
+                                    <option value="24">24 Monate</option>
+                                </select>
+                                <label style="display: flex; align-items: center; gap: 0.35rem; font-size: 0.85rem; margin: 0;">
+                                    <input type="checkbox" id="liq-nur-zugesagt" style="width: auto;" onchange="App.renderLiquiditaetPlan()">
+                                    Nur zugesagte Einnahmen
+                                </label>
+                                <button class="btn btn-outline btn-sm" onclick="App.exportLiquiditaetCsv()">CSV Export</button>
+                                <button class="btn btn-outline btn-sm" onclick="App.loadLiquiditaet()">Aktualisieren</button>
+                            </div>
+                        </div>
+                        <div id="liq-kennzahlen" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 1rem; padding: 1rem;"></div>
+                        <div id="liq-warnungen" style="padding: 0 1rem;"></div>
+                        <div class="table-container" style="overflow-x: auto;">
+                            <table id="liq-tabelle" style="min-width: 900px; font-size: 0.82rem; border-collapse: separate; border-spacing: 0;">
+                                <tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liquiditätsplan...</td></tr></tbody>
+                            </table>
+                        </div>
+                        <div id="liq-legende" style="padding: 0.75rem 1rem; font-size: 0.8rem; color: #555; line-height: 1.6;"></div>
+                        <details style="padding: 0 1rem 1rem; font-size: 0.85rem; line-height: 1.6;">
+                            <summary style="cursor: pointer; font-weight: 600;">Methodik: so wird gerechnet</summary>
+                            <div style="padding-top: 0.5rem; color: #444;">
+                                <p><strong>Grundformel je Monat:</strong> Endbestand = Anfangsbestand + Einzahlungen &minus; Auszahlungen. Der Anfangsbestand eines Monats ist der Endbestand des Vormonats.</p>
+                                <p><strong>Start (Stichtag):</strong> Summe der letzten erfassten Kontostände je Konto. Liegt der Stichtag auf einem Monatsende, beginnt der Plan im Folgemonat, sonst im Monat des Stichtags. Alles, was bis zum Stichtag gezahlt oder eingegangen ist, steckt im Kontostand und wird nicht nochmal gezählt.</p>
+                                <p><strong>Ist-Spalten (grau):</strong> Vergangene Monate, für die Kontostände erfasst sind. Gezeigt wird nur der echte Endbestand (Summe der Kontostände bis Monatsende), keine Planwerte.</p>
+                                <p><strong>Einzahlungen</strong></p>
+                                <ul>
+                                    <li><em>Einnahmen (Raten):</em> noch nicht erhaltene Raten aus der Einnahmenplanung im Monat ihres Datums. Raten mit Datum vor dem Stichtag gelten als überfällig und stehen im ersten Monat. Raten, die nach dem Stichtag als erhalten markiert wurden, zählen im Monat des Eingangs. Abgelehnte Einnahmen zählen nie; mit &bdquo;Nur zugesagte Einnahmen&ldquo; zählen nur zugesagte und eingegangene.</li>
+                                    <li><em>Sonstige Einzahlungen:</em> Planpositionen (z.&nbsp;B. Pacht, Shop, Kreditaufnahme), wiederkehrende werden je Termin aufgelöst. Termine bis zum Stichtag gelten als erledigt.</li>
+                                </ul>
+                                <p><strong>Auszahlungen</strong></p>
+                                <ul>
+                                    <li><em>Offene Eingangsrechnungen:</em> alle Rechnungen aus den EK-Rechnungen ohne Status &bdquo;bezahlt&ldquo; (Buchung oder PDF), brutto = Netto &times; (1 + MwSt-Satz; Standard 22&nbsp;%), Gutschriften negativ. Sie stehen gesammelt als &bdquo;demnächst fällig&ldquo; im ersten Monat. Nicht enthalten: archivierte Buchungen, Ertragskonten (600&ndash;679, 840&ndash;849), Personal (710), Abschreibungen (720), Bestandsveränderungen (730).</li>
+                                    <li><em>Nach Stichtag bezahlte Rechnungen:</em> als bezahlt markiert, Zahldatum nach dem Stichtag &rarr; im Monat der Zahlung (noch nicht im Kontostand).</li>
+                                    <li><em>Projekte (geplante Kosten):</em> geplante Kosten (&bdquo;Provisorisch&ldquo;) im Monat ihres Datums, abzüglich der Beträge, die schon mit echten Rechnungen verknüpft sind. Betrag wie im Projekt erfasst (effektiv inkl. MwSt). Ohne abgeschlossene Projekte. Datum vor dem Stichtag &rarr; erster Monat.</li>
+                                    <li><em>Fixkosten (Budget):</em> Monatswerte der Budgetplanung (Typ Budget, ohne Projekt) für Kostenkonten, die laut Kontenplan nicht projektbezogen sind. Nicht enthalten: Erträge, Abschreibungen, Bestandsveränderungen und projektbezogene Konten (die kommen über die Projekte). Der Monat des Stichtags zählt voll.</li>
+                                    <li><em>Sonstige Auszahlungen:</em> Planpositionen (z.&nbsp;B. Tilgung), wie bei den Einzahlungen.</li>
+                                </ul>
+                                <p><strong>Hinweise:</strong> Beträge in der Tabelle auf ganze Euro gerundet (Details mit Cent per Klick auf eine Zelle). Positionen nach dem Planungszeitraum werden nicht angezeigt.</p>
+                            </div>
+                        </details>
+                    </div>
+
+                    <div class="card" style="margin-bottom: 1rem;">
                         <div class="card-header">
                             <h3 class="card-title">Kontostände</h3>
                             <span id="kontostand-summary" style="font-size: 0.9rem; color: #333;"></span>
@@ -2374,14 +2423,78 @@
                         </div>
                     </div>
 
-                    <div class="card">
+                    <div class="card" style="margin-top: 1rem;">
                         <div class="card-header">
-                            <h3 class="card-title">Liquiditätsplan</h3>
+                            <h3 class="card-title">Sonstige Planpositionen</h3>
                         </div>
-                        <p style="padding: 1rem; margin: 0; color: #666;">
-                            Die Monatsübersicht (Anfangsbestand, Einzahlungen, Auszahlungen, Endbestand) kommt im nächsten Schritt.
-                            Bis dahin: Kontostände eintragen und in der Einnahmenplanung die Raten mit Datum erfassen.
+                        <p style="margin: 0 1rem 1rem; font-size: 0.85rem; color: #666;">
+                            Zahlungen, die weder Einnahme mit Raten noch Projekt- oder Budgetkosten sind &ndash; z.&nbsp;B. Pacht Bar (monatlich), Shopverkauf, Kreditaufnahme, Tilgung.
+                            Termine bis zum Stichtag des Kontostands gelten als erledigt.
                         </p>
+                        <form id="liq-position-form" onsubmit="App.saveLiquiditaetPosition(event)" style="padding: 0 1rem 1rem;">
+                            <input type="hidden" id="liq-position-id">
+                            <div class="form-row" style="align-items: flex-end; flex-wrap: wrap;">
+                                <div class="form-group" style="flex: 1 1 200px;">
+                                    <label class="form-label">Bezeichnung *</label>
+                                    <input type="text" id="liq-position-bezeichnung" class="form-control" required placeholder="z.B. Pacht Bar, Kredit Tilgung">
+                                </div>
+                                <div class="form-group" style="flex: 0 0 150px;">
+                                    <label class="form-label">Art *</label>
+                                    <select id="liq-position-richtung" class="form-control" required>
+                                        <option value="einzahlung">Einzahlung</option>
+                                        <option value="auszahlung">Auszahlung</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="flex: 0 0 140px;">
+                                    <label class="form-label">Betrag (EUR) *</label>
+                                    <input type="number" id="liq-position-betrag" class="form-control" step="0.01" min="0" required placeholder="0,00">
+                                </div>
+                                <div class="form-group" style="flex: 0 0 160px;">
+                                    <label class="form-label">(Erste) Zahlung am *</label>
+                                    <input type="date" id="liq-position-start" class="form-control" required>
+                                </div>
+                                <div class="form-group" style="flex: 0 0 150px;">
+                                    <label class="form-label">Wiederholung</label>
+                                    <select id="liq-position-wiederholung" class="form-control" onchange="App.toggleLiquiditaetPositionEnde()">
+                                        <option value="einmalig">Einmalig</option>
+                                        <option value="monatlich">Monatlich</option>
+                                        <option value="quartalsweise">Quartalsweise</option>
+                                        <option value="halbjaehrlich">Halbjährlich</option>
+                                        <option value="jaehrlich">Jährlich</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="flex: 0 0 160px;">
+                                    <label class="form-label">Bis (optional)</label>
+                                    <input type="date" id="liq-position-ende" class="form-control" disabled>
+                                </div>
+                                <div class="form-group" style="flex: 1 1 150px;">
+                                    <label class="form-label">Notiz</label>
+                                    <input type="text" id="liq-position-notiz" class="form-control">
+                                </div>
+                                <div class="form-group" style="flex: 0 0 auto; display: flex; gap: 0.5rem;">
+                                    <button type="submit" class="btn btn-primary" id="liq-position-submit-btn">Hinzufügen</button>
+                                    <button type="button" class="btn btn-outline hidden" id="liq-position-cancel-btn" onclick="App.resetLiquiditaetPositionForm()">Abbrechen</button>
+                                </div>
+                            </div>
+                        </form>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>Bezeichnung</th>
+                                        <th>Art</th>
+                                        <th style="text-align: right;">Betrag</th>
+                                        <th>Wiederholung</th>
+                                        <th>Zeitraum</th>
+                                        <th>Notiz</th>
+                                        <th>Aktionen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="liq-positionen-body">
+                                    <tr><td colspan="7" style="text-align: center; padding: 1.5rem; color: #666;">Lade Positionen...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -4634,6 +4747,36 @@
         </div>
     </div>
 
+    <!-- Liquiditätsplan: Details zu einer Zelle/Zeile -->
+    <div id="liquiditaet-detail-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 900px;">
+            <div class="modal-header">
+                <h2 id="liq-detail-titel">Details</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('liquiditaet-detail-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div id="liq-detail-info" style="margin-bottom: 0.75rem; font-size: 0.9rem;"></div>
+                <div class="table-container" style="max-height: 55vh; overflow-y: auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Monat</th>
+                                <th>Datum</th>
+                                <th>Bezeichnung</th>
+                                <th>Hinweis</th>
+                                <th style="text-align: right;">Betrag</th>
+                            </tr>
+                        </thead>
+                        <tbody id="liq-detail-body"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('liquiditaet-detail-modal')">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Raten einer Einnahme (Zahlungseingänge für die Liquiditätsplanung) -->
     <div id="einnahme-raten-modal" class="modal-overlay">
         <div class="modal" style="max-width: 860px;">
@@ -6646,13 +6789,14 @@
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261005b"></script>
+    <script src="js/api-client.js?v=20261005c"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20260820"></script>
     <script src="js/data.js?v=20260820"></script>
     <script src="js/data-adapter.js?v=20261005"></script>
     <script src="js/auth.js?v=20260820"></script>
     <script src="js/migration.js?v=20260820"></script>
-    <script src="js/app.js?v=20261005b"></script>
+    <script src="js/liquiditaet.js?v=20261005c"></script>
+    <script src="js/app.js?v=20261005c"></script>
 </body>
 </html>
