@@ -260,6 +260,9 @@ const SupabaseDataAdapter = {
         // Cache-Invalidierung Funktion global verfügbar machen
         DataManager.invalidateRechnungenCache = this.invalidateRechnungenCache.bind(this);
 
+        // Kompletten Daten-Cache leeren (wird von app.js nach Änderungen an DATEV-Buchungen aufgerufen)
+        DataManager.clearCache = this.clearCache.bind(this);
+
         // Shop-Ausgaben Funktionen (Publikationen an Mitarbeiter/Externe)
         DataManager._getShopAusgabenOriginal = DataManager.getShopAusgaben;
         DataManager.getShopAusgaben = this.getShopAusgaben.bind(this);
@@ -396,6 +399,20 @@ const SupabaseDataAdapter = {
         this.rechnungenCacheTime = null;
         this.invoicesCache = null;
         this.invoicesCacheTime = null;
+    },
+
+    /**
+     * Kompletten Cache leeren (DATEV-Buchungen, Rechnungen, Invoices, Lieferanten)
+     * Aufrufen nach Änderungen an DATEV-Buchungen (Projekt, Lieferant, Rechnungsnr.,
+     * Archivieren, Löschen), damit beim nächsten Laden frische Daten vom Server kommen.
+     */
+    clearCache: function() {
+        console.log('🗑️ Kompletter Daten-Cache geleert');
+        this.datevBuchungenCache = [];
+        this._rechnungenMitStatusCache = null;
+        this.suppliersCache = null;
+        this.suppliersCacheTime = null;
+        this.invalidateRechnungenCache();
     },
 
     /**

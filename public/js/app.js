@@ -7615,13 +7615,19 @@ const App = {
             } else {
                 this.showToast('success', 'Projekt entfernt', `Projektzuweisung wurde aufgehoben`);
             }
-
-            // Daten neu laden
-            await DataManager.clearCache();
-            this.loadRechnungen();
         } catch (error) {
             console.error('Fehler beim Setzen des Projekts:', error);
             this.showToast('error', 'Fehler', 'Projekt konnte nicht gesetzt werden');
+            return;
+        }
+
+        // Daten neu laden (Seite und Filter bleiben erhalten).
+        // Eigener try/catch: ein Fehler beim Neuladen heißt NICHT, dass das Speichern fehlgeschlagen ist.
+        try {
+            await DataManager.clearCache();
+            await this.reloadRechnungenKeepState();
+        } catch (error) {
+            console.error('Fehler beim Neuladen der Rechnungen:', error);
         }
     },
 
@@ -9760,9 +9766,9 @@ const App = {
 
             this.showToast('success', 'Gespeichert', `Lieferant: ${newName.trim()}`);
 
-            // Cache leeren und neu laden
+            // Cache leeren und neu laden (Seite und Filter bleiben erhalten)
             await DataManager.clearCache();
-            this.loadRechnungen();
+            this.reloadRechnungenKeepState();
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Lieferantennamens:', error);
             this.showToast('error', 'Fehler', 'Lieferant konnte nicht gespeichert werden');
@@ -9848,9 +9854,9 @@ const App = {
 
             this.showToast('success', 'Gespeichert', `Rechnungsnr: ${newNr.trim()}`);
 
-            // Cache leeren und neu laden
+            // Cache leeren und neu laden (Seite und Filter bleiben erhalten)
             await DataManager.clearCache();
-            this.loadRechnungen();
+            this.reloadRechnungenKeepState();
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Rechnungsnummer:', error);
             this.showToast('error', 'Fehler', 'Rechnungsnummer konnte nicht gespeichert werden');
