@@ -1,0 +1,148 @@
+/**
+ * SHOP-LISTEN – Spalten, Rechenregeln und Zahlenformate wie in den Excel-Listen
+ * Projektsoftware Kunst Meran
+ *
+ * Ohne DOM, damit es auch im Import/Test (Node) läuft.
+ */
+const ShopListen = {
+
+    // ---------- Zahleneingabe wie in Excel ("12,5", "1.234,50", "=5+5", "=58,82*0,6*1,22") ----------
+    parseZahl(eingabe) {
+        if (eingabe === null || eingabe === undefined) return { wert: null, formel: null };
+        if (typeof eingabe === 'number') return { wert: isFinite(eingabe) ? eingabe : null, formel: null };
+        const text = String(eingabe).trim();
+        if (text === '') return { wert: null, formel: null };
+        if (text.startsWith('=')) {
+            const ausdruck = text.substring(1).replace(/\s+/g, '').replace(/,/g, '.');
+            if (!/^[0-9+\-*/().]+$/.test(ausdruck)) {
+                return { wert: null, formel: null, fehler: 'Nur Zahlen und + − × ÷ ( ) erlaubt' };
+            }
+            let wert;
+            try {
+                // eslint-disable-next-line no-new-func
+                wert = Function(`"use strict"; return (${ausdruck});`)();
+            } catch (e) {
+                return { wert: null, formel: null, fehler: 'Rechnung ungültig' };
+            }
+            if (typeof wert !== 'number' || !isFinite(wert)) return { wert: null, formel: null, fehler: 'Rechnung ungültig' };
+            return { wert, formel: text };
+        }
+        // Deutsche Schreibweise: Tausenderpunkte entfernen, Komma = Dezimaltrenner
+        let t = text.replace(/\s|€/g, '');
+        if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+        if (!/^-?\d*\.?\d+$/.test(t)) return { wert: null, formel: null, fehler: 'Keine gültige Zahl' };
+        return { wert: parseFloat(t), formel: null };
+    },
+
+    zahl(v) {
+        if (v === null || v === undefined || v === '') return null;
+        const n = typeof v === 'number' ? v : parseFloat(v);
+        return isNaN(n) ? null : n;
+    },
+
+    // ---------- Zahlenformate der Excel-Spalten ----------
+    // allgemein  = Excel "Standard"            (E, F, G)
+    // eur2       = #,##0.00 €                  (H, J)
+    // buchhaltung= Buchhaltungsformat, 0 = "-" (I, K)
+    // eur0       = #,##0 €, negativ rot        (L)
+    // eur1       = #,##0.0 €, negativ rot      (M, N)
+    format(wert, art) {
+        if (wert === null || wert === undefined || wert === '') return '';
+        const n = Number(wert);
+        if (isNaN(n)) return String(wert);
+        const de = (d) => Math.abs(n).toLocaleString('de-DE', { minimumFractionDigits: d, maximumFractionDigits: d });
+        const vz = n < 0 ? '-' : '';
+        switch (art) {
+            case 'eur2': return `${vz}${de(2)} €`;
+            case 'buchhaltung': return Math.abs(n) < 0.005 ? '- €' : `${vz}${de(2)} €`;
+            case 'eur0': return `${vz}${de(0)} €`;
+            case 'eur1': return `${vz}${de(1)} €`;
+            case 'allgemein':
+            default:
+                return n.toLocaleString('de-DE', { maximumFractionDigits: 4 });
+        }
+    },
+
+    // ---------- Kommission: Spalten A–T wie in der Excel ----------
+    KOMMISSION_SPALTEN: [
+        { col: 'A', feld: 'kuenstler', titel: 'Kunsthandwerker*in', typ: 'text', breite: 160 },
+        { col: 'B', feld: 'objekt', titel: 'Objekt', typ: 'text', breite: 170 },
+        { col: 'C', feld: 'beschreibung', titel: 'Material / Beschreibung', typ: 'text', breite: 260 },
+        { col: 'D', feld: 'lieferdatum', titel: 'Lieferdatum', typ: 'text', breite: 105 },
+        { col: 'E', feld: 'lief_stk', titel: 'Lief.Stk.', typ: 'zahl', format: 'allgemein', breite: 65 },
+        { col: 'F', feld: 'verkauf_stk', titel: 'Verkauf Stk.', typ: 'zahl', format: 'allgemein', breite: 65 },
+        { col: 'G', titel: 'Depot Stk.', typ: 'rechnung', format: 'allgemein', breite: 60 },
+        { col: 'H', feld: 'kuenstlerpreis', titel: 'Künstlerpreis/Stück', typ: 'zahl', format: 'eur2', breite: 90 },
+        { col: 'I', titel: 'Künstlerpreis/St. (inkl. 22% IVA)', typ: 'rechnung', format: 'buchhaltung', breite: 95,
+          hinweis: 'nur bei Re+IVA relevant' },
+        { col: 'J', titel: 'Totale Künstler', typ: 'rechnung', format: 'eur2', breite: 95 },
+        { col: 'K', titel: 'Preis+ 40% Marge', typ: 'rechnung', format: 'buchhaltung', breite: 95,
+          hinweis: 'Künstlerpreis + 40% Gewinnmarge – Standard sind 40% ABER je nach Abmachung 30%, 35% oder anderes' },
+        { col: 'L', titel: 'VERKAUFS-PREIS (inkl.22% IVA) lt Berechnung', typ: 'rechnung', format: 'eur0', breite: 95,
+          hinweis: 'Berechnung Verkaufspreis: Preis inkl. Marge *1,22 (IVA auf Verkauf)' },
+        { col: 'M', feld: 'vk_vereinbart', titel: 'VERKAUFSPREIS vereinbart', typ: 'zahl', format: 'eur1', breite: 90,
+          hinweis: 'Effektiver Verkaufspreis – mit Kunsthandwerker*in vereinbart', hintergrund: '#e3f4d3' },
+        { col: 'N', titel: 'Verkaufspreis TOTALE', typ: 'rechnung', format: 'eur1', breite: 90 },
+        { col: 'O', titel: 'FOTODOKUMENTATION', typ: 'fotos', breite: 150 },
+        { col: 'P', feld: 'abrechnung', titel: 'Abrechnung', typ: 'text', breite: 80,
+          hinweis: 'Abrechnung über: H=Honorarnote, Re+IVA=Rechnung mit IVA, Re-IVA=Rechnung ohne IVA, Q=Quittung, a=anderes' },
+        { col: 'Q', feld: 'kontakt', titel: 'Kontakt', typ: 'text', breite: 180 },
+        { col: 'R', feld: 'datum_letzte_rechnung', titel: 'Datum letzte Rechnungs-stellung', typ: 'text', breite: 100 },
+        { col: 'S', feld: 'datum_rueckgabe_verkauf', titel: 'Datum Rückgabe/Verkauf', typ: 'text', breite: 220,
+          hinweis: 'Datum eingeben – bei Rückgabe (VERKAUFSTK. 0) bitte Datensatz ins Archiv; bei Rückgabe (VERKAUFSTK. 1 oder mehr) in Tabelle belassen; bei Verkauf: in Tabelle belassen' },
+        { col: 'T', feld: 'info', titel: 'Website / Geschichte / Projekt / Info', typ: 'text', breite: 220 }
+    ],
+
+    KOMMISSION_BLAETTER: [
+        { key: 'bestand', titel: '2026 Bestand auf Kommission' },
+        { key: 'rueckgabe', titel: 'Rückgabe' },
+        { key: 'archiv', titel: 'Archiv Verkauf', titelAbweichend: { N: 'Abrechnung verschickt am 15.08.2026' }, summen: ['F', 'J'] }
+    ],
+
+    /**
+     * Rechenspalten einer Kommission-Zeile – wie die Formeln in der Excel
+     *   G = E − F
+     *   I = H × i_faktor            (1,22 bei Re+IVA, 1,04 bei 4 % INPS, sonst leer)
+     *   J = (H oder I) × F
+     *   K = (H oder I) × k_faktor   (Marge 1,4 / 1,35 / 1,3 …)
+     *   L = K × l_faktor            (1,22 IVA auf Verkauf)
+     *   N = (M oder L) × F
+     * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Regel = leere Zelle.
+     * Leere Zellen zählen in Rechnungen als 0 (wie Excel).
+     */
+    berechneKommission(z) {
+        const n = (v) => this.zahl(v);
+        const o = (v) => this.zahl(v) || 0;
+        const E = n(z.lief_stk), F = n(z.verkauf_stk), H = n(z.kuenstlerpreis), M = n(z.vk_vereinbart);
+        const fest = {};
+        const wert = (key, festWert, rechne) => {
+            if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
+            return rechne();
+        };
+        const G = wert('G', z.depot_fest, () => (o(E) - o(F)));
+        const I = wert('I', z.i_fest, () => (n(z.i_faktor) !== null ? o(H) * n(z.i_faktor) : null));
+        const J = wert('J', z.j_fest, () => (z.j_basis ? (z.j_basis === 'I' ? o(I) : o(H)) * o(F) : null));
+        const K = wert('K', z.k_fest, () => (z.k_basis && n(z.k_faktor) !== null ? (z.k_basis === 'I' ? o(I) : o(H)) * n(z.k_faktor) : null));
+        const L = wert('L', z.l_fest, () => (n(z.l_faktor) !== null ? o(K) * n(z.l_faktor) : null));
+        const N = wert('N', z.n_fest, () => (z.n_basis ? (z.n_basis === 'L' ? o(L) : o(M)) * o(F) : null));
+        return { E, F, G, H, I, J, K, L, M, N, fest };
+    },
+
+    // Text der Rechenregel für Tooltips ("= H × 1,4")
+    regelText(z, col) {
+        const f = (v) => String(v).replace('.', ',');
+        switch (col) {
+            case 'G': return z.depot_fest != null ? 'fest eingetippt' : '= E − F';
+            case 'I': return z.i_fest != null ? 'fest eingetippt' : (z.i_faktor != null ? `= H × ${f(z.i_faktor)}` : 'leer');
+            case 'J': return z.j_fest != null ? 'fest eingetippt' : (z.j_basis ? `= ${z.j_basis} × F` : 'leer');
+            case 'K': return z.k_fest != null ? 'fest eingetippt' : (z.k_basis && z.k_faktor != null ? `= ${z.k_basis} × ${f(z.k_faktor)}` : 'leer');
+            case 'L': return z.l_fest != null ? 'fest eingetippt' : (z.l_faktor != null ? `= K × ${f(z.l_faktor)}` : 'leer');
+            case 'N': return z.n_fest != null ? 'fest eingetippt' : (z.n_basis ? `= ${z.n_basis} × F` : 'leer');
+            default: return '';
+        }
+    }
+};
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = ShopListen;
+}

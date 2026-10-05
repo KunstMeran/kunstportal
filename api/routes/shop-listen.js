@@ -1,0 +1,350 @@
+const express = require('express');
+const router = express.Router();
+const path = require('path');
+const fs = require('fs');
+const multer = require('multer');
+const { requireAuth, requirePermission } = require('../middleware/auth');
+
+// ==========================================
+// SHOP-LISTEN (Nachbau der Excel-Listen)
+// Schritt 1: Kunsthandwerk und Objekte auf Kommission + Fotodokumentation
+// Rechte wie der übrige Shop: Modul "einnahmen"
+// ==========================================
+
+const STORAGE_PATH = process.env.STORAGE_PATH || '/var/www/kunstmeran/storage';
+const FOTO_ORDNER = 'shop-fotos';
+const BLAETTER = ['bestand', 'rueckgabe', 'archiv'];
+const LISTEN = ['kommission', 'besitz'];
+
+// Änderbare Felder (Spalten A–T und die Rechenregeln je Zeile)
+const KOMMISSION_FELDER = {
+    kuenstler: 'text', objekt: 'text', beschreibung: 'text', lieferdatum: 'text',
+    lief_stk: 'zahl', lief_stk_formel: 'text', verkauf_stk: 'zahl', verkauf_stk_formel: 'text',
+    depot_fest: 'zahl', kuenstlerpreis: 'zahl', kuenstlerpreis_formel: 'text',
+    i_faktor: 'zahl', i_fest: 'zahl', j_basis: 'basisHI', j_fest: 'zahl',
+    k_basis: 'basisHI', k_faktor: 'zahl', k_fest: 'zahl', l_faktor: 'zahl', l_fest: 'zahl',
+    vk_vereinbart: 'zahl', vk_vereinbart_formel: 'text', n_basis: 'basisML', n_fest: 'zahl',
+    abrechnung: 'text', kontakt: 'text', datum_letzte_rechnung: 'text', datum_rueckgabe_verkauf: 'text',
+    info: 'text', markierung: 'json', text_zellen: 'json'
+};
+
+/** Prüft und bereinigt die übergebenen Felder. Nur vorhandene Felder werden übernommen. */
+function bereinige(body) {
+    const werte = {};
+    const fehler = [];
+    for (const [feld, typ] of Object.entries(KOMMISSION_FELDER)) {
+        if (!(feld in (body || {}))) continue;
+        let v = body[feld];
+        switch (typ) {
+            case 'text':
+                v = (v === null || v === undefined) ? null : String(v).replace(/\r\n/g, '\n').trim();
+                werte[feld] = v === '' ? null : v;
+                break;
+            case 'zahl':
+                if (v === null || v === undefined || v === '') { werte[feld] = null; break; }
+                v = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.'));
+                if (!isFinite(v)) fehler.push(`${feld}: keine gültige Zahl`);
+                else werte[feld] = v;
+                break;
+            case 'basisHI':
+                if (v === null || v === '' || v === undefined) werte[feld] = null;
+                else if (['H', 'I'].includes(v)) werte[feld] = v;
+                else fehler.push(`${feld}: nur H oder I`);
+                break;
+            case 'basisML':
+                if (v === null || v === '' || v === undefined) werte[feld] = null;
+                else if (['M', 'L'].includes(v)) werte[feld] = v;
+                else fehler.push(`${feld}: nur M oder L`);
+                break;
+            case 'json':
+                if (v === null || v === undefined) werte[feld] = {};
+                else if (typeof v === 'object' && !Array.isArray(v)) werte[feld] = v;
+                else fehler.push(`${feld}: ungültig`);
+                break;
+        }
+    }
+    return { werte, fehler };
+}
+
+const KOMMISSION_SELECT = `
+    SELECT k.*,
+           COALESCE(json_agg(json_build_object('id', f.id, 'pfad', f.pfad, 'dateiname', f.dateiname)
+                             ORDER BY f.sortierung, f.created_at)
+                    FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
+    FROM shop_kommission k
+    LEFT JOIN shop_fotos f ON f.liste = 'kommission' AND f.eintrag_id = k.id`;
+
+async function ladeEintrag(db, id) {
+    const r = await db.query(`${KOMMISSION_SELECT} WHERE k.id = $1 GROUP BY k.id`, [id]);
+    return r.rows[0] || null;
+}
+
+/** Spalte A ist wie in Excel nur in der ersten Zeile einer Gruppe befüllt – Gruppe nach unten auffüllen */
+async function aktualisiereGruppen(db, blatt) {
+    await db.query(`
+        UPDATE shop_kommission k
+        SET kuenstler_gruppe = g.gruppe
+        FROM (
+            SELECT k1.id,
+                   (SELECT k2.kuenstler FROM shop_kommission k2
+                    WHERE k2.blatt = k1.blatt AND k2.position <= k1.position
+                      AND k2.kuenstler IS NOT NULL AND k2.kuenstler <> ''
+                    ORDER BY k2.position DESC LIMIT 1) AS gruppe
+            FROM shop_kommission k1
+            WHERE k1.blatt = $1
+        ) g
+        WHERE k.id = g.id AND k.kuenstler_gruppe IS DISTINCT FROM g.gruppe
+    `, [blatt]);
+}
+
+/**
+ * Bevor eine Zeile ihr Blatt verlässt: Ist sie die erste Zeile einer Gruppe,
+ * bekommt die nächste Zeile derselben Gruppe den Namen (sonst rutscht die Gruppe zum Vorgänger).
+ */
+async function vererbeKuenstler(db, eintrag) {
+    if (!eintrag.kuenstler) return;
+    await db.query(`
+        UPDATE shop_kommission SET kuenstler = $1
+        WHERE id = (
+            SELECT id FROM shop_kommission
+            WHERE blatt = $2 AND position > $3
+            ORDER BY position LIMIT 1
+        ) AND (kuenstler IS NULL OR kuenstler = '') AND kuenstler_gruppe = $1
+    `, [eintrag.kuenstler, eintrag.blatt, eintrag.position]);
+}
+
+function datumHeute() {
+    const d = new Date();
+    return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+}
+
+// ---------- Kommission: lesen ----------
+router.get('/kommission', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const r = await pool.query(`${KOMMISSION_SELECT} GROUP BY k.id ORDER BY k.blatt, k.position`);
+        res.json(r.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ---------- Kommission: neue Zeile (optional direkt nach einer bestehenden Zeile) ----------
+router.post('/kommission', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const blatt = req.body.blatt || 'bestand';
+    if (!BLAETTER.includes(blatt)) return res.status(400).json({ error: 'Ungültiges Blatt' });
+    const { werte, fehler } = bereinige(req.body);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        let position;
+        if (req.body.nach_id) {
+            const n = await client.query('SELECT position FROM shop_kommission WHERE id = $1 AND blatt = $2', [req.body.nach_id, blatt]);
+            if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
+            position = n.rows[0].position + 1;
+            await client.query('UPDATE shop_kommission SET position = position + 1 WHERE blatt = $1 AND position >= $2', [blatt, position]);
+        } else {
+            const m = await client.query('SELECT COALESCE(MAX(position), 1) + 1 AS p FROM shop_kommission WHERE blatt = $1', [blatt]);
+            position = m.rows[0].p;
+        }
+        const felder = Object.keys(werte);
+        const r = await client.query(`
+            INSERT INTO shop_kommission (blatt, position, created_by, updated_by${felder.map(f => ', ' + f).join('')})
+            VALUES ($1, $2, $3, $3${felder.map((_, i) => `, $${i + 4}`).join('')})
+            RETURNING id
+        `, [blatt, position, req.user.id, ...felder.map(f => werte[f])]);
+        await aktualisiereGruppen(client, blatt);
+        await client.query('COMMIT');
+        res.status(201).json(await ladeEintrag(pool, r.rows[0].id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ---------- Kommission: Felder ändern (nur übergebene Felder) ----------
+router.put('/kommission/:id', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const felder = Object.keys(werte);
+    if (!felder.length) return res.status(400).json({ error: 'Keine Änderungen' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_kommission
+            SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
+            WHERE id = $${felder.length + 2}
+            RETURNING blatt
+        `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        if ('kuenstler' in werte) await aktualisiereGruppen(pool, r.rows[0].blatt);
+        res.json(await ladeEintrag(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ---------- Kommission: Verkauf erfassen (F + Menge, Vermerk in S wie bisher) ----------
+router.post('/kommission/:id/verkauf', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const menge = parseFloat(req.body.menge);
+    const datum = (req.body.datum && /^\d{2}\.\d{2}\.\d{4}$/.test(req.body.datum)) ? req.body.datum : datumHeute();
+    if (!isFinite(menge) || menge <= 0) return res.status(400).json({ error: 'Menge muss größer als 0 sein' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_kommission
+            SET verkauf_stk = COALESCE(verkauf_stk, 0) + $1,
+                verkauf_stk_formel = NULL,
+                datum_rueckgabe_verkauf = CASE
+                    WHEN datum_rueckgabe_verkauf IS NULL OR datum_rueckgabe_verkauf = '' THEN $2
+                    ELSE datum_rueckgabe_verkauf || E'\\n' || $2 END,
+                updated_at = NOW(), updated_by = $3
+            WHERE id = $4
+            RETURNING id
+        `, [menge, `${String(menge).replace('.', ',')} verkauft am ${datum}`, req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeEintrag(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ---------- Kommission: in anderes Blatt verschieben (Bestand / Rückgabe / Archiv Verkauf) ----------
+router.post('/kommission/:id/verschieben', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const ziel = req.body.blatt;
+    if (!BLAETTER.includes(ziel)) return res.status(400).json({ error: 'Ungültiges Blatt' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const e = await client.query('SELECT * FROM shop_kommission WHERE id = $1 FOR UPDATE', [req.params.id]);
+        if (!e.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        const eintrag = e.rows[0];
+        if (eintrag.blatt === ziel) throw Object.assign(new Error('Eintrag ist schon in diesem Blatt'), { status: 400 });
+        await vererbeKuenstler(client, eintrag);
+        // Im Ziel hinter die letzte Zeile derselben Kunsthandwerker*in, sonst ans Ende
+        const g = await client.query(
+            'SELECT MAX(position) AS p FROM shop_kommission WHERE blatt = $1 AND kuenstler_gruppe = $2',
+            [ziel, eintrag.kuenstler_gruppe]);
+        let position;
+        if (g.rows[0].p !== null) {
+            position = g.rows[0].p + 1;
+            await client.query('UPDATE shop_kommission SET position = position + 1 WHERE blatt = $1 AND position >= $2', [ziel, position]);
+        } else {
+            const m = await client.query('SELECT COALESCE(MAX(position), 1) + 1 AS p FROM shop_kommission WHERE blatt = $1', [ziel]);
+            position = m.rows[0].p;
+        }
+        await client.query(`
+            UPDATE shop_kommission
+            SET blatt = $1, position = $2, kuenstler = COALESCE(NULLIF(kuenstler, ''), kuenstler_gruppe),
+                updated_at = NOW(), updated_by = $3
+            WHERE id = $4
+        `, [ziel, position, req.user.id, eintrag.id]);
+        await aktualisiereGruppen(client, eintrag.blatt);
+        await aktualisiereGruppen(client, ziel);
+        await client.query('COMMIT');
+        res.json(await ladeEintrag(pool, eintrag.id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ---------- Kommission: löschen (inkl. Fotos) ----------
+router.delete('/kommission/:id', requireAuth, requirePermission('einnahmen', 'delete'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const e = await client.query('SELECT * FROM shop_kommission WHERE id = $1 FOR UPDATE', [req.params.id]);
+        if (!e.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        await vererbeKuenstler(client, e.rows[0]);
+        const fotos = await client.query("DELETE FROM shop_fotos WHERE liste = 'kommission' AND eintrag_id = $1 RETURNING pfad", [req.params.id]);
+        await client.query('DELETE FROM shop_kommission WHERE id = $1', [req.params.id]);
+        await aktualisiereGruppen(client, e.rows[0].blatt);
+        await client.query('COMMIT');
+        fotos.rows.forEach(f => fs.unlink(path.join(STORAGE_PATH, f.pfad), () => {}));
+        res.json({ message: 'Eintrag gelöscht' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ==========================================
+// FOTOS (Fotodokumentation) – Dateien liegen in STORAGE_PATH/shop-fotos,
+// angezeigt werden sie über /api/v1/storage/shop-fotos/<datei>
+// ==========================================
+
+const fotoUpload = multer({
+    storage: multer.diskStorage({
+        destination: (req, file, cb) => {
+            const ziel = path.join(STORAGE_PATH, FOTO_ORDNER);
+            fs.mkdirSync(ziel, { recursive: true });
+            cb(null, ziel);
+        },
+        filename: (req, file, cb) => {
+            const ext = file.mimetype === 'image/png' ? '.png' : (file.mimetype === 'image/webp' ? '.webp' : '.jpg');
+            const kurz = String(req.params.eintragId || '').replace(/[^a-f0-9]/gi, '').substring(0, 8);
+            cb(null, `${req.params.liste === 'besitz' ? 'bes' : 'kom'}_${kurz}_${Date.now()}${ext}`);
+        }
+    }),
+    limits: { fileSize: 15 * 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) cb(null, true);
+        else cb(new Error('Nur Fotos (JPG, PNG, WebP) erlaubt'));
+    }
+});
+
+router.post('/fotos/:liste/:eintragId', requireAuth, requirePermission('einnahmen', 'write'), (req, res) => {
+    const pool = req.app.locals.pool;
+    const { liste, eintragId } = req.params;
+    if (!LISTEN.includes(liste)) return res.status(400).json({ error: 'Ungültige Liste' });
+    fotoUpload.single('foto')(req, res, async (uploadFehler) => {
+        if (uploadFehler) return res.status(400).json({ error: uploadFehler.message });
+        if (!req.file) return res.status(400).json({ error: 'Kein Foto übertragen' });
+        try {
+            const tabelle = liste === 'kommission' ? 'shop_kommission' : null;
+            if (tabelle) {
+                const e = await pool.query(`SELECT id FROM ${tabelle} WHERE id = $1`, [eintragId]);
+                if (!e.rows.length) {
+                    fs.unlink(req.file.path, () => {});
+                    return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+                }
+            }
+            const r = await pool.query(`
+                INSERT INTO shop_fotos (liste, eintrag_id, pfad, dateiname, sortierung, created_by)
+                VALUES ($1, $2, $3, $4,
+                        (SELECT COALESCE(MAX(sortierung), -1) + 1 FROM shop_fotos WHERE liste = $1 AND eintrag_id = $2), $5)
+                RETURNING id, pfad, dateiname
+            `, [liste, eintragId, `${FOTO_ORDNER}/${req.file.filename}`, req.file.filename, req.user.id]);
+            res.status(201).json(r.rows[0]);
+        } catch (err) {
+            fs.unlink(req.file.path, () => {});
+            res.status(500).json({ error: err.message });
+        }
+    });
+});
+
+router.delete('/fotos/:id', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const r = await pool.query('DELETE FROM shop_fotos WHERE id = $1 RETURNING pfad', [req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Foto nicht gefunden' });
+        fs.unlink(path.join(STORAGE_PATH, r.rows[0].pfad), () => {});
+        res.json({ message: 'Foto gelöscht' });
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+module.exports = router;

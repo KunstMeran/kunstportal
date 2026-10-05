@@ -18545,6 +18545,584 @@ const App = {
     },
 
     // ==========================================
+    // SHOP-LISTEN: KUNSTHANDWERK UND OBJEKTE AUF KOMMISSION
+    // Nachbau der Excel-Liste – Spalten A–T, Blätter Bestand / Rückgabe / Archiv Verkauf
+    // Rechenlogik und Formate: js/shop-listen.js (ShopListen)
+    // ==========================================
+
+    komBlatt: 'bestand',
+    komDaten: [],
+
+    komKannSchreiben: function() {
+        return DataManager.hasWriteAccess ? DataManager.hasWriteAccess('access_einnahmen') : true;
+    },
+
+    komKannLoeschen: function() {
+        return DataManager.hasDeleteAccess ? DataManager.hasDeleteAccess('access_einnahmen') : true;
+    },
+
+    komFotoUrl: function(pfad) {
+        return `${Config.storage.baseUrl}/${pfad}`;
+    },
+
+    loadShopKommission: async function() {
+        const tabelle = document.getElementById('kom-tabelle');
+        if (!tabelle) return;
+        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        document.getElementById('kom-neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
+        try {
+            this.komDaten = await ApiClient.getShopKommission();
+        } catch (error) {
+            console.error('Fehler beim Laden der Kommission-Liste:', error);
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            return;
+        }
+        this.renderShopKommission();
+    },
+
+    komZeileErsetzen: function(zeile) {
+        const i = this.komDaten.findIndex(z => z.id === zeile.id);
+        if (i >= 0) this.komDaten[i] = zeile; else this.komDaten.push(zeile);
+    },
+
+    setKommissionBlatt: function(blatt) {
+        this.komBlatt = blatt;
+        this.renderShopKommission();
+    },
+
+    renderShopKommission: function() {
+        const tabelle = document.getElementById('kom-tabelle');
+        if (!tabelle) return;
+        const S = ShopListen;
+        const blattDef = S.KOMMISSION_BLAETTER.find(b => b.key === this.komBlatt) || S.KOMMISSION_BLAETTER[0];
+        const kannSchreiben = this.komKannSchreiben();
+
+        // Blatt-Reiter mit Anzahl
+        const reiterEl = document.getElementById('kom-blaetter');
+        if (reiterEl) {
+            reiterEl.innerHTML = S.KOMMISSION_BLAETTER.map(b => {
+                const n = this.komDaten.filter(z => z.blatt === b.key).length;
+                return `<button class="btn btn-sm ${b.key === this.komBlatt ? 'btn-primary' : 'btn-outline'}" onclick="App.setKommissionBlatt('${b.key}')">${escapeHtml(b.titel)} <span style="opacity: 0.7;">(${n})</span></button>`;
+            }).join('');
+        }
+
+        // Filter-Auswahl befüllen (Werte des aktuellen Blatts)
+        const imBlatt = this.komDaten.filter(z => z.blatt === this.komBlatt).sort((a, b) => a.position - b.position);
+        const fuelle = (id, werte, alle) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const aktuell = el.value;
+            el.innerHTML = `<option value="">${alle}</option>` + werte.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+            el.value = werte.includes(aktuell) ? aktuell : '';
+        };
+        fuelle('kom-filter-kuenstler', [...new Set(imBlatt.map(z => z.kuenstler_gruppe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), 'Alle Kunsthandwerker*innen');
+        fuelle('kom-filter-abrechnung', [...new Set(imBlatt.map(z => z.abrechnung).filter(Boolean))].sort(), 'Alle Abrechnungen');
+
+        const suche = (document.getElementById('kom-suche')?.value || '').toLowerCase().trim();
+        const fKuenstler = document.getElementById('kom-filter-kuenstler')?.value || '';
+        const fAbrechnung = document.getElementById('kom-filter-abrechnung')?.value || '';
+        const zeilen = imBlatt.filter(z => {
+            if (fKuenstler && z.kuenstler_gruppe !== fKuenstler) return false;
+            if (fAbrechnung && z.abrechnung !== fAbrechnung) return false;
+            if (suche) {
+                const text = [z.kuenstler_gruppe, z.objekt, z.beschreibung, z.lieferdatum, z.abrechnung, z.kontakt,
+                              z.datum_letzte_rechnung, z.datum_rueckgabe_verkauf, z.info].filter(Boolean).join(' ').toLowerCase();
+                if (!text.includes(suche)) return false;
+            }
+            return true;
+        });
+
+        // Kopfzeile (Überschriften wie in der Excel; Hinweise der Excel als Tooltip)
+        let html = '<thead><tr>';
+        S.KOMMISSION_SPALTEN.forEach(sp => {
+            const titel = (blattDef.titelAbweichend && blattDef.titelAbweichend[sp.col]) || sp.titel;
+            html += `<th style="min-width: ${sp.breite}px; max-width: ${sp.breite + 60}px;${sp.col === 'A' ? ' left: 0; z-index: 3;' : ''}" class="${sp.col === 'A' ? 'kom-sticky' : ''}" ${sp.hinweis ? `title="${escapeHtml(sp.hinweis)}"` : ''}>
+                <span class="kom-col">${sp.col}</span>${escapeHtml(titel)}${sp.hinweis ? ' <span style="color: #1976d2;">ⓘ</span>' : ''}</th>`;
+        });
+        html += '</tr></thead><tbody>';
+
+        if (!zeilen.length) {
+            html += `<tr><td colspan="${S.KOMMISSION_SPALTEN.length}" style="padding: 1.5rem; color: #666;">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge in diesem Blatt.'}</td></tr>`;
+        }
+
+        let vorherGruppe = null;
+        zeilen.forEach(z => {
+            const b = S.berechneKommission(z);
+            const textZellen = z.text_zellen || {};
+            const rot = (z.markierung && z.markierung.rot) || [];
+            const gruen = (z.markierung && z.markierung.gruen) || [];
+            const neueGruppe = z.kuenstler_gruppe !== vorherGruppe;
+            vorherGruppe = z.kuenstler_gruppe;
+            html += `<tr data-id="${z.id}" class="${neueGruppe ? 'kom-gruppe' : ''}">`;
+            S.KOMMISSION_SPALTEN.forEach(sp => {
+                const klassen = [];
+                if (rot.includes(sp.col)) klassen.push('kom-rot');
+                if (gruen.includes(sp.col)) klassen.push('kom-gruen');
+                let inhalt = '';
+                let titel = '';
+                const stil = sp.hintergrund ? `background: ${sp.hintergrund};` : '';
+                if (sp.col === 'A') {
+                    klassen.push('kom-sticky');
+                    inhalt = neueGruppe ? escapeHtml(z.kuenstler_gruppe || '') : '';
+                } else if (sp.typ === 'text') {
+                    inhalt = escapeHtml(z[sp.feld] || '');
+                    if (sp.col === 'B') {
+                        klassen.push('kom-objekt');
+                        titel = `Excel: ${z.excel_herkunft || 'neu im Portal'} – Klick: alle Felder, Verkauf, Verschieben`;
+                    }
+                } else if (sp.typ === 'zahl') {
+                    klassen.push('zahl');
+                    if (textZellen[sp.col]) inhalt = escapeHtml(textZellen[sp.col]);
+                    else inhalt = S.format(S.zahl(z[sp.feld]), sp.format);
+                    if (z[sp.feld + '_formel']) { klassen.push('kom-formel'); titel = z[sp.feld + '_formel']; }
+                } else if (sp.typ === 'rechnung') {
+                    klassen.push('zahl', 'kom-rechnung');
+                    if (textZellen[sp.col]) inhalt = escapeHtml(textZellen[sp.col]);
+                    else inhalt = S.format(b[sp.col], sp.format);
+                    if (b.fest[sp.col]) klassen.push('kom-fest');
+                    titel = S.regelText(z, sp.col);
+                    if ((sp.format === 'eur0' || sp.format === 'eur1') && b[sp.col] < 0) klassen.push('kom-negativ');
+                } else if (sp.typ === 'fotos') {
+                    const fotos = z.fotos || [];
+                    inhalt = fotos.slice(0, 3).map((f, i) => `<img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">`).join('');
+                    if (fotos.length > 3) inhalt += `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3)">+${fotos.length - 3}</span>`;
+                    if (kannSchreiben) inhalt += `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto</button>`;
+                }
+                html += `<td class="${klassen.join(' ')}" data-col="${sp.col}" style="${stil}" ${titel ? `title="${escapeHtml(titel)}"` : ''}>${inhalt}</td>`;
+            });
+            html += '</tr>';
+        });
+
+        // Summenzeile wie in der Excel (nur wo die Excel eine hat, z.B. Archiv: F und J)
+        if (blattDef.summen && zeilen.length) {
+            html += '<tr class="kom-summe">';
+            S.KOMMISSION_SPALTEN.forEach(sp => {
+                if (blattDef.summen.includes(sp.col)) {
+                    const summe = zeilen.reduce((s, z) => {
+                        const b = S.berechneKommission(z);
+                        return s + (sp.typ === 'rechnung' ? (b[sp.col] || 0) : (S.zahl(z[sp.feld]) || 0));
+                    }, 0);
+                    html += `<td class="zahl">${S.format(summe, sp.format)}</td>`;
+                } else {
+                    html += `<td${sp.col === 'A' ? ' class="kom-sticky"' : ''}>${sp.col === 'A' ? 'Summe' : ''}</td>`;
+                }
+            });
+            html += '</tr>';
+        }
+        html += '</tbody>';
+        tabelle.innerHTML = html;
+
+        const info = document.getElementById('kom-zaehler');
+        if (info) info.textContent = `${zeilen.length} von ${imBlatt.length} Einträgen`;
+
+        // Klick auf Objekt = Formular, Doppelklick = Zelle bearbeiten
+        tabelle.onclick = (ev) => {
+            if (ev.target.closest('img, button, .kom-foto-mehr, textarea, input')) return;
+            const td = ev.target.closest('td.kom-objekt');
+            if (td) this.showKommissionForm(td.parentElement.dataset.id);
+        };
+        tabelle.ondblclick = (ev) => {
+            const td = ev.target.closest('td[data-col]');
+            if (!td || !kannSchreiben) return;
+            this.bearbeiteKommissionZelle(td);
+        };
+    },
+
+    // ---------- Zelle direkt in der Tabelle bearbeiten (wie Excel) ----------
+    bearbeiteKommissionZelle: function(td) {
+        const id = td.parentElement.dataset.id;
+        const col = td.dataset.col;
+        const sp = ShopListen.KOMMISSION_SPALTEN.find(s => s.col === col);
+        const z = this.komDaten.find(x => x.id === id);
+        if (!z || !sp || td.querySelector('textarea, input')) return;
+        if (sp.typ === 'rechnung' || sp.typ === 'fotos' || col === 'B') {
+            this.showKommissionForm(id);
+            return;
+        }
+        let startwert;
+        if (sp.typ === 'zahl') {
+            const tz = (z.text_zellen || {})[col];
+            startwert = z[sp.feld + '_formel'] || tz || (z[sp.feld] !== null && z[sp.feld] !== undefined ? String(ShopListen.zahl(z[sp.feld])).replace('.', ',') : '');
+        } else {
+            startwert = col === 'A' ? (z.kuenstler || '') : (z[sp.feld] || '');
+        }
+        const feld = document.createElement(sp.typ === 'zahl' ? 'input' : 'textarea');
+        feld.className = 'kom-editor';
+        feld.value = startwert;
+        if (sp.typ !== 'zahl') feld.rows = Math.min(6, Math.max(2, String(startwert).split('\n').length + 1));
+        td.innerHTML = '';
+        td.appendChild(feld);
+        feld.focus();
+        feld.select && feld.select();
+        let fertig = false;
+        const speichern = async () => {
+            if (fertig) return;
+            fertig = true;
+            const daten = {};
+            if (sp.typ === 'zahl') {
+                const p = ShopListen.parseZahl(feld.value);
+                if (p.fehler) {
+                    // Text wie in der Excel erlauben, aber nachfragen
+                    if (!confirm(`"${feld.value}" ist keine Zahl (${p.fehler}). Als Text speichern?`)) { fertig = false; feld.focus(); return; }
+                    daten[sp.feld] = null;
+                    daten[sp.feld + '_formel'] = null;
+                    daten.text_zellen = { ...(z.text_zellen || {}), [col]: feld.value.trim() };
+                } else {
+                    daten[sp.feld] = p.wert;
+                    daten[sp.feld + '_formel'] = p.formel;
+                    if ((z.text_zellen || {})[col]) {
+                        const tz = { ...z.text_zellen };
+                        delete tz[col];
+                        daten.text_zellen = tz;
+                    }
+                }
+            } else {
+                daten[sp.feld] = feld.value;
+            }
+            try {
+                const neu = await ApiClient.updateShopKommission(id, daten);
+                this.komZeileErsetzen(neu);
+                if (col === 'A') await this.loadShopKommission(); else this.renderShopKommission();
+            } catch (error) {
+                this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+                this.renderShopKommission();
+            }
+        };
+        feld.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { fertig = true; this.renderShopKommission(); }
+            if (e.key === 'Enter' && (sp.typ === 'zahl' || !e.shiftKey)) { e.preventDefault(); speichern(); }
+        });
+        feld.addEventListener('blur', () => speichern());
+    },
+
+    // ---------- Formular (alle Felder, Rechenregeln, Fotos, Verkauf, Verschieben) ----------
+    showKommissionForm: function(id = null, nachId = null) {
+        const z = id ? this.komDaten.find(x => x.id === id) : null;
+        const vorlage = nachId ? this.komDaten.find(x => x.id === nachId) : null;
+        const kannSchreiben = this.komKannSchreiben();
+        const S = ShopListen;
+        const setze = (fid, v) => { const el = document.getElementById(fid); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+        const zahlText = (feld) => z ? (z[feld + '_formel'] || (z.text_zellen || {})[ShopListen.KOMMISSION_SPALTEN.find(s => s.feld === feld).col] ||
+            (z[feld] !== null && z[feld] !== undefined ? String(S.zahl(z[feld])).replace('.', ',') : '')) : '';
+
+        document.getElementById('kom-form-titel').textContent = z ? (z.objekt || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('kom-form-herkunft').textContent = z
+            ? `${S.KOMMISSION_BLAETTER.find(b => b.key === z.blatt).titel}${z.excel_herkunft ? ' · aus Excel: ' + z.excel_herkunft : ''}`
+            : `${S.KOMMISSION_BLAETTER.find(b => b.key === this.komBlatt).titel}${vorlage ? ' · unter „' + (vorlage.objekt || '') + '“' : ' · am Ende'}`;
+        setze('kom-id', z ? z.id : '');
+        setze('kom-nach-id', nachId || '');
+        setze('kom-kuenstler', z ? (z.kuenstler || z.kuenstler_gruppe) : (vorlage ? '' : ''));
+        document.getElementById('kom-kuenstler').placeholder = vorlage ? `${vorlage.kuenstler_gruppe || ''} (leer lassen = gleiche Gruppe)` : 'z.B. Dietl Brigitte';
+        ['objekt', 'beschreibung', 'lieferdatum', 'abrechnung', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
+            .forEach(f => setze(`kom-${f}`, z ? z[f] : ''));
+        ['lief_stk', 'verkauf_stk', 'kuenstlerpreis', 'vk_vereinbart'].forEach(f => setze(`kom-${f}`, zahlText(f)));
+
+        // Rechenregeln (neue Zeilen: Standard wie in der Excel – H × 1,4, × 1,22, M × F)
+        const r = z || { i_faktor: null, j_basis: 'H', k_basis: 'H', k_faktor: 1.4, l_faktor: 1.22, n_basis: 'M' };
+        const zahlOderLeer = (v) => (v === null || v === undefined) ? '' : String(S.zahl(v)).replace('.', ',');
+        setze('kom-i-faktor', zahlOderLeer(r.i_faktor));
+        setze('kom-j-basis', r.j_basis || '');
+        setze('kom-k-basis', r.k_basis || '');
+        setze('kom-k-faktor', zahlOderLeer(r.k_faktor));
+        setze('kom-l-faktor', zahlOderLeer(r.l_faktor));
+        setze('kom-n-basis', r.n_basis || '');
+        ['depot', 'i', 'j', 'k', 'l', 'n'].forEach(k => setze(`kom-${k}-fest`, zahlOderLeer(z ? z[k === 'depot' ? 'depot_fest' : `${k}_fest`] : null)));
+        document.getElementById('kom-rot').checked = !!(z && z.markierung && (z.markierung.rot || []).length);
+
+        // Liste der Kunsthandwerker*innen als Vorschlag
+        const dl = document.getElementById('kom-kuenstler-liste');
+        if (dl) dl.innerHTML = [...new Set(this.komDaten.map(x => x.kuenstler_gruppe).filter(Boolean))].sort()
+            .map(k => `<option value="${escapeHtml(k)}"></option>`).join('');
+
+        // Aktionen nur für bestehende Zeilen
+        document.getElementById('kom-aktionen').classList.toggle('hidden', !z || !kannSchreiben);
+        document.getElementById('kom-loeschen-btn').classList.toggle('hidden', !z || !this.komKannLoeschen());
+        document.getElementById('kom-speichern-btn').classList.toggle('hidden', !kannSchreiben);
+        if (z) {
+            const ziel = document.getElementById('kom-verschieben-ziel');
+            ziel.innerHTML = S.KOMMISSION_BLAETTER.filter(b => b.key !== z.blatt).map(b => `<option value="${b.key}">${escapeHtml(b.titel)}</option>`).join('');
+            setze('kom-verkauf-menge', '1');
+            setze('kom-verkauf-datum', this.toIsoDate(new Date()));
+        }
+        this.renderKommissionFormFotos(z);
+        this.aktualisiereKommissionVorschau();
+        this.showModal('kommission-form-modal');
+    },
+
+    renderKommissionFormFotos: function(z) {
+        const el = document.getElementById('kom-form-fotos');
+        if (!el) return;
+        if (!z) {
+            el.innerHTML = '<small style="color: #666;">Fotos kannst du nach dem ersten Speichern hinzufügen.</small>';
+            return;
+        }
+        const kannSchreiben = this.komKannSchreiben();
+        el.innerHTML = (z.fotos || []).map((f, i) => `
+            <span style="position: relative; display: inline-block; margin: 0 6px 6px 0;">
+                <img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" style="width: 72px; height: 72px;" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen" onclick="App.loescheKommissionFoto('${z.id}', '${f.id}')">×</button>` : ''}
+            </span>`).join('') +
+            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto aufnehmen / hinzufügen</button>` : '');
+    },
+
+    // Live-Vorschau der Rechenspalten im Formular
+    aktualisiereKommissionVorschau: function() {
+        const el = document.getElementById('kom-vorschau');
+        if (!el) return;
+        const z = this.leseKommissionForm(true);
+        if (!z) { el.textContent = ''; return; }
+        const S = ShopListen;
+        const b = S.berechneKommission(z);
+        el.innerHTML = ['G', 'I', 'J', 'K', 'L', 'N'].map(col => {
+            const sp = S.KOMMISSION_SPALTEN.find(s => s.col === col);
+            return `<span style="white-space: nowrap; margin-right: 1rem;"><span style="color: #888;">${col}</span> ${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #f39c12;">(fest)</em>' : ''}</span>`;
+        }).join(' ');
+    },
+
+    // Formular auslesen; vorschau=true: Fehler ignorieren
+    leseKommissionForm: function(vorschau = false) {
+        const S = ShopListen;
+        const wert = (fid) => (document.getElementById(fid)?.value || '');
+        const daten = {};
+        const fehler = [];
+        const textZellen = {};
+        ['objekt', 'beschreibung', 'lieferdatum', 'abrechnung', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
+            .forEach(f => { daten[f] = wert(`kom-${f}`); });
+        daten.kuenstler = wert('kom-kuenstler');
+        [['lief_stk', 'E'], ['verkauf_stk', 'F'], ['kuenstlerpreis', 'H'], ['vk_vereinbart', 'M']].forEach(([f, col]) => {
+            const p = S.parseZahl(wert(`kom-${f}`));
+            if (p.fehler) {
+                if (wert(`kom-${f}`).trim()) textZellen[col] = wert(`kom-${f}`).trim();
+                daten[f] = null; daten[f + '_formel'] = null;
+            } else {
+                daten[f] = p.wert; daten[f + '_formel'] = p.formel;
+            }
+        });
+        const zahl = (fid, name) => {
+            const t = wert(fid).trim();
+            if (!t) return null;
+            const p = S.parseZahl(t);
+            if (p.fehler) { fehler.push(`${name}: ${p.fehler}`); return null; }
+            return p.wert;
+        };
+        daten.i_faktor = zahl('kom-i-faktor', 'I-Faktor');
+        daten.j_basis = wert('kom-j-basis') || null;
+        daten.k_basis = wert('kom-k-basis') || null;
+        daten.k_faktor = zahl('kom-k-faktor', 'Marge-Faktor');
+        daten.l_faktor = zahl('kom-l-faktor', 'IVA-Faktor');
+        daten.n_basis = wert('kom-n-basis') || null;
+        daten.depot_fest = zahl('kom-depot-fest', 'G fest');
+        ['i', 'j', 'k', 'l', 'n'].forEach(k => { daten[`${k}_fest`] = zahl(`kom-${k}-fest`, `${k.toUpperCase()} fest`); });
+        daten.text_zellen = textZellen;
+        if (fehler.length && !vorschau) {
+            this.showToast('warning', 'Bitte prüfen', fehler.join(' · '));
+            return null;
+        }
+        return daten;
+    },
+
+    saveKommissionForm: async function(event) {
+        event.preventDefault();
+        const daten = this.leseKommissionForm();
+        if (!daten) return;
+        const id = document.getElementById('kom-id').value;
+        const nachId = document.getElementById('kom-nach-id').value;
+        const z = id ? this.komDaten.find(x => x.id === id) : null;
+
+        // Rote Schrift: ganze Zeile an/aus, bestehende Teil-Markierungen bleiben erhalten
+        const rotAn = document.getElementById('kom-rot').checked;
+        const alteMarkierung = (z && z.markierung) || {};
+        if (rotAn && !(alteMarkierung.rot || []).length) {
+            daten.markierung = { ...alteMarkierung, rot: ShopListen.KOMMISSION_SPALTEN.map(s => s.col) };
+        } else if (!rotAn && (alteMarkierung.rot || []).length) {
+            daten.markierung = { ...alteMarkierung, rot: [] };
+        }
+        // Text in Rechenspalten (z.B. "f") nicht verlieren
+        if (z && z.text_zellen) {
+            ['G', 'I', 'J', 'K', 'L', 'N'].forEach(col => { if (z.text_zellen[col]) daten.text_zellen[col] = z.text_zellen[col]; });
+        }
+        try {
+            let neu;
+            if (z) {
+                neu = await ApiClient.updateShopKommission(z.id, daten);
+            } else {
+                neu = await ApiClient.createShopKommission({ ...daten, blatt: this.komBlatt, nach_id: nachId || null });
+            }
+            this.showToast('success', 'Gespeichert', neu.objekt || 'Eintrag gespeichert');
+            this.hideModal('kommission-form-modal');
+            await this.loadShopKommission();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+        }
+    },
+
+    neueKommissionZeileDarunter: function() {
+        const id = document.getElementById('kom-id').value;
+        this.hideModal('kommission-form-modal');
+        this.showKommissionForm(null, id);
+    },
+
+    buchKommissionVerkauf: async function() {
+        const id = document.getElementById('kom-id').value;
+        const menge = ShopListen.parseZahl(document.getElementById('kom-verkauf-menge').value).wert;
+        const iso = document.getElementById('kom-verkauf-datum').value;
+        if (!menge || menge <= 0) { this.showToast('warning', 'Menge fehlt', 'Bitte eine Menge größer 0 angeben'); return; }
+        const datum = iso ? iso.split('-').reverse().join('.') : null;
+        try {
+            const neu = await ApiClient.verkaufShopKommission(id, menge, datum);
+            this.komZeileErsetzen(neu);
+            this.showToast('success', 'Verkauf erfasst', `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
+            this.hideModal('kommission-form-modal');
+            this.renderShopKommission();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Verkauf konnte nicht erfasst werden: ' + error.message);
+        }
+    },
+
+    verschiebeKommission: async function() {
+        const id = document.getElementById('kom-id').value;
+        const ziel = document.getElementById('kom-verschieben-ziel').value;
+        const titel = ShopListen.KOMMISSION_BLAETTER.find(b => b.key === ziel).titel;
+        if (!confirm(`Eintrag nach „${titel}“ verschieben?`)) return;
+        try {
+            await ApiClient.verschiebeShopKommission(id, ziel);
+            this.showToast('success', 'Verschoben', `nach „${titel}“`);
+            this.hideModal('kommission-form-modal');
+            await this.loadShopKommission();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht verschieben: ' + error.message);
+        }
+    },
+
+    loescheKommission: async function() {
+        const id = document.getElementById('kom-id').value;
+        const z = this.komDaten.find(x => x.id === id);
+        if (!confirm(`„${z ? z.objekt : 'Eintrag'}“ wirklich löschen? Fotos werden mit gelöscht.\n\nTipp: Statt löschen kann man ins Archiv verschieben.`)) return;
+        try {
+            await ApiClient.deleteShopKommission(id);
+            this.showToast('success', 'Gelöscht', z ? z.objekt : '');
+            this.hideModal('kommission-form-modal');
+            await this.loadShopKommission();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht löschen: ' + error.message);
+        }
+    },
+
+    // ---------- Fotos: aufnehmen (Handy-Kamera) oder auswählen, vor dem Hochladen verkleinern ----------
+    waehleKommissionFoto: function(id) {
+        const input = document.getElementById('kom-foto-input');
+        input.value = '';
+        input.onchange = () => this.ladeKommissionFotosHoch(id, [...input.files]);
+        input.click();
+    },
+
+    verkleinereFoto: async function(datei, maxPx = 1600, qualitaet = 0.82) {
+        try {
+            const bild = await createImageBitmap(datei, { imageOrientation: 'from-image' });
+            const faktor = Math.min(1, maxPx / Math.max(bild.width, bild.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(bild.width * faktor);
+            canvas.height = Math.round(bild.height * faktor);
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(bild, 0, 0, canvas.width, canvas.height);
+            return await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', qualitaet));
+        } catch (e) {
+            // Browser kann das Format nicht lesen (z.B. HEIC am PC) – Original nur, wenn es JPG/PNG/WebP ist
+            if (['image/jpeg', 'image/png', 'image/webp'].includes(datei.type)) return datei;
+            throw new Error('Dieses Bildformat kann nicht gelesen werden – bitte als JPG speichern');
+        }
+    },
+
+    ladeKommissionFotosHoch: async function(id, dateien) {
+        if (!dateien.length) return;
+        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        let ok = 0;
+        for (const datei of dateien) {
+            try {
+                const blob = await this.verkleinereFoto(datei);
+                await ApiClient.uploadShopFoto('kommission', id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
+                ok++;
+            } catch (error) {
+                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+            }
+        }
+        await this.loadShopKommission();
+        const z = this.komDaten.find(x => x.id === id);
+        if (document.getElementById('kommission-form-modal')?.classList.contains('show')) this.renderKommissionFormFotos(z);
+        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+    },
+
+    loescheKommissionFoto: async function(eintragId, fotoId) {
+        if (!confirm('Foto löschen?')) return;
+        try {
+            await ApiClient.deleteShopFoto(fotoId);
+            await this.loadShopKommission();
+            this.renderKommissionFormFotos(this.komDaten.find(x => x.id === eintragId));
+            if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+        }
+    },
+
+    zeigeKommissionFoto: function(id, index) {
+        const z = this.komDaten.find(x => x.id === id);
+        if (!z || !(z.fotos || []).length) return;
+        this.komLightbox = { id, index: Math.min(index, z.fotos.length - 1) };
+        this.renderKommissionLightbox();
+        this.showModal('kom-lightbox');
+    },
+
+    blaettereKommissionFoto: function(schritt) {
+        const z = this.komDaten.find(x => x.id === this.komLightbox.id);
+        const n = z.fotos.length;
+        this.komLightbox.index = (this.komLightbox.index + schritt + n) % n;
+        this.renderKommissionLightbox();
+    },
+
+    renderKommissionLightbox: function() {
+        const z = this.komDaten.find(x => x.id === this.komLightbox.id);
+        const f = z.fotos[this.komLightbox.index];
+        document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || ''} – Foto ${this.komLightbox.index + 1} von ${z.fotos.length}`;
+        document.getElementById('kom-lightbox-bild').src = this.komFotoUrl(f.pfad);
+        document.getElementById('kom-lightbox-loeschen').classList.toggle('hidden', !this.komKannSchreiben());
+        document.getElementById('kom-lightbox-loeschen').onclick = () => this.loescheKommissionFoto(z.id, f.id);
+        document.getElementById('kom-lightbox-nav').classList.toggle('hidden', z.fotos.length < 2);
+    },
+
+    // ---------- Excel-Export: alle drei Blätter, Spalten wie im Original ----------
+    exportShopKommission: function() {
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        const S = ShopListen;
+        const wb = XLSX.utils.book_new();
+        S.KOMMISSION_BLAETTER.forEach(blatt => {
+            const kopf = S.KOMMISSION_SPALTEN.map(sp => (blatt.titelAbweichend && blatt.titelAbweichend[sp.col]) || sp.titel);
+            const zeilen = this.komDaten.filter(z => z.blatt === blatt.key).sort((a, b) => a.position - b.position);
+            let vorher = null;
+            const daten = zeilen.map(z => {
+                const b = S.berechneKommission(z);
+                const tz = z.text_zellen || {};
+                const zeile = S.KOMMISSION_SPALTEN.map(sp => {
+                    if (tz[sp.col]) return tz[sp.col];
+                    if (sp.col === 'A') return z.kuenstler_gruppe !== vorher ? (z.kuenstler_gruppe || '') : '';
+                    if (sp.typ === 'text') return z[sp.feld] || '';
+                    if (sp.typ === 'zahl') { const v = S.zahl(z[sp.feld]); return v === null ? '' : v; }
+                    if (sp.typ === 'rechnung') return b[sp.col] === null ? '' : Math.round(b[sp.col] * 10000) / 10000;
+                    if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length} Foto(s) im Portal` : '';
+                    return '';
+                });
+                vorher = z.kuenstler_gruppe;
+                return zeile;
+            });
+            const ws = XLSX.utils.aoa_to_sheet([kopf, ...daten]);
+            ws['!cols'] = S.KOMMISSION_SPALTEN.map(sp => ({ wpx: sp.breite }));
+            XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
+        });
+        XLSX.writeFile(wb, `Kunsthandwerk und Objekte auf Kommission_${this.toIsoDate(new Date())}.xlsx`);
+    },
+
+    // ==========================================
     // SHOP & KASSE
     // ==========================================
 
@@ -18562,13 +19140,13 @@ const App = {
             tabs.forEach(t => t.classList.remove('active'));
             contents.forEach(c => c.classList.remove('active'));
 
-            const defaultTab = document.querySelector('#view-shop .tab[data-tab="shop-inventar"]');
-            const defaultContent = document.getElementById('tab-shop-inventar');
+            const defaultTab = document.querySelector('#view-shop .tab[data-tab="shop-kommission"]');
+            const defaultContent = document.getElementById('tab-shop-kommission');
             if (defaultTab) defaultTab.classList.add('active');
             if (defaultContent) defaultContent.classList.add('active');
 
-            // Standard-Tab laden (Inventar)
-            await this.loadShopInventar();
+            // Standard-Tab laden (Kommission-Liste)
+            await this.loadShopKommission();
 
         } catch (error) {
             console.error('Fehler beim Laden des Shops:', error);
@@ -18592,6 +19170,9 @@ const App = {
 
                 // Daten laden
                 switch(tabName) {
+                    case 'shop-kommission':
+                        await this.loadShopKommission();
+                        break;
                     case 'shop-inventar':
                         await this.loadShopInventar();
                         break;

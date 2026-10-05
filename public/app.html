@@ -311,6 +311,42 @@
         }
 
         /* Reporting Tab Navigation */
+
+        /* ===== Shop-Listen: Excel-Ansicht (Kommission) ===== */
+        .kom-tabelle-wrap { overflow: auto; max-height: 75vh; border-top: 1px solid #e5e5e5; }
+        table.kom-tabelle { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; }
+        table.kom-tabelle th { position: sticky; top: 0; z-index: 2; opacity: 1; background: #f1f3f5; text-transform: none; letter-spacing: 0; font-size: 11px; font-weight: 600; color: #333; padding: 6px; vertical-align: bottom; border-bottom: 2px solid #cfd4da; white-space: normal; font-family: inherit; }
+        table.kom-tabelle th .kom-col { display: block; font-size: 10px; font-weight: 400; color: #999; }
+        table.kom-tabelle td { padding: 4px 6px; border-bottom: 1px solid #eee; border-right: 1px solid #f2f2f2; vertical-align: top; white-space: pre-wrap; word-break: break-word; background: #fff; }
+        table.kom-tabelle td.zahl { text-align: right; white-space: nowrap; }
+        table.kom-tabelle td.kom-rechnung { background: #f6f7f9; }
+        table.kom-tabelle td.kom-fest { box-shadow: inset 3px 0 0 #f39c12; }
+        table.kom-tabelle td.kom-formel { box-shadow: inset 0 -2px 0 #9ec5fe; }
+        table.kom-tabelle td.kom-negativ { color: #e00; }
+        table.kom-tabelle tr.kom-gruppe td { border-top: 2px solid #d5d9de; }
+        table.kom-tabelle td.kom-sticky, table.kom-tabelle th.kom-sticky { position: sticky; left: 0; z-index: 1; font-weight: 600; }
+        table.kom-tabelle th.kom-sticky { z-index: 3; }
+        table.kom-tabelle td.kom-objekt { color: #1565c0; cursor: pointer; }
+        table.kom-tabelle td.kom-objekt:hover { text-decoration: underline; }
+        table.kom-tabelle tr:hover td { background-color: #fffbea; }
+        table.kom-tabelle .kom-rot { color: #e00 !important; }
+        table.kom-tabelle .kom-gruen { color: #00a050 !important; }
+        table.kom-tabelle tr.kom-summe td { font-weight: 700; background: #f1f3f5; border-top: 2px solid #cfd4da; }
+        .kom-foto { width: 44px; height: 44px; object-fit: cover; border-radius: 4px; cursor: zoom-in; margin: 1px; vertical-align: top; }
+        .kom-foto-mehr { display: inline-block; padding: 12px 6px; color: #1565c0; cursor: pointer; }
+        .kom-foto-neu { border: 1px dashed #bbb; background: none; border-radius: 4px; font-size: 11px; padding: 2px 6px; margin: 1px; cursor: pointer; color: #555; vertical-align: top; height: 44px; }
+        .kom-foto-weg { position: absolute; top: -6px; right: -6px; width: 20px; height: 20px; border-radius: 50%; border: none; background: #e74c3c; color: #fff; cursor: pointer; line-height: 18px; padding: 0; }
+        .kom-editor { width: 100%; min-width: 120px; font: inherit; padding: 2px 4px; border: 2px solid #1976d2; border-radius: 3px; background: #fff; }
+        .kom-regeln-grid { display: grid; grid-template-columns: auto 1fr auto auto; gap: 6px 10px; align-items: center; font-size: 13px; margin-top: 8px; }
+        .kom-regeln-grid input, .kom-regeln-grid select { padding: 4px 6px; font-size: 13px; }
+        .kom-vorschau { background: #f6f7f9; border-radius: 6px; padding: 8px 10px; font-size: 12px; margin: 10px 0; line-height: 1.9; }
+        .kom-aktionen { border-top: 1px solid #eee; margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+        .kom-aktionen > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        @media (max-width: 700px) {
+            #kommission-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; min-height: 100%; border-radius: 0; margin: 0; }
+            .kom-regeln-grid { grid-template-columns: 1fr 1fr; }
+            .kom-tabelle-wrap { max-height: none; }
+        }
         .reporting-tab-btn {
             background: white;
             border: 1px solid #dee2e6;
@@ -1596,7 +1632,8 @@
 
                 <!-- Tabs -->
                 <div class="tabs" id="shop-tabs">
-                    <div class="tab active" data-tab="shop-inventar" data-i18n="shop.inventory">Inventar</div>
+                    <div class="tab active" data-tab="shop-kommission">Kommission</div>
+                    <div class="tab" data-tab="shop-inventar" data-i18n="shop.inventory">Inventar</div>
                     <div class="tab" data-tab="shop-verkaeufe" data-i18n="shop.sales">Verkäufe</div>
                     <div class="tab" data-tab="shop-einkaeufe" data-i18n="shop.purchases">Einkäufe</div>
                     <div class="tab" data-tab="shop-rechnungen" data-i18n="shop.invoices">Rechnungen</div>
@@ -1604,8 +1641,32 @@
                     <div class="tab" data-tab="shop-ausgaben" data-i18n="shop.internalExpenses">Interne Ausgaben</div>
                 </div>
 
+                <!-- Tab: Kommission (Nachbau der Excel-Liste "Kunsthandwerk und Objekte auf Kommission") -->
+                <div id="tab-shop-kommission" class="tab-content active">
+                    <div class="card">
+                        <div class="card-header" style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center;">
+                            <h3 class="card-title">Kunsthandwerk und Objekte auf Kommission</h3>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                <input type="search" id="kom-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopKommission()">
+                                <select id="kom-filter-kuenstler" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopKommission()"></select>
+                                <select id="kom-filter-abrechnung" class="form-control" style="width: auto;" onchange="App.renderShopKommission()"></select>
+                                <button class="btn btn-outline btn-sm" onclick="App.exportShopKommission()">Excel-Export</button>
+                                <button class="btn btn-primary btn-sm" id="kom-neu-btn" onclick="App.showKommissionForm()">+ Neue Zeile</button>
+                            </div>
+                        </div>
+                        <div id="kom-blaetter" style="display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 1rem 0.75rem;"></div>
+                        <div class="kom-tabelle-wrap">
+                            <table id="kom-tabelle" class="kom-tabelle"></table>
+                        </div>
+                        <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                            <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen, Verschieben · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+5)</span>
+                            <span>Grau = gerechnet · <span style="box-shadow: inset 3px 0 0 #f39c12; padding-left: 6px;">orange Kante</span> = fest eingetippt statt Formel · ⓘ = Hinweis aus der Excel · <span id="kom-zaehler"></span></span>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- Tab: Inventar -->
-                <div id="tab-shop-inventar" class="tab-content active">
+                <div id="tab-shop-inventar" class="tab-content">
                     <div class="card">
                         <div class="card-header" style="display: flex; justify-content: space-between; align-items: center;">
                             <h3 class="card-title" data-i18n="shop.articleStock">Artikelbestand</h3>
@@ -4747,6 +4808,166 @@
         </div>
     </div>
 
+
+    <!-- ==================== MODAL: Kommission – Eintrag ==================== -->
+    <div id="kommission-form-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 920px;">
+            <form onsubmit="App.saveKommissionForm(event)" oninput="App.aktualisiereKommissionVorschau()" onchange="App.aktualisiereKommissionVorschau()">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="kom-form-titel" style="margin: 0;">Eintrag</h2>
+                        <small id="kom-form-herkunft" style="color: #666;"></small>
+                    </div>
+                    <button type="button" class="modal-close" onclick="App.hideModal('kommission-form-modal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="kom-id">
+                    <input type="hidden" id="kom-nach-id">
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label">A · Kunsthandwerker*in</label>
+                            <input type="text" id="kom-kuenstler" class="form-control" list="kom-kuenstler-liste">
+                            <datalist id="kom-kuenstler-liste"></datalist>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label">B · Objekt</label>
+                            <input type="text" id="kom-objekt" class="form-control">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">C · Material / Beschreibung</label>
+                        <textarea id="kom-beschreibung" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 180px;">
+                            <label class="form-label">D · Lieferdatum</label>
+                            <textarea id="kom-lieferdatum" class="form-control" rows="2" placeholder="05.12.2023 – mehrere Daten untereinander"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 0 1 110px;">
+                            <label class="form-label">E · Lief.Stk.</label>
+                            <input type="text" id="kom-lief_stk" class="form-control" inputmode="decimal">
+                        </div>
+                        <div class="form-group" style="flex: 0 1 110px;">
+                            <label class="form-label">F · Verkauf Stk.</label>
+                            <input type="text" id="kom-verkauf_stk" class="form-control" inputmode="decimal">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 150px;">
+                            <label class="form-label">H · Künstlerpreis/Stück</label>
+                            <input type="text" id="kom-kuenstlerpreis" class="form-control" inputmode="decimal">
+                        </div>
+                        <div class="form-group" style="flex: 1 1 150px;">
+                            <label class="form-label" title="Effektiver Verkaufspreis – mit Kunsthandwerker*in vereinbart">M · VERKAUFSPREIS vereinbart</label>
+                            <input type="text" id="kom-vk_vereinbart" class="form-control" inputmode="decimal" style="background: #e3f4d3;">
+                        </div>
+                        <div class="form-group" style="flex: 1 1 150px;">
+                            <label class="form-label" title="H=Honorarnote, Re+IVA=Rechnung mit IVA, Re-IVA=Rechnung ohne IVA, Q=Quittung, a=anderes">P · Abrechnung ⓘ</label>
+                            <input type="text" id="kom-abrechnung" class="form-control" list="kom-abrechnung-liste">
+                            <datalist id="kom-abrechnung-liste">
+                                <option value="H">Honorarnote</option>
+                                <option value="Re+IVA">Rechnung mit IVA</option>
+                                <option value="Re-IVA">Rechnung ohne IVA</option>
+                                <option value="Re-IVA (mit 4%INPS)">Rechnung ohne IVA, 4 % INPS</option>
+                                <option value="Q">Quittung</option>
+                                <option value="a">anderes</option>
+                            </datalist>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label">Q · Kontakt</label>
+                            <textarea id="kom-kontakt" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 160px;">
+                            <label class="form-label">R · Datum letzte Rechnungsstellung</label>
+                            <input type="text" id="kom-datum_letzte_rechnung" class="form-control" placeholder="TT.MM.JJJJ">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label" title="Bei Rückgabe (Verkaufstk. 0) bitte ins Archiv verschieben; bei Rückgabe (Verkaufstk. 1 oder mehr) und bei Verkauf in der Tabelle lassen">S · Datum Rückgabe/Verkauf ⓘ</label>
+                            <textarea id="kom-datum_rueckgabe_verkauf" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label">T · Website / Geschichte / Projekt / Info</label>
+                            <textarea id="kom-info" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 13px;">
+                        <input type="checkbox" id="kom-rot" style="width: auto;"> Zeile rot markieren (wie in der Excel)
+                    </label>
+
+                    <details style="margin-top: 10px;">
+                        <summary style="cursor: pointer; font-weight: 600; font-size: 13px;">Rechenspalten G, I, J, K, L, N – Regel dieser Zeile (wie die Formel in der Excel)</summary>
+                        <div class="kom-regeln-grid">
+                            <strong>G</strong><span>Depot Stk. = E − F</span><span></span><input type="text" id="kom-depot-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>I</strong><span>Künstlerpreis inkl. IVA = H ×</span><input type="text" id="kom-i-faktor" class="form-control" placeholder="leer / 1,22 / 1,04" list="kom-i-liste" style="max-width: 130px;"><input type="text" id="kom-i-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>J</strong><span>Totale Künstler = Basis × F</span><select id="kom-j-basis" class="form-control" style="max-width: 130px;"><option value="">leer</option><option value="H">H × F</option><option value="I">I × F</option></select><input type="text" id="kom-j-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>K</strong><span>Preis + Marge = Basis ×</span><span style="display: flex; gap: 4px;"><select id="kom-k-basis" class="form-control" style="max-width: 70px;"><option value="">leer</option><option value="H">H</option><option value="I">I</option></select><input type="text" id="kom-k-faktor" class="form-control" list="kom-k-liste" style="max-width: 80px;" placeholder="1,4"></span><input type="text" id="kom-k-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>L</strong><span>VK lt. Berechnung = K ×</span><input type="text" id="kom-l-faktor" class="form-control" placeholder="leer / 1,22" style="max-width: 130px;"><input type="text" id="kom-l-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>N</strong><span>VK TOTALE = Basis × F</span><select id="kom-n-basis" class="form-control" style="max-width: 130px;"><option value="">leer</option><option value="M">M × F</option><option value="L">L × F</option></select><input type="text" id="kom-n-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                        </div>
+                        <datalist id="kom-i-liste"><option value="1,22">Re+IVA</option><option value="1,04">4 % INPS</option></datalist>
+                        <datalist id="kom-k-liste"><option value="1,4">40 %</option><option value="1,35">35 %</option><option value="1,3">30 %</option></datalist>
+                        <small style="color: #666;">„fest“ = Wert von Hand statt Rechnung (gewinnt immer). Regel leer = Zelle bleibt leer, wie in der Excel.</small>
+                    </details>
+                    <div id="kom-vorschau" class="kom-vorschau"></div>
+
+                    <label class="form-label">O · FOTODOKUMENTATION</label>
+                    <div id="kom-form-fotos"></div>
+
+                    <div id="kom-aktionen" class="kom-aktionen">
+                        <div>
+                            <strong>Verkauf erfassen:</strong>
+                            <input type="text" id="kom-verkauf-menge" class="form-control" style="width: 70px;" inputmode="decimal"
+                                   onkeydown="if (event.key === 'Enter') { event.preventDefault(); App.buchKommissionVerkauf(); }">
+                            Stück am <input type="date" id="kom-verkauf-datum" class="form-control" style="width: 160px;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="App.buchKommissionVerkauf()">Verkauf buchen</button>
+                            <small style="color: #666; flex-basis: 100%;">erhöht „Verkauf Stk.“ und schreibt „1 verkauft am …“ in „Datum Rückgabe/Verkauf“</small>
+                        </div>
+                        <div>
+                            <strong>Verschieben nach:</strong>
+                            <select id="kom-verschieben-ziel" class="form-control" style="width: auto;"></select>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="App.verschiebeKommission()">Verschieben</button>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="App.neueKommissionZeileDarunter()">+ Neue Zeile darunter (gleiche Kunsthandwerker*in)</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="kom-loeschen-btn" style="color: #e74c3c;" onclick="App.loescheKommission()">Löschen</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="App.hideModal('kommission-form-modal')">Abbrechen</button>
+                    <button type="submit" class="btn btn-primary" id="kom-speichern-btn">Speichern</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Foto groß anzeigen -->
+    <div id="kom-lightbox" class="modal-overlay">
+        <div class="modal" style="max-width: 1000px;">
+            <div class="modal-header">
+                <h2 id="kom-lightbox-titel" style="margin: 0; font-size: 1.1rem;"></h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('kom-lightbox')">&times;</button>
+            </div>
+            <div class="modal-body" style="text-align: center;">
+                <img id="kom-lightbox-bild" alt="" style="max-width: 100%; max-height: 70vh; object-fit: contain;">
+            </div>
+            <div class="modal-footer">
+                <span id="kom-lightbox-nav" style="display: flex; gap: 0.5rem; margin-right: auto;">
+                    <button type="button" class="btn btn-outline" onclick="App.blaettereKommissionFoto(-1)">‹ Zurück</button>
+                    <button type="button" class="btn btn-outline" onclick="App.blaettereKommissionFoto(1)">Weiter ›</button>
+                </span>
+                <button type="button" class="btn btn-outline" id="kom-lightbox-loeschen" style="color: #e74c3c;">Foto löschen</button>
+                <button type="button" class="btn btn-primary" onclick="App.hideModal('kom-lightbox')">Schließen</button>
+            </div>
+        </div>
+    </div>
+    <!-- Foto-Auswahl: am Handy Kamera oder Galerie -->
+    <input type="file" id="kom-foto-input" accept="image/*" multiple style="display: none;">
+
     <!-- Liquiditätsplan: Details zu einer Zelle/Zeile -->
     <div id="liquiditaet-detail-modal" class="modal-overlay">
         <div class="modal" style="max-width: 900px;">
@@ -6789,7 +7010,7 @@
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261005c"></script>
+    <script src="js/api-client.js?v=20261005d"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20260820"></script>
     <script src="js/data.js?v=20260820"></script>
@@ -6797,6 +7018,7 @@
     <script src="js/auth.js?v=20260820"></script>
     <script src="js/migration.js?v=20260820"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
-    <script src="js/app.js?v=20261005c"></script>
+    <script src="js/shop-listen.js?v=20261005d"></script>
+    <script src="js/app.js?v=20261005d"></script>
 </body>
 </html>

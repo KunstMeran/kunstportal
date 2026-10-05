@@ -460,6 +460,49 @@ const ApiClient = {
         return await this.request(`/liquiditaet/fixkosten?jahre=${encodeURIComponent(jahre.join(','))}`);
     },
 
+    // ========== SHOP-LISTEN (Kommission, später Besitz/Inventur/Kassabuch) ==========
+
+    async getShopKommission() {
+        return await this.request('/shop-listen/kommission');
+    },
+
+    async createShopKommission(data) {
+        return await this.request('/shop-listen/kommission', { method: 'POST', body: JSON.stringify(data) });
+    },
+
+    async updateShopKommission(id, data) {
+        return await this.request(`/shop-listen/kommission/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+    },
+
+    async verkaufShopKommission(id, menge, datum) {
+        return await this.request(`/shop-listen/kommission/${id}/verkauf`, { method: 'POST', body: JSON.stringify({ menge, datum }) });
+    },
+
+    async verschiebeShopKommission(id, blatt) {
+        return await this.request(`/shop-listen/kommission/${id}/verschieben`, { method: 'POST', body: JSON.stringify({ blatt }) });
+    },
+
+    async deleteShopKommission(id) {
+        return await this.request(`/shop-listen/kommission/${id}`, { method: 'DELETE' });
+    },
+
+    // Foto hochladen (multipart, ohne JSON-Header)
+    async uploadShopFoto(liste, eintragId, blob, dateiname = 'foto.jpg') {
+        const fd = new FormData();
+        fd.append('foto', blob, dateiname);
+        const response = await fetch(`${this.baseUrl}/shop-listen/fotos/${liste}/${eintragId}`, {
+            method: 'POST', credentials: 'include', body: fd
+        });
+        if (response.status === 401) { window.location.href = 'index.html'; throw new Error('Nicht autorisiert'); }
+        const json = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(json.error || `HTTP ${response.status}`);
+        return json;
+    },
+
+    async deleteShopFoto(fotoId) {
+        return await this.request(`/shop-listen/fotos/${fotoId}`, { method: 'DELETE' });
+    },
+
     // ========== BUDGET ==========
 
     async getBudgetEntries(filters = {}) {
