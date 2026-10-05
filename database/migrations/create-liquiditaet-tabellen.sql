@@ -5,6 +5,8 @@
 --      (Startwert der Liquiditätsplanung, regelmäßig nachtragen)
 --   2. einnahmen_raten: erwartete Zahlungseingänge je Einnahme (funding_sources),
 --      z.B. "Gemeinde Meran ordentl. Beitrag" in 2 Raten
+--   3. liquiditaet_positionen: sonstige Planpositionen (Pacht Bar, Shop, Kredit, Tilgung …),
+--      einmalig oder wiederkehrend
 --
 -- Ausführen auf dem Server (einmalig):
 --   sudo -u postgres psql -d kunstmeran -f database/migrations/create-liquiditaet-tabellen.sql
@@ -59,12 +61,33 @@ CREATE INDEX IF NOT EXISTS idx_einnahmen_raten_faellig
 COMMENT ON TABLE einnahmen_raten IS 'Erwartete Zahlungseingänge (Raten) je Einnahme – für die Liquiditätsplanung';
 
 -- ============================================
--- 3. Rechte für den App-User (falls vorhanden)
+-- 3. Sonstige Planpositionen
+-- ============================================
+CREATE TABLE IF NOT EXISTS liquiditaet_positionen (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    bezeichnung   text NOT NULL,                 -- z.B. "Pacht Bar", "Kredit Tilgung"
+    richtung      text NOT NULL CHECK (richtung IN ('einzahlung', 'auszahlung')),
+    betrag        numeric(12,2) NOT NULL CHECK (betrag >= 0),  -- Betrag je Zahlung in EUR
+    start_datum   date NOT NULL,                 -- erste (oder einzige) Zahlung
+    wiederholung  text NOT NULL DEFAULT 'einmalig'
+                  CHECK (wiederholung IN ('einmalig', 'monatlich', 'quartalsweise', 'halbjaehrlich', 'jaehrlich')),
+    end_datum     date,                          -- letzte Zahlung (leer = unbefristet)
+    notiz         text,
+    created_at    timestamptz DEFAULT now(),
+    updated_at    timestamptz DEFAULT now(),
+    created_by    uuid,
+    updated_by    uuid
+);
+
+COMMENT ON TABLE liquiditaet_positionen IS 'Sonstige Ein-/Auszahlungen für die Liquiditätsplanung (einmalig oder wiederkehrend)';
+
+-- ============================================
+-- 4. Rechte für den App-User (falls vorhanden)
 -- ============================================
 DO $$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'kunstmeran_app') THEN
-        GRANT ALL PRIVILEGES ON TABLE liquiditaet_kontostaende, einnahmen_raten TO kunstmeran_app;
+        GRANT ALL PRIVILEGES ON TABLE liquiditaet_kontostaende, einnahmen_raten, liquiditaet_positionen TO kunstmeran_app;
     END IF;
 END $$;
 
@@ -73,5 +96,5 @@ COMMIT;
 -- Kontrolle
 SELECT table_name, COUNT(*) AS spalten
 FROM information_schema.columns
-WHERE table_name IN ('liquiditaet_kontostaende', 'einnahmen_raten')
+WHERE table_name IN ('liquiditaet_kontostaende', 'einnahmen_raten', 'liquiditaet_positionen')
 GROUP BY table_name;
