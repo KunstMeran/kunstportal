@@ -19,6 +19,21 @@ const requirePermission = (module, level = 'read') => {
         const userId = req.session.user.id;
 
         try {
+            // Admins (users.role = 'admin') dürfen immer alles – unabhängig von Workspaces.
+            // Rolle frisch aus der DB lesen, damit Änderungen ohne neues Login greifen.
+            const roleResult = await pool.query(
+                'SELECT role FROM users WHERE id = $1',
+                [userId]
+            );
+            if (roleResult.rows[0]?.role === 'admin') {
+                const permResult = await pool.query(
+                    'SELECT * FROM user_permissions WHERE user_id = $1',
+                    [userId]
+                );
+                req.permissions = { ...(permResult.rows[0] || {}), rechnungen_nur_zugewiesene: false, is_admin: true };
+                return next();
+            }
+
             const result = await pool.query(
                 'SELECT * FROM user_permissions WHERE user_id = $1',
                 [userId]

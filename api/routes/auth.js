@@ -47,7 +47,16 @@ router.post('/login', async (req, res) => {
             name: user.name,
             role: user.role,
             user_type: user.user_type,
-            permissions: permResult.rows[0] || null
+            // Admins bekommen in der Oberfläche immer Vollzugriff (Server prüft das ebenso)
+            permissions: user.role === 'admin'
+                ? {
+                    ...(permResult.rows[0] || {}),
+                    access_dashboard: 'delete', access_projekte: 'delete', access_rechnungen: 'delete',
+                    access_bewegungen: 'delete', access_lieferanten: 'delete', access_mitglieder: 'delete',
+                    access_einnahmen: 'delete', access_konfiguration: 'delete', access_inventar: 'delete',
+                    access_reporting: 'delete', rechnungen_nur_zugewiesene: false, is_admin: true
+                  }
+                : (permResult.rows[0] || null)
         };
 
         res.json({
