@@ -141,12 +141,13 @@
         }
         .fullpage-grid {
             display: grid;
-            grid-template-columns: 1fr 350px;
+            grid-template-columns: minmax(0, 1fr) 350px;   /* breite Tabellen scrollen in ihrer Karte statt die Seite zu verbreitern */
             gap: 2rem;
         }
+        .fullpage-main, .fullpage-sidebar { min-width: 0; }
         @media (max-width: 1024px) {
             .fullpage-grid {
-                grid-template-columns: 1fr;
+                grid-template-columns: minmax(0, 1fr);
             }
         }
 
@@ -342,6 +343,8 @@
         .kom-vorschau { background: #f6f7f9; border-radius: 6px; padding: 8px 10px; font-size: 12px; margin: 10px 0; line-height: 1.9; }
         .kom-aktionen { border-top: 1px solid #eee; margin-top: 12px; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
         .kom-aktionen > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+        table.kom-tabelle .bes-notiz { margin-top: 4px; padding-top: 3px; border-top: 1px dashed #ccc; color: #666; font-size: 11.5px; font-style: italic; }
+        #besitz-form-modal .kom-regeln-grid { grid-template-columns: auto 1fr auto; }
         @media (max-width: 700px) {
             #kommission-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; min-height: 100%; border-radius: 0; margin: 0; }
             .kom-regeln-grid { grid-template-columns: 1fr 1fr; }
@@ -1633,6 +1636,7 @@
                 <!-- Tabs -->
                 <div class="tabs" id="shop-tabs">
                     <div class="tab active" data-tab="shop-kommission">Kommission</div>
+                    <div class="tab" data-tab="shop-besitz">Besitz</div>
                     <div class="tab" data-tab="shop-inventar" data-i18n="shop.inventory">Inventar</div>
                     <div class="tab" data-tab="shop-verkaeufe" data-i18n="shop.sales">Verkäufe</div>
                     <div class="tab" data-tab="shop-einkaeufe" data-i18n="shop.purchases">Einkäufe</div>
@@ -1661,6 +1665,32 @@
                         <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                             <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen, Verschieben · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+5)</span>
                             <span>Grau = gerechnet · <span style="box-shadow: inset 3px 0 0 #f39c12; padding-left: 6px;">orange Kante</span> = fest eingetippt statt Formel · ⓘ = Hinweis aus der Excel · <span id="kom-zaehler"></span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Besitz (Nachbau der Excel-Liste "Kunsthandwerk und Objekte im Besitz") -->
+                <div id="tab-shop-besitz" class="tab-content">
+                    <div class="card">
+                        <div class="card-header" style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center;">
+                            <h3 class="card-title">Kunsthandwerk und Objekte im Besitz</h3>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                <input type="search" id="bes-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBesitz()">
+                                <select id="bes-filter-hersteller" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBesitz()"></select>
+                                <select id="bes-filter-besitz" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()" title="G · b=Besitz, k=Kommission, x=noch zu klären"></select>
+                                <select id="bes-filter-standort" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()"></select>
+                                <label style="display: flex; align-items: center; gap: 0.3rem; font-size: 13px; white-space: nowrap;"><input type="checkbox" id="bes-nur-depot" style="width: auto;" onchange="App.renderShopBesitz()"> nur mit Depot</label>
+                                <button class="btn btn-outline btn-sm" onclick="App.exportShopBesitz()">Excel-Export</button>
+                                <button class="btn btn-primary btn-sm" id="bes-neu-btn" onclick="App.showBesitzForm()">+ Neue Zeile</button>
+                            </div>
+                        </div>
+                        <div class="kom-tabelle-wrap">
+                            <table id="bes-tabelle" class="kom-tabelle"></table>
+                        </div>
+                        <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                            <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+10)</span>
+                            <span>Grau = gerechnet · <span style="box-shadow: inset 3px 0 0 #f39c12; padding-left: 6px;">orange Kante</span> = fest eingetippt statt Formel · ⓘ = Hinweis aus der Excel</span>
+                            <span id="bes-zaehler" style="flex-basis: 100%;"></span>
                         </div>
                     </div>
                 </div>
@@ -4945,6 +4975,152 @@
         </div>
     </div>
 
+    <!-- ==================== MODAL: Besitz – Eintrag ==================== -->
+    <div id="besitz-form-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 920px;">
+            <form onsubmit="App.saveBesitzForm(event)" oninput="App.aktualisiereBesitzVorschau()" onchange="App.aktualisiereBesitzVorschau()">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="bes-form-titel" style="margin: 0;">Eintrag</h2>
+                        <small id="bes-form-herkunft" style="color: #666;"></small>
+                    </div>
+                    <button type="button" class="modal-close" onclick="App.hideModal('besitz-form-modal')">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" id="bes-id">
+                    <input type="hidden" id="bes-nach-id">
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label">A · Objekt</label>
+                            <input type="text" id="bes-objekt" class="form-control">
+                        </div>
+                        <div class="form-group" style="flex: 1 1 220px;">
+                            <label class="form-label" title="hergestellt von... Firma, Kunsthandwerker*in, Werkstatt...">C · Hersteller*in ⓘ</label>
+                            <input type="text" id="bes-hersteller" class="form-control" list="bes-hersteller-liste">
+                            <datalist id="bes-hersteller-liste"></datalist>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">B · Beschreibung</label>
+                        <textarea id="bes-beschreibung" class="form-control" rows="2"></textarea>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 0 1 110px;">
+                            <label class="form-label">D · Stückzahl</label>
+                            <input type="text" id="bes-stueckzahl" class="form-control" inputmode="decimal" placeholder="z.B. =5+10">
+                        </div>
+                        <div class="form-group" style="flex: 0 1 110px;">
+                            <label class="form-label">E · Verkauf</label>
+                            <input type="text" id="bes-verkauf" class="form-control" inputmode="decimal">
+                        </div>
+                        <div class="form-group" style="flex: 0 1 150px;">
+                            <label class="form-label" title="b=Besitz, k=Kommission, x=keine Angabe, noch zu klären">G · Besitz KH/Kommission ⓘ</label>
+                            <input type="text" id="bes-besitz" class="form-control" list="bes-besitz-liste">
+                            <datalist id="bes-besitz-liste">
+                                <option value="b">Besitz</option>
+                                <option value="k">Kommission</option>
+                                <option value="x">keine Angabe, noch zu klären</option>
+                            </datalist>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 150px;">
+                            <label class="form-label" title="Einkaufspreis inkl. IVA sofern bekannt – bei Ware aus EU-Ausland IMMER *1,22 für IVA">H · EP / St. ⓘ</label>
+                            <input type="text" id="bes-ep" class="form-control" inputmode="decimal" placeholder="z.B. =10,08*1,22">
+                        </div>
+                        <div class="form-group" style="flex: 1 1 130px;">
+                            <label class="form-label" title="Verkaufspreis inkl. IVA sofern festgelegt">J · VP/St ⓘ</label>
+                            <input type="text" id="bes-vp" class="form-control" inputmode="decimal" style="background: #92D050;">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 1 1 160px;">
+                            <label class="form-label">M · Datum Eingang</label>
+                            <textarea id="bes-datum_eingang" class="form-control" rows="2" placeholder="TT.MM.JJJJ – mehrere Daten untereinander"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 200px;">
+                            <label class="form-label" title="nicht mehr in Inventar – von Kunsthandwerker*in abgeholt, letztes Stück verkauft, bitte mit Datum vermerken">N · Datum Ausgang ⓘ</label>
+                            <textarea id="bes-datum_ausgang" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 0 1 110px;">
+                            <label class="form-label" title="f=Flohmarkt, rv=regulärer Verkauf, av=Ausverkauf">O · Verkauf ⓘ</label>
+                            <input type="text" id="bes-verkaufsart" class="form-control" list="bes-verkaufsart-liste">
+                            <datalist id="bes-verkaufsart-liste">
+                                <option value="rv">regulärer Verkauf</option>
+                                <option value="f">Flohmarkt</option>
+                                <option value="av">Ausverkauf</option>
+                            </datalist>
+                        </div>
+                        <div class="form-group" style="flex: 0 1 130px;">
+                            <label class="form-label" title="SPS=Sparkassensaal, Shop, Keller, WS=Wandschrank">P · Standort ⓘ</label>
+                            <input type="text" id="bes-standort" class="form-control" list="bes-standort-liste">
+                            <datalist id="bes-standort-liste">
+                                <option value="Shop"></option>
+                                <option value="SPS">Sparkassensaal</option>
+                                <option value="Keller"></option>
+                                <option value="WS">Wandschrank</option>
+                            </datalist>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group" style="flex: 2 1 260px;">
+                            <label class="form-label">R · Zusatzinfo</label>
+                            <textarea id="bes-zusatzinfo" class="form-control" rows="2"></textarea>
+                        </div>
+                        <div class="form-group" style="flex: 1 1 200px;">
+                            <label class="form-label" title="In der Excel rechts neben der Tabelle (ohne Überschrift) – z.B. „3 nach Venedig 14.08.25“">Notizen neben der Tabelle ⓘ</label>
+                            <textarea id="bes-notizen" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <label style="display: flex; align-items: center; gap: 0.4rem; font-size: 13px;">
+                        Zeile markieren (Hintergrund):
+                        <select id="bes-markierung" class="form-control" style="width: auto;">
+                            <option value="">unverändert</option>
+                            <option value="keine">keine Markierung</option>
+                            <option value="gelb">gelb</option>
+                            <option value="rot">rot</option>
+                            <option value="grau">grau</option>
+                            <option value="hellblau">hellblau</option>
+                            <option value="hellgold">hellgold</option>
+                        </select>
+                    </label>
+
+                    <details style="margin-top: 10px;">
+                        <summary style="cursor: pointer; font-weight: 600; font-size: 13px;">Rechenspalten F, I, K, L – wie die Formel in der Excel</summary>
+                        <div class="kom-regeln-grid">
+                            <strong>F</strong><span>Depot = D − E</span><input type="text" id="bes-depot-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>I</strong><span>Totale EP = D × H</span><input type="text" id="bes-i-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>K</strong><span>Totale VP = J × E + Korrektur <input type="text" id="bes-k-korrektur" class="form-control" placeholder="z.B. -100" inputmode="decimal" style="max-width: 100px; display: inline-block;"></span><input type="text" id="bes-k-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                            <strong>L</strong><span>Totale Warenwert = F × H</span><input type="text" id="bes-l-fest" class="form-control" placeholder="fest" inputmode="decimal">
+                        </div>
+                        <small style="color: #666;">„fest“ = Wert von Hand statt Rechnung (gewinnt immer) – normalerweise leer lassen.</small>
+                    </details>
+                    <div id="bes-vorschau" class="kom-vorschau"></div>
+
+                    <label class="form-label">Q · Fotodokumentation</label>
+                    <div id="bes-form-fotos"></div>
+
+                    <div id="bes-aktionen" class="kom-aktionen">
+                        <div>
+                            <strong>Verkauf erfassen:</strong>
+                            <input type="text" id="bes-verkauf-menge" class="form-control" style="width: 70px;" inputmode="decimal"
+                                   onkeydown="if (event.key === 'Enter') { event.preventDefault(); App.buchBesitzVerkauf(); }">
+                            Stück am <input type="date" id="bes-verkauf-datum" class="form-control" style="width: 160px;">
+                            <button type="button" class="btn btn-primary btn-sm" onclick="App.buchBesitzVerkauf()">Verkauf buchen</button>
+                            <small style="color: #666; flex-basis: 100%;">erhöht „Verkauf“ (E) und schreibt „1 x TT.MM.JJJJ“ in „Datum Ausgang“ (N)</small>
+                        </div>
+                        <div>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="App.neueBesitzZeileDarunter()">+ Neue Zeile darunter (gleiche Hersteller*in)</button>
+                            <button type="button" class="btn btn-outline btn-sm" id="bes-loeschen-btn" style="color: #e74c3c;" onclick="App.loescheBesitz()">Löschen</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="App.hideModal('besitz-form-modal')">Abbrechen</button>
+                    <button type="submit" class="btn btn-primary" id="bes-speichern-btn">Speichern</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
     <!-- Foto groß anzeigen -->
     <div id="kom-lightbox" class="modal-overlay">
         <div class="modal" style="max-width: 1000px;">
@@ -7010,15 +7186,15 @@
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261005d"></script>
+    <script src="js/api-client.js?v=20261005e"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20260820"></script>
     <script src="js/data.js?v=20260820"></script>
     <script src="js/data-adapter.js?v=20261005"></script>
-    <script src="js/auth.js?v=20261005e"></script>
+    <script src="js/auth.js?v=20260820"></script>
     <script src="js/migration.js?v=20260820"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
-    <script src="js/shop-listen.js?v=20261005d"></script>
-    <script src="js/app.js?v=20261005d"></script>
+    <script src="js/shop-listen.js?v=20261005e"></script>
+    <script src="js/app.js?v=20261006a"></script>
 </body>
 </html>

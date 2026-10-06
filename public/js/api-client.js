@@ -487,6 +487,26 @@ const ApiClient = {
     },
 
     // Foto hochladen (multipart, ohne JSON-Header)
+    async getShopBesitz() {
+        return await this.request('/shop-listen/besitz');
+    },
+
+    async createShopBesitz(data) {
+        return await this.request('/shop-listen/besitz', { method: 'POST', body: JSON.stringify(data) });
+    },
+
+    async updateShopBesitz(id, data) {
+        return await this.request(`/shop-listen/besitz/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+    },
+
+    async verkaufShopBesitz(id, menge, datum) {
+        return await this.request(`/shop-listen/besitz/${id}/verkauf`, { method: 'POST', body: JSON.stringify({ menge, datum }) });
+    },
+
+    async deleteShopBesitz(id) {
+        return await this.request(`/shop-listen/besitz/${id}`, { method: 'DELETE' });
+    },
+
     async uploadShopFoto(liste, eintragId, blob, dateiname = 'foto.jpg') {
         const fd = new FormData();
         fd.append('foto', blob, dateiname);

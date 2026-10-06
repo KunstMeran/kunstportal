@@ -8,6 +8,7 @@ const { requireAuth, requirePermission } = require('../middleware/auth');
 // ==========================================
 // SHOP-LISTEN (Nachbau der Excel-Listen)
 // Schritt 1: Kunsthandwerk und Objekte auf Kommission + Fotodokumentation
+// Schritt 2: Kunsthandwerk und Objekte im Besitz
 // Rechte wie der übrige Shop: Modul "einnahmen"
 // ==========================================
 
@@ -28,11 +29,21 @@ const KOMMISSION_FELDER = {
     info: 'text', markierung: 'json', text_zellen: 'json'
 };
 
+// Änderbare Felder der Besitz-Liste (Spalten A–R, Rechenspalten F, I, K, L nur als fester Wert/Korrektur)
+const BESITZ_FELDER = {
+    objekt: 'text', beschreibung: 'text', hersteller: 'text',
+    stueckzahl: 'zahl', stueckzahl_formel: 'text', verkauf: 'zahl', verkauf_formel: 'text',
+    depot_fest: 'zahl', besitz: 'text', ep: 'zahl', ep_formel: 'text', i_fest: 'zahl',
+    vp: 'zahl', vp_formel: 'text', k_fest: 'zahl', k_korrektur: 'zahl', l_fest: 'zahl',
+    datum_eingang: 'text', datum_ausgang: 'text', verkaufsart: 'text', standort: 'text', zusatzinfo: 'text',
+    notizen_rechts: 'json', markierung: 'json', formate: 'json', text_zellen: 'json'
+};
+
 /** Prüft und bereinigt die übergebenen Felder. Nur vorhandene Felder werden übernommen. */
-function bereinige(body) {
+function bereinige(body, felderDef = KOMMISSION_FELDER) {
     const werte = {};
     const fehler = [];
-    for (const [feld, typ] of Object.entries(KOMMISSION_FELDER)) {
+    for (const [feld, typ] of Object.entries(felderDef)) {
         if (!(feld in (body || {}))) continue;
         let v = body[feld];
         switch (typ) {
@@ -281,6 +292,131 @@ router.delete('/kommission/:id', requireAuth, requirePermission('einnahmen', 'de
 });
 
 // ==========================================
+// BESITZ (Kunsthandwerk und Objekte im Besitz) – ein Blatt, Spalten A–R
+// ==========================================
+
+const BESITZ_SELECT = `
+    SELECT b.*,
+           COALESCE(json_agg(json_build_object('id', f.id, 'pfad', f.pfad, 'dateiname', f.dateiname)
+                             ORDER BY f.sortierung, f.created_at)
+                    FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
+    FROM shop_besitz b
+    LEFT JOIN shop_fotos f ON f.liste = 'besitz' AND f.eintrag_id = b.id`;
+
+async function ladeBesitz(db, id) {
+    const r = await db.query(`${BESITZ_SELECT} WHERE b.id = $1 GROUP BY b.id`, [id]);
+    return r.rows[0] || null;
+}
+
+router.get('/besitz', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const r = await pool.query(`${BESITZ_SELECT} GROUP BY b.id ORDER BY b.position`);
+        res.json(r.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Neue Zeile – am Ende oder direkt nach einer bestehenden Zeile
+router.post('/besitz', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body, BESITZ_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        let position;
+        if (req.body.nach_id) {
+            const n = await client.query('SELECT position FROM shop_besitz WHERE id = $1', [req.body.nach_id]);
+            if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
+            position = n.rows[0].position + 1;
+            await client.query('UPDATE shop_besitz SET position = position + 1 WHERE position >= $1', [position]);
+        } else {
+            const m = await client.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM shop_besitz');
+            position = m.rows[0].p;
+        }
+        const felder = Object.keys(werte);
+        const r = await client.query(`
+            INSERT INTO shop_besitz (position, created_by, updated_by${felder.map(f => ', ' + f).join('')})
+            VALUES ($1, $2, $2${felder.map((_, i) => `, $${i + 3}`).join('')})
+            RETURNING id
+        `, [position, req.user.id, ...felder.map(f => werte[f])]);
+        await client.query('COMMIT');
+        res.status(201).json(await ladeBesitz(pool, r.rows[0].id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+router.put('/besitz/:id', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body, BESITZ_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const felder = Object.keys(werte);
+    if (!felder.length) return res.status(400).json({ error: 'Keine Änderungen' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_besitz
+            SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
+            WHERE id = $${felder.length + 2}
+            RETURNING id
+        `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeBesitz(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Verkauf erfassen: E (Verkauf) + Menge, Vermerk "1 x 05.10.2026" in N (Datum Ausgang) wie bisher in der Excel
+router.post('/besitz/:id/verkauf', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const menge = parseFloat(req.body.menge);
+    const datum = (req.body.datum && /^\d{2}\.\d{2}\.\d{4}$/.test(req.body.datum)) ? req.body.datum : datumHeute();
+    if (!isFinite(menge) || menge <= 0) return res.status(400).json({ error: 'Menge muss größer als 0 sein' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_besitz
+            SET verkauf = COALESCE(verkauf, 0) + $1,
+                verkauf_formel = NULL,
+                datum_ausgang = CASE
+                    WHEN datum_ausgang IS NULL OR datum_ausgang = '' THEN $2
+                    ELSE datum_ausgang || E'\\n' || $2 END,
+                updated_at = NOW(), updated_by = $3
+            WHERE id = $4
+            RETURNING id
+        `, [menge, `${String(menge).replace('.', ',')} x ${datum}`, req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeBesitz(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.delete('/besitz/:id', requireAuth, requirePermission('einnahmen', 'delete'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const fotos = await client.query("DELETE FROM shop_fotos WHERE liste = 'besitz' AND eintrag_id = $1 RETURNING pfad", [req.params.id]);
+        const r = await client.query('DELETE FROM shop_besitz WHERE id = $1 RETURNING id', [req.params.id]);
+        if (!r.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        await client.query('COMMIT');
+        fotos.rows.forEach(f => fs.unlink(path.join(STORAGE_PATH, f.pfad), () => {}));
+        res.json({ message: 'Eintrag gelöscht' });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ==========================================
 // FOTOS (Fotodokumentation) – Dateien liegen in STORAGE_PATH/shop-fotos,
 // angezeigt werden sie über /api/v1/storage/shop-fotos/<datei>
 // ==========================================
@@ -313,7 +449,7 @@ router.post('/fotos/:liste/:eintragId', requireAuth, requirePermission('einnahme
         if (uploadFehler) return res.status(400).json({ error: uploadFehler.message });
         if (!req.file) return res.status(400).json({ error: 'Kein Foto übertragen' });
         try {
-            const tabelle = liste === 'kommission' ? 'shop_kommission' : null;
+            const tabelle = { kommission: 'shop_kommission', besitz: 'shop_besitz' }[liste];
             if (tabelle) {
                 const e = await pool.query(`SELECT id FROM ${tabelle} WHERE id = $1`, [eintragId]);
                 if (!e.rows.length) {

@@ -3681,19 +3681,26 @@ const App = {
         // Speichern und ID erhalten
         console.log('💾 Speichere Kosten:', { id, costData });
         let savedCost;
-        if (id) {
-            // Prüfen ob ID eine UUID ist (enthält Bindestriche)
-            if (!id.includes('-')) {
-                // Alte numerische ID - nicht mehr unterstützt
-                this.showToast('Alte Daten können nicht bearbeitet werden. Bitte neu erstellen.', 'error');
-                this.closeModal('cost-form-modal');
-                return;
+        if (id && !id.includes('-')) {
+            // Alte numerische ID - nicht mehr unterstützt
+            this.showToast('error', 'Alte Daten können nicht bearbeitet werden', 'Bitte neu erstellen.');
+            this.hideModal('cost-form-modal');
+            return;
+        }
+        try {
+            if (id) {
+                savedCost = await DataManager.updateCost(id, costData);
+                console.log('✅ Kosten aktualisiert:', savedCost);
+            } else {
+                savedCost = await DataManager.addCost(costData);
+                console.log('✅ Kosten erstellt:', savedCost);
             }
-            savedCost = await DataManager.updateCost(id, costData);
-            console.log('✅ Kosten aktualisiert:', savedCost);
-        } else {
-            savedCost = await DataManager.addCost(costData);
-            console.log('✅ Kosten erstellt:', savedCost);
+            if (!savedCost || !savedCost.id) throw new Error('Server hat keine gespeicherten Kosten zurückgegeben');
+        } catch (error) {
+            // Fehler sichtbar machen – Formular bleibt offen, damit nichts verloren geht
+            console.error('❌ Kosten nicht gespeichert:', error);
+            this.showToast('error', 'Kosten wurden NICHT gespeichert', error.message || String(error));
+            return;
         }
 
         // Datei-Upload wenn vorhanden
@@ -3724,7 +3731,7 @@ const App = {
         }
 
         this.hideModal('cost-form-modal');
-        this.showToast('Kosten gespeichert', 'success');
+        this.showToast('success', 'Kosten gespeichert', `${costData.type === 'geplant' ? 'Geplant' : 'IST'} · ${this.formatCurrency(costData.amount)}`);
 
         // View aktualisieren - Projekt-Ansicht komplett neu laden
         if (this.currentProjectId) {
@@ -19066,28 +19073,35 @@ const App = {
         }
     },
 
-    zeigeKommissionFoto: function(id, index) {
-        const z = this.komDaten.find(x => x.id === id);
+    // Lightbox für Kommission und Besitz (liste = 'kommission' | 'besitz')
+    komLightboxEintrag: function() {
+        const daten = this.komLightbox.liste === 'besitz' ? this.besDaten : this.komDaten;
+        return daten.find(x => x.id === this.komLightbox.id);
+    },
+
+    zeigeKommissionFoto: function(id, index, liste = 'kommission') {
+        const z = (liste === 'besitz' ? this.besDaten : this.komDaten).find(x => x.id === id);
         if (!z || !(z.fotos || []).length) return;
-        this.komLightbox = { id, index: Math.min(index, z.fotos.length - 1) };
+        this.komLightbox = { id, index: Math.min(index, z.fotos.length - 1), liste };
         this.renderKommissionLightbox();
         this.showModal('kom-lightbox');
     },
 
     blaettereKommissionFoto: function(schritt) {
-        const z = this.komDaten.find(x => x.id === this.komLightbox.id);
+        const z = this.komLightboxEintrag();
         const n = z.fotos.length;
         this.komLightbox.index = (this.komLightbox.index + schritt + n) % n;
         this.renderKommissionLightbox();
     },
 
     renderKommissionLightbox: function() {
-        const z = this.komDaten.find(x => x.id === this.komLightbox.id);
+        const z = this.komLightboxEintrag();
         const f = z.fotos[this.komLightbox.index];
         document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || ''} – Foto ${this.komLightbox.index + 1} von ${z.fotos.length}`;
         document.getElementById('kom-lightbox-bild').src = this.komFotoUrl(f.pfad);
         document.getElementById('kom-lightbox-loeschen').classList.toggle('hidden', !this.komKannSchreiben());
-        document.getElementById('kom-lightbox-loeschen').onclick = () => this.loescheKommissionFoto(z.id, f.id);
+        document.getElementById('kom-lightbox-loeschen').onclick = () => (this.komLightbox.liste === 'besitz'
+            ? this.loescheBesitzFoto(z.id, f.id) : this.loescheKommissionFoto(z.id, f.id));
         document.getElementById('kom-lightbox-nav').classList.toggle('hidden', z.fotos.length < 2);
     },
 
@@ -19120,6 +19134,486 @@ const App = {
             XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
         });
         XLSX.writeFile(wb, `Kunsthandwerk und Objekte auf Kommission_${this.toIsoDate(new Date())}.xlsx`);
+    },
+
+    // ==========================================
+    // SHOP-LISTEN: KUNSTHANDWERK UND OBJEKTE IM BESITZ
+    // Nachbau der Excel-Liste – Blatt "2026", Spalten A–R
+    // Rechenlogik und Formate: js/shop-listen.js (ShopListen.berechneBesitz)
+    // ==========================================
+
+    besDaten: [],
+
+    BES_MARKIERUNGEN: { gelb: '#FFFF00', rot: '#FF0000', grau: '#F2F2F2', hellblau: '#DAE3F3', hellgold: '#FFE699' },
+
+    loadShopBesitz: async function() {
+        const tabelle = document.getElementById('bes-tabelle');
+        if (!tabelle) return;
+        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        document.getElementById('bes-neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
+        try {
+            this.besDaten = await ApiClient.getShopBesitz();
+        } catch (error) {
+            console.error('Fehler beim Laden der Besitz-Liste:', error);
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            return;
+        }
+        this.renderShopBesitz();
+    },
+
+    besZeileErsetzen: function(zeile) {
+        const i = this.besDaten.findIndex(z => z.id === zeile.id);
+        if (i >= 0) this.besDaten[i] = zeile; else this.besDaten.push(zeile);
+    },
+
+    renderShopBesitz: function() {
+        const tabelle = document.getElementById('bes-tabelle');
+        if (!tabelle) return;
+        const S = ShopListen;
+        const kannSchreiben = this.komKannSchreiben();
+        const alle = [...this.besDaten].sort((a, b) => a.position - b.position);
+
+        const fuelle = (id, werte, alleText) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            const aktuell = el.value;
+            el.innerHTML = `<option value="">${alleText}</option>` + werte.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+            el.value = werte.includes(aktuell) ? aktuell : '';
+        };
+        const sortiert = (feld) => [...new Set(alle.map(z => (z[feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+        fuelle('bes-filter-hersteller', sortiert('hersteller'), 'Alle Hersteller*innen');
+        fuelle('bes-filter-besitz', sortiert('besitz'), 'Besitz: alle');
+        fuelle('bes-filter-standort', sortiert('standort'), 'Alle Standorte');
+
+        const suche = (document.getElementById('bes-suche')?.value || '').toLowerCase().trim();
+        const fHersteller = document.getElementById('bes-filter-hersteller')?.value || '';
+        const fBesitz = document.getElementById('bes-filter-besitz')?.value || '';
+        const fStandort = document.getElementById('bes-filter-standort')?.value || '';
+        const nurDepot = document.getElementById('bes-nur-depot')?.checked;
+        const zeilen = alle.filter(z => {
+            if (fHersteller && (z.hersteller || '').trim() !== fHersteller) return false;
+            if (fBesitz && (z.besitz || '').trim() !== fBesitz) return false;
+            if (fStandort && (z.standort || '').trim() !== fStandort) return false;
+            if (nurDepot && !(S.berechneBesitz(z).F > 0)) return false;
+            if (suche) {
+                const text = [z.objekt, z.beschreibung, z.hersteller, z.besitz, z.datum_eingang, z.datum_ausgang,
+                              z.verkaufsart, z.standort, z.zusatzinfo, ...Object.values(z.notizen_rechts || {})]
+                    .filter(Boolean).join(' ').toLowerCase();
+                if (!text.includes(suche)) return false;
+            }
+            return true;
+        });
+
+        // Kopfzeile wie in der Excel (gold, Spalte J grün); Hinweise der Excel als Tooltip
+        let html = '<thead><tr>';
+        S.BESITZ_SPALTEN.forEach(sp => {
+            const farbe = sp.kopfFarbe || S.BESITZ_KOPFFARBE;
+            html += `<th style="min-width: ${sp.breite}px; max-width: ${sp.breite + 60}px; background: ${farbe};${sp.col === 'A' ? ' left: 0; z-index: 3;' : ''}" class="${sp.col === 'A' ? 'kom-sticky' : ''}" ${sp.hinweis ? `title="${escapeHtml(sp.hinweis)}"` : ''}>
+                <span class="kom-col" style="color: #6b5200;">${sp.col}</span>${escapeHtml(sp.titel)}${sp.hinweis ? ' <span style="color: #1a4f9c;">ⓘ</span>' : ''}</th>`;
+        });
+        html += '</tr></thead><tbody>';
+
+        if (!zeilen.length) {
+            html += `<tr><td colspan="${S.BESITZ_SPALTEN.length}" style="padding: 1.5rem; color: #666;">${alle.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+        }
+
+        const summen = { D: 0, E: 0, F: 0, I: 0, K: 0, L: 0 };
+        zeilen.forEach(z => {
+            const b = S.berechneBesitz(z);
+            Object.keys(summen).forEach(k => { summen[k] += b[k] || 0; });
+            const textZellen = z.text_zellen || {};
+            const hintergrund = (z.markierung && z.markierung.hintergrund) || {};
+            const schrift = (z.markierung && z.markierung.schrift) || {};
+            const formate = z.formate || {};
+            html += `<tr data-id="${z.id}">`;
+            S.BESITZ_SPALTEN.forEach(sp => {
+                const klassen = [];
+                let inhalt = '';
+                let titel = '';
+                const stil = [];
+                const bg = hintergrund[sp.col] === 'none' ? null : (hintergrund[sp.col] || sp.hintergrund);
+                if (bg) stil.push(`background: ${bg}`);
+                if (schrift[sp.col]) stil.push(`color: ${schrift[sp.col]}`);
+                const format = formate[sp.col] || sp.format;
+                if (sp.col === 'A') {
+                    klassen.push('kom-sticky', 'kom-objekt');
+                    if (bg) stil.push('color: #000', 'text-decoration: underline dotted');   // lesbar auf farbigem Hintergrund wie in der Excel
+                }
+                if (sp.typ === 'text') {
+                    inhalt = escapeHtml(z[sp.feld] || '');
+                    if (sp.col === 'A') titel = `Excel: ${z.excel_herkunft || 'neu im Portal'} – Klick: alle Felder, Fotos, Verkauf`;
+                    if (sp.col === 'R') {
+                        const notizen = Object.entries(z.notizen_rechts || {}).filter(([, t]) => t);
+                        if (notizen.length) {
+                            inhalt += notizen.map(([c, t]) => `<div class="bes-notiz" title="Notiz rechts neben der Tabelle (Excel-Spalte ${c})">${escapeHtml(t)}</div>`).join('');
+                        }
+                    }
+                } else if (sp.typ === 'zahl') {
+                    klassen.push('zahl');
+                    if (sp.col in textZellen) inhalt = escapeHtml(textZellen[sp.col]);
+                    else inhalt = S.format(S.zahl(z[sp.feld]), format);
+                    if (z[sp.feld + '_formel']) { klassen.push('kom-formel'); titel = z[sp.feld + '_formel']; }
+                } else if (sp.typ === 'rechnung') {
+                    klassen.push('zahl');
+                    if (!bg) klassen.push('kom-rechnung');
+                    if (sp.col in textZellen) inhalt = escapeHtml(textZellen[sp.col]);
+                    else inhalt = S.format(b[sp.col], format);
+                    if (b.fest[sp.col]) klassen.push('kom-fest');
+                    if (b[sp.col] < 0) klassen.push('kom-negativ');
+                    titel = S.regelTextBesitz(z, sp.col);
+                } else if (sp.typ === 'fotos') {
+                    const fotos = z.fotos || [];
+                    inhalt = fotos.slice(0, 3).map((f, i) => `<img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">`).join('');
+                    if (fotos.length > 3) inhalt += `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, 'besitz')">+${fotos.length - 3}</span>`;
+                    if (kannSchreiben) inhalt += `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto</button>`;
+                }
+                html += `<td class="${klassen.join(' ')}" data-col="${sp.col}" style="${stil.join('; ')}" ${titel ? `title="${escapeHtml(titel)}"` : ''}>${inhalt}</td>`;
+            });
+            html += '</tr>';
+        });
+        html += '</tbody>';
+        tabelle.innerHTML = html;
+
+        const info = document.getElementById('bes-zaehler');
+        if (info) {
+            const f = (v, art) => S.format(v, art);
+            info.innerHTML = `${zeilen.length} von ${alle.length} Einträgen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale EP <strong>${f(summen.I, 'eur2')}</strong> · Totale VP <strong>${f(summen.K, 'eur2')}</strong> · Warenwert <strong>${f(summen.L, 'eur2')}</strong>`;
+        }
+
+        tabelle.onclick = (ev) => {
+            if (ev.target.closest('img, button, .kom-foto-mehr, textarea, input')) return;
+            const td = ev.target.closest('td.kom-objekt');
+            if (td) this.showBesitzForm(td.parentElement.dataset.id);
+        };
+        tabelle.ondblclick = (ev) => {
+            const td = ev.target.closest('td[data-col]');
+            if (!td || !kannSchreiben) return;
+            this.bearbeiteBesitzZelle(td);
+        };
+    },
+
+    // ---------- Zelle direkt in der Tabelle bearbeiten (wie Excel) ----------
+    bearbeiteBesitzZelle: function(td) {
+        const id = td.parentElement.dataset.id;
+        const col = td.dataset.col;
+        const sp = ShopListen.BESITZ_SPALTEN.find(s => s.col === col);
+        const z = this.besDaten.find(x => x.id === id);
+        if (!z || !sp || td.querySelector('textarea, input')) return;
+        if (sp.typ === 'rechnung' || sp.typ === 'fotos' || col === 'A') {
+            this.showBesitzForm(id);
+            return;
+        }
+        let startwert;
+        if (sp.typ === 'zahl') {
+            const tz = (z.text_zellen || {})[col];
+            startwert = z[sp.feld + '_formel'] || tz || (z[sp.feld] !== null && z[sp.feld] !== undefined ? String(ShopListen.zahl(z[sp.feld])).replace('.', ',') : '');
+        } else {
+            startwert = z[sp.feld] || '';
+        }
+        const feld = document.createElement(sp.typ === 'zahl' ? 'input' : 'textarea');
+        feld.className = 'kom-editor';
+        feld.value = startwert;
+        if (sp.typ !== 'zahl') feld.rows = Math.min(6, Math.max(2, String(startwert).split('\n').length + 1));
+        td.innerHTML = '';
+        td.appendChild(feld);
+        feld.focus();
+        feld.select && feld.select();
+        let fertig = false;
+        const speichern = async () => {
+            if (fertig) return;
+            fertig = true;
+            const daten = {};
+            if (sp.typ === 'zahl') {
+                const p = ShopListen.parseZahl(feld.value);
+                if (p.fehler) {
+                    if (!confirm(`"${feld.value}" ist keine Zahl (${p.fehler}). Als Text speichern?`)) { fertig = false; feld.focus(); return; }
+                    daten[sp.feld] = null;
+                    daten[sp.feld + '_formel'] = null;
+                    daten.text_zellen = { ...(z.text_zellen || {}), [col]: feld.value.trim() };
+                } else {
+                    daten[sp.feld] = p.wert;
+                    daten[sp.feld + '_formel'] = p.formel;
+                    if (col in (z.text_zellen || {})) {
+                        const tz = { ...z.text_zellen };
+                        delete tz[col];
+                        daten.text_zellen = tz;
+                    }
+                }
+            } else {
+                daten[sp.feld] = feld.value;
+            }
+            try {
+                this.besZeileErsetzen(await ApiClient.updateShopBesitz(id, daten));
+            } catch (error) {
+                this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+            }
+            this.renderShopBesitz();
+        };
+        feld.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { fertig = true; this.renderShopBesitz(); }
+            if (e.key === 'Enter' && (sp.typ === 'zahl' || !e.shiftKey)) { e.preventDefault(); speichern(); }
+        });
+        feld.addEventListener('blur', () => speichern());
+    },
+
+    // ---------- Formular (alle Felder, Rechenspalten, Fotos, Verkauf) ----------
+    showBesitzForm: function(id = null, nachId = null) {
+        const z = id ? this.besDaten.find(x => x.id === id) : null;
+        const vorlage = nachId ? this.besDaten.find(x => x.id === nachId) : null;
+        const kannSchreiben = this.komKannSchreiben();
+        const S = ShopListen;
+        const setze = (fid, v) => { const el = document.getElementById(fid); if (el) el.value = (v === null || v === undefined) ? '' : v; };
+        const zahlOderLeer = (v) => (v === null || v === undefined) ? '' : String(S.zahl(v)).replace('.', ',');
+        const zahlText = (feld, col) => {
+            if (!z) return '';
+            if (z[feld + '_formel']) return z[feld + '_formel'];
+            if (col in (z.text_zellen || {})) return z.text_zellen[col];
+            return zahlOderLeer(z[feld]);
+        };
+
+        document.getElementById('bes-form-titel').textContent = z ? (z.objekt || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('bes-form-herkunft').textContent = z
+            ? (z.excel_herkunft ? `aus Excel: Zeile ${z.excel_herkunft.split('!')[1]}` : 'im Portal angelegt')
+            : (vorlage ? `unter „${vorlage.objekt || ''}“` : 'am Ende der Liste');
+        setze('bes-id', z ? z.id : '');
+        setze('bes-nach-id', nachId || '');
+        const quelle = z || vorlage;   // neue Zeile darunter: Hersteller, Besitz, Standort usw. vorbelegen
+        ['objekt', 'beschreibung', 'datum_eingang', 'datum_ausgang', 'zusatzinfo'].forEach(f => setze(`bes-${f}`, z ? z[f] : ''));
+        ['hersteller', 'besitz', 'verkaufsart', 'standort'].forEach(f => setze(`bes-${f}`, quelle ? quelle[f] : (f === 'besitz' ? 'b' : '')));
+        [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => setze(`bes-${f}`, zahlText(f, col)));
+        if (!z && vorlage) setze('bes-ep', vorlage.ep_formel || zahlOderLeer(vorlage.ep));
+        if (!z && vorlage) setze('bes-vp', zahlOderLeer(vorlage.vp));
+        ['depot', 'i', 'k', 'l'].forEach(k => setze(`bes-${k}-fest`, zahlOderLeer(z ? z[k === 'depot' ? 'depot_fest' : `${k}_fest`] : null)));
+        setze('bes-k-korrektur', zahlOderLeer(z ? z.k_korrektur : null));
+        setze('bes-notizen', z ? Object.values(z.notizen_rechts || {}).filter(Boolean).join('\n') : '');
+        document.getElementById('bes-notizen').dataset.original = document.getElementById('bes-notizen').value;
+        setze('bes-markierung', '');
+
+        const dl = document.getElementById('bes-hersteller-liste');
+        if (dl) dl.innerHTML = [...new Set(this.besDaten.map(x => (x.hersteller || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'))
+            .map(k => `<option value="${escapeHtml(k)}"></option>`).join('');
+
+        document.getElementById('bes-aktionen').classList.toggle('hidden', !z || !kannSchreiben);
+        document.getElementById('bes-loeschen-btn').classList.toggle('hidden', !z || !this.komKannLoeschen());
+        document.getElementById('bes-speichern-btn').classList.toggle('hidden', !kannSchreiben);
+        if (z) {
+            setze('bes-verkauf-menge', '1');
+            setze('bes-verkauf-datum', this.toIsoDate(new Date()));
+        }
+        this.renderBesitzFormFotos(z);
+        this.aktualisiereBesitzVorschau();
+        this.showModal('besitz-form-modal');
+    },
+
+    renderBesitzFormFotos: function(z) {
+        const el = document.getElementById('bes-form-fotos');
+        if (!el) return;
+        if (!z) {
+            el.innerHTML = '<small style="color: #666;">Fotos kannst du nach dem ersten Speichern hinzufügen.</small>';
+            return;
+        }
+        const kannSchreiben = this.komKannSchreiben();
+        el.innerHTML = (z.fotos || []).map((f, i) => `
+            <span style="position: relative; display: inline-block; margin: 0 6px 6px 0;">
+                <img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" style="width: 72px; height: 72px;" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen" onclick="App.loescheBesitzFoto('${z.id}', '${f.id}')">×</button>` : ''}
+            </span>`).join('') +
+            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto aufnehmen / hinzufügen</button>` : '');
+    },
+
+    aktualisiereBesitzVorschau: function() {
+        const el = document.getElementById('bes-vorschau');
+        if (!el) return;
+        const z = this.leseBesitzForm(true);
+        if (!z) { el.textContent = ''; return; }
+        const S = ShopListen;
+        const b = S.berechneBesitz(z);
+        el.innerHTML = ['F', 'I', 'K', 'L'].map(col => {
+            const sp = S.BESITZ_SPALTEN.find(s => s.col === col);
+            return `<span style="white-space: nowrap; margin-right: 1rem;"><span style="color: #888;">${col}</span> ${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #f39c12;">(fest)</em>' : ''}</span>`;
+        }).join(' ');
+    },
+
+    leseBesitzForm: function(vorschau = false) {
+        const S = ShopListen;
+        const wert = (fid) => (document.getElementById(fid)?.value || '');
+        const daten = {};
+        const fehler = [];
+        const textZellen = {};
+        ['objekt', 'beschreibung', 'hersteller', 'besitz', 'datum_eingang', 'datum_ausgang', 'verkaufsart', 'standort', 'zusatzinfo']
+            .forEach(f => { daten[f] = wert(`bes-${f}`); });
+        [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => {
+            const p = S.parseZahl(wert(`bes-${f}`));
+            if (p.fehler) {
+                if (wert(`bes-${f}`).trim()) textZellen[col] = wert(`bes-${f}`).trim();
+                daten[f] = null; daten[f + '_formel'] = null;
+            } else {
+                daten[f] = p.wert; daten[f + '_formel'] = p.formel;
+            }
+        });
+        const zahl = (fid, name) => {
+            const t = wert(fid).trim();
+            if (!t) return null;
+            const p = S.parseZahl(t);
+            if (p.fehler) { fehler.push(`${name}: ${p.fehler}`); return null; }
+            return p.wert;
+        };
+        daten.depot_fest = zahl('bes-depot-fest', 'F fest');
+        daten.i_fest = zahl('bes-i-fest', 'I fest');
+        daten.k_fest = zahl('bes-k-fest', 'K fest');
+        daten.k_korrektur = zahl('bes-k-korrektur', 'K Korrektur');
+        daten.l_fest = zahl('bes-l-fest', 'L fest');
+        daten.text_zellen = textZellen;
+        if (fehler.length && !vorschau) {
+            this.showToast('warning', 'Bitte prüfen', fehler.join(' · '));
+            return null;
+        }
+        return daten;
+    },
+
+    saveBesitzForm: async function(event) {
+        event.preventDefault();
+        const daten = this.leseBesitzForm();
+        if (!daten) return;
+        const id = document.getElementById('bes-id').value;
+        const nachId = document.getElementById('bes-nach-id').value;
+        const z = id ? this.besDaten.find(x => x.id === id) : null;
+
+        // Leere Rechenzellen aus der Excel ('' in text_zellen) bleiben leer
+        if (z && z.text_zellen) {
+            const festFeld = { F: 'depot_fest', I: 'i_fest', K: 'k_fest', L: 'l_fest' };
+            ['F', 'I', 'K', 'L'].forEach(col => {
+                if (col in z.text_zellen && daten[festFeld[col]] === null) daten.text_zellen[col] = z.text_zellen[col];
+            });
+        }
+        // Notizen neben der Tabelle: nur bei Änderung neu speichern
+        const notizen = document.getElementById('bes-notizen');
+        if (!z || notizen.value !== notizen.dataset.original) {
+            daten.notizen_rechts = notizen.value.trim() ? { S: notizen.value.trim() } : {};
+        }
+        // Markierung: ganze Zeile einfärben oder entfernen
+        const mark = document.getElementById('bes-markierung').value;
+        if (mark) {
+            const alt = (z && z.markierung) || {};
+            const hintergrund = {};
+            if (mark !== 'keine') {
+                ShopListen.BESITZ_SPALTEN.forEach(sp => { hintergrund[sp.col] = this.BES_MARKIERUNGEN[mark]; });
+            }
+            daten.markierung = { ...alt, hintergrund };
+        }
+        try {
+            const neu = z
+                ? await ApiClient.updateShopBesitz(z.id, daten)
+                : await ApiClient.createShopBesitz({ ...daten, nach_id: nachId || null });
+            this.showToast('success', 'Gespeichert', neu.objekt || 'Eintrag gespeichert');
+            this.hideModal('besitz-form-modal');
+            await this.loadShopBesitz();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+        }
+    },
+
+    neueBesitzZeileDarunter: function() {
+        const id = document.getElementById('bes-id').value;
+        this.hideModal('besitz-form-modal');
+        this.showBesitzForm(null, id);
+    },
+
+    buchBesitzVerkauf: async function() {
+        const id = document.getElementById('bes-id').value;
+        const menge = ShopListen.parseZahl(document.getElementById('bes-verkauf-menge').value).wert;
+        const iso = document.getElementById('bes-verkauf-datum').value;
+        if (!menge || menge <= 0) { this.showToast('warning', 'Menge fehlt', 'Bitte eine Menge größer 0 angeben'); return; }
+        const datum = iso ? iso.split('-').reverse().join('.') : null;
+        try {
+            const neu = await ApiClient.verkaufShopBesitz(id, menge, datum);
+            this.besZeileErsetzen(neu);
+            this.showToast('success', 'Verkauf erfasst', `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
+            this.hideModal('besitz-form-modal');
+            this.renderShopBesitz();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Verkauf konnte nicht erfasst werden: ' + error.message);
+        }
+    },
+
+    loescheBesitz: async function() {
+        const id = document.getElementById('bes-id').value;
+        const z = this.besDaten.find(x => x.id === id);
+        if (!confirm(`„${z ? z.objekt : 'Eintrag'}“ wirklich löschen? Fotos werden mit gelöscht.`)) return;
+        try {
+            await ApiClient.deleteShopBesitz(id);
+            this.showToast('success', 'Gelöscht', z ? z.objekt : '');
+            this.hideModal('besitz-form-modal');
+            await this.loadShopBesitz();
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht löschen: ' + error.message);
+        }
+    },
+
+    waehleBesitzFoto: function(id) {
+        const input = document.getElementById('kom-foto-input');
+        input.value = '';
+        input.onchange = () => this.ladeBesitzFotosHoch(id, [...input.files]);
+        input.click();
+    },
+
+    ladeBesitzFotosHoch: async function(id, dateien) {
+        if (!dateien.length) return;
+        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        let ok = 0;
+        for (const datei of dateien) {
+            try {
+                const blob = await this.verkleinereFoto(datei);
+                await ApiClient.uploadShopFoto('besitz', id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
+                ok++;
+            } catch (error) {
+                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+            }
+        }
+        await this.loadShopBesitz();
+        if (document.getElementById('besitz-form-modal')?.classList.contains('show')) {
+            this.renderBesitzFormFotos(this.besDaten.find(x => x.id === id));
+        }
+        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+    },
+
+    loescheBesitzFoto: async function(eintragId, fotoId) {
+        if (!confirm('Foto löschen?')) return;
+        try {
+            await ApiClient.deleteShopFoto(fotoId);
+            await this.loadShopBesitz();
+            this.renderBesitzFormFotos(this.besDaten.find(x => x.id === eintragId));
+            if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+        }
+    },
+
+    // ---------- Excel-Export: Blatt "2026", Spalten wie im Original ----------
+    exportShopBesitz: function() {
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        const S = ShopListen;
+        const zeilen = [...this.besDaten].sort((a, b) => a.position - b.position);
+        const daten = zeilen.map(z => {
+            const b = S.berechneBesitz(z);
+            const tz = z.text_zellen || {};
+            return S.BESITZ_SPALTEN.map(sp => {
+                if (sp.col in tz) return tz[sp.col];
+                if (sp.typ === 'text') {
+                    const notizen = sp.col === 'R' ? Object.values(z.notizen_rechts || {}).filter(Boolean) : [];
+                    return [z[sp.feld] || '', ...notizen].filter(Boolean).join('\n');
+                }
+                if (sp.typ === 'zahl') { const v = S.zahl(z[sp.feld]); return v === null ? '' : v; }
+                if (sp.typ === 'rechnung') return b[sp.col] === null ? '' : Math.round(b[sp.col] * 10000) / 10000;
+                if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length} Foto(s) im Portal` : '';
+                return '';
+            });
+        });
+        const wb = XLSX.utils.book_new();
+        const ws = XLSX.utils.aoa_to_sheet([S.BESITZ_SPALTEN.map(sp => sp.titel), ...daten]);
+        ws['!cols'] = S.BESITZ_SPALTEN.map(sp => ({ wpx: sp.breite }));
+        XLSX.utils.book_append_sheet(wb, ws, '2026');
+        XLSX.writeFile(wb, `Kunsthandwerk und Objekte im Besitz_${this.toIsoDate(new Date())}.xlsx`);
     },
 
     // ==========================================
@@ -19172,6 +19666,9 @@ const App = {
                 switch(tabName) {
                     case 'shop-kommission':
                         await this.loadShopKommission();
+                        break;
+                    case 'shop-besitz':
+                        await this.loadShopBesitz();
                         break;
                     case 'shop-inventar':
                         await this.loadShopInventar();

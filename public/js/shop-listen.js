@@ -128,6 +128,74 @@ const ShopListen = {
         return { E, F, G, H, I, J, K, L, M, N, fest };
     },
 
+    // ---------- Besitz: Spalten A–R wie in der Excel (Blatt "2026") ----------
+    // Kopfzeile in der Excel: gold (#FFC000), Spalte J grün (#92D050) – auch die Zellen in J sind grün
+    BESITZ_SPALTEN: [
+        { col: 'A', feld: 'objekt', titel: 'Objekt', typ: 'text', breite: 190 },
+        { col: 'B', feld: 'beschreibung', titel: 'Beschreibung', typ: 'text', breite: 250 },
+        { col: 'C', feld: 'hersteller', titel: 'Hersteller*in', typ: 'text', breite: 165,
+          hinweis: 'hergestellt von... Firma, Kunsthandwerker*in, Werkstatt...' },
+        { col: 'D', feld: 'stueckzahl', titel: 'Stückzahl', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'E', feld: 'verkauf', titel: 'Verkauf', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'F', titel: 'Depot', typ: 'rechnung', format: 'allgemein', breite: 58 },
+        { col: 'G', feld: 'besitz', titel: 'Besitz KH/Kommission', typ: 'text', breite: 62,
+          hinweis: 'im Besitz oder zu klären: b=Besitz, k=Kommission, x=keine Angabe, noch zu klären' },
+        { col: 'H', feld: 'ep', titel: 'EP / St.', typ: 'zahl', format: 'eur2', breite: 80,
+          hinweis: 'Einkaufspreis inkl.IVA sofern bekannt – bei Ware aus EU-Ausland IMMER *1,22 für IVA (Auslandrechnungen sind ohne ausgestellt, muss aber trotzdem eingerechnet werden)' },
+        { col: 'I', titel: 'Totale EP', typ: 'rechnung', format: 'eur2', breite: 82 },
+        { col: 'J', feld: 'vp', titel: 'VP/St', typ: 'zahl', format: 'buchhaltung', breite: 85,
+          hinweis: 'Verkaufspreis inkl.IVA sofern festgelegt', hintergrund: '#92D050', kopfFarbe: '#92D050' },
+        { col: 'K', titel: 'Totale VP', typ: 'rechnung', format: 'eur2', breite: 88 },
+        { col: 'L', titel: 'Totale Warenwert', typ: 'rechnung', format: 'eur2', breite: 92,
+          hinweis: 'Warenwert aktuell im Depot' },
+        { col: 'M', feld: 'datum_eingang', titel: 'Datum Eingang', typ: 'text', breite: 95 },
+        { col: 'N', feld: 'datum_ausgang', titel: 'Datum Ausgang', typ: 'text', breite: 170,
+          hinweis: 'nicht mehr in Inventar – von Kunsthandwerker*in abgeholt, letztes Stück verkauft, bitte mit Datum vermerken' },
+        { col: 'O', feld: 'verkaufsart', titel: 'Verkauf', typ: 'text', breite: 48,
+          hinweis: 'Art des Verkaufs: f=Flohmarkt, rv=regulärer Verkauf, av=Ausverkauf' },
+        { col: 'P', feld: 'standort', titel: 'Standort', typ: 'text', breite: 62,
+          hinweis: 'SPS=Sparkassensaal, Shop, Keller, WS=Wandschrank' },
+        { col: 'Q', titel: 'Fotodokumentation', typ: 'fotos', breite: 165 },
+        { col: 'R', feld: 'zusatzinfo', titel: 'Zusatzinfo', typ: 'text', breite: 300 }
+    ],
+    BESITZ_KOPFFARBE: '#FFC000',
+
+    /**
+     * Rechenspalten einer Besitz-Zeile – wie die Formeln in der Excel
+     *   F = D − E      (Depot)
+     *   I = D × H      (Totale EP)
+     *   K = J × E      (Totale VP, ggf. + Korrektur, z.B. "=SUM(J*E)-100")
+     *   L = F × H      (Totale Warenwert)
+     * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Zellen zählen als 0 (wie Excel).
+     */
+    berechneBesitz(z) {
+        const n = (v) => this.zahl(v);
+        const o = (v) => this.zahl(v) || 0;
+        const D = n(z.stueckzahl), E = n(z.verkauf), H = n(z.ep), J = n(z.vp);
+        const fest = {};
+        const wert = (key, festWert, rechne) => {
+            if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
+            return rechne();
+        };
+        const F = wert('F', z.depot_fest, () => o(D) - o(E));
+        const I = wert('I', z.i_fest, () => o(D) * o(H));
+        const K = wert('K', z.k_fest, () => o(J) * o(E) + o(z.k_korrektur));
+        const L = wert('L', z.l_fest, () => o(F) * o(H));
+        return { D, E, F, H, I, J, K, L, fest };
+    },
+
+    regelTextBesitz(z, col) {
+        const f = (v) => String(this.zahl(v)).replace('.', ',');
+        switch (col) {
+            case 'F': return z.depot_fest != null ? 'fest eingetippt' : '= D − E';
+            case 'I': return z.i_fest != null ? 'fest eingetippt' : '= D × H';
+            case 'K': return z.k_fest != null ? 'fest eingetippt'
+                : (this.zahl(z.k_korrektur) ? `= J × E ${this.zahl(z.k_korrektur) < 0 ? '−' : '+'} ${f(Math.abs(this.zahl(z.k_korrektur)))}` : '= J × E');
+            case 'L': return z.l_fest != null ? 'fest eingetippt' : '= F × H';
+            default: return '';
+        }
+    },
+
     // Text der Rechenregel für Tooltips ("= H × 1,4")
     regelText(z, col) {
         const f = (v) => String(v).replace('.', ',');
