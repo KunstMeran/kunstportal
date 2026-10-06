@@ -1350,8 +1350,8 @@ const App = {
             const manuelleKosten = await DataManager.getCostsByProject(projectId);
             // Geplante Kosten = provisorisch ODER geplant (neuer Typ)
             const geplanteKosten = manuelleKosten.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
-            // Manuelle IST-Kosten
-            const manuelleIstKosten = manuelleKosten.filter(k => k.type === 'ist');
+            // Manuelle IST-Kosten (aus der DB kommen sie als 'effektiv', im Formular heißen sie 'ist')
+            const manuelleIstKosten = manuelleKosten.filter(k => k.type === 'ist' || k.type === 'effektiv');
             const geplanteTotal = geplanteKosten.reduce((sum, k) => sum + (k.amount || 0), 0);
 
             // Rechnungen speichern für Filter (DATEV + manuelle)
@@ -1949,7 +1949,9 @@ const App = {
         const searchTerm = (document.getElementById('fp-search')?.value || '').toLowerCase().trim();
 
         let filteredRechnungen = this.currentProjectRechnungen || [];
-        let filteredManuelle = (this.currentProjectManuelleKosten || []).filter(k => k.type === 'provisorisch');
+        const alleManuellen = this.currentProjectManuelleKosten || [];
+        let filteredManuelle = alleManuellen.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
+        let filteredManuelleIst = alleManuellen.filter(k => k.type === 'ist' || k.type === 'effektiv');
 
         // Suche anwenden
         if (searchTerm) {
@@ -1962,17 +1964,19 @@ const App = {
                        dokumentNr.includes(searchTerm);
             });
 
-            filteredManuelle = filteredManuelle.filter(k => {
+            const passt = (k) => {
                 const beschreibung = (k.description || '').toLowerCase();
-                const lieferant = (k.supplierName || '').toLowerCase();
-                const costType = (k.costTypeName || '').toLowerCase();
+                const lieferant = (k.supplierName || k.supplier || '').toLowerCase();
+                const costType = (k.costTypeName || k.category || '').toLowerCase();
                 return beschreibung.includes(searchTerm) ||
                        lieferant.includes(searchTerm) ||
                        costType.includes(searchTerm);
-            });
+            };
+            filteredManuelle = filteredManuelle.filter(passt);
+            filteredManuelleIst = filteredManuelleIst.filter(passt);
         }
 
-        this.displayProjectCosts(filteredRechnungen, filteredManuelle);
+        this.displayProjectCosts(filteredRechnungen, filteredManuelle, filteredManuelleIst);
     },
 
     // Sortier-State für Projektkosten
@@ -2794,8 +2798,8 @@ const App = {
                     <td>${supplier ? escapeHtml(supplier.name) : '-'}</td>
                     <td>${escapeHtml(cost.description)}</td>
                     <td>
-                        <span class="badge badge-${cost.type === 'ist' ? 'danger' : 'warning'}">
-                            ${cost.type === 'ist' ? 'IST' : 'Geplant'}
+                        <span class="badge badge-${(cost.type === 'ist' || cost.type === 'effektiv') ? 'danger' : 'warning'}">
+                            ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : 'Geplant'}
                         </span>
                     </td>
                     <td style="text-align: right;">${this.formatCurrency(cost.amount)}</td>
@@ -3237,8 +3241,8 @@ const App = {
                 <td>${this.formatDate(cost.date)}</td>
                 <td>${project ? project.name : '-'}</td>
                 <td>
-                    <span class="badge badge-${cost.type === 'ist' ? 'danger' : 'warning'}">
-                        ${cost.type === 'ist' ? 'IST' : 'Prov.'}
+                    <span class="badge badge-${(cost.type === 'ist' || cost.type === 'effektiv') ? 'danger' : 'warning'}">
+                        ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : 'Prov.'}
                     </span>
                 </td>
                 <td>${cost.category}</td>

@@ -57,8 +57,10 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
             RETURNING *
         `, [project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path, userId]);
 
+        console.log(`[costs] angelegt ${result.rows[0].id} · ${cost_type} · ${amount} € · Projekt ${project_id} · User ${userId}`);
         res.status(201).json(result.rows[0]);
     } catch (err) {
+        console.error(`[costs] POST fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify({ project_id, cost_type, amount, date, category, pl_category }));
         res.status(500).json({ error: err.message });
     }
 });
@@ -88,6 +90,7 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
         }
         res.json(result.rows[0]);
     } catch (err) {
+        console.error(`[costs] PUT ${req.params.id} fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify(Object.keys(data)));
         res.status(500).json({ error: err.message });
     }
 });
