@@ -135,20 +135,32 @@
             font-size: 1.5rem;
         }
         .fullpage-content {
-            padding: 2rem;
-            max-width: 1400px;
-            margin: 0;
+            padding: 1.5rem 2rem;
+            margin: 0;   /* volle Bildschirmbreite – die Kostentabelle braucht Platz */
         }
+        /* Projektansicht: Karten paarweise nebeneinander, Kosten über die volle Breite
+           Zeile 1: Projektinfo | Budget-Übersicht
+           Zeile 2: Kosten (volle Breite)
+           Zeile 3: Rechnungskontrolle | Budget pro PL
+           Zeile 4: Zeiterfassung | Nach Kostentyp */
         .fullpage-grid {
             display: grid;
-            grid-template-columns: minmax(0, 1fr) 350px;   /* breite Tabellen scrollen in ihrer Karte statt die Seite zu verbreitern */
-            gap: 2rem;
+            grid-template-columns: minmax(0, 1fr) 320px;
+            gap: 1.5rem;
+            align-items: start;
         }
-        .fullpage-main, .fullpage-sidebar { min-width: 0; }
+        .fullpage-main, .fullpage-sidebar { display: contents; }
+        .fullpage-grid .card { margin-bottom: 0; min-width: 0; }
+        .fullpage-grid .fp-info { grid-column: 1; grid-row: 1; }
+        .fullpage-grid .fp-budget { grid-column: 2; grid-row: 1; }
+        .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 2; }
+        .fullpage-grid .fp-rechnung { grid-column: 1; grid-row: 3; }
+        .fullpage-grid .fp-pl { grid-column: 2; grid-row: 3; }
+        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 4; }
+        .fullpage-grid .fp-kostentyp { grid-column: 2; grid-row: 4; }
         @media (max-width: 1024px) {
-            .fullpage-grid {
-                grid-template-columns: minmax(0, 1fr);
-            }
+            .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
+            .fullpage-grid .card { grid-column: 1 !important; grid-row: auto !important; }
         }
 
         /* Time entry card */
@@ -3443,7 +3455,7 @@
             <div class="fullpage-grid">
                 <div class="fullpage-main">
                     <!-- Projekt-Info Card -->
-                    <div class="card">
+                    <div class="card fp-info">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.projectInfo">Projektinformationen</h3>
                             <button class="btn btn-primary btn-sm admin-only" onclick="App.editCurrentProject()" data-i18n="actions.edit">
@@ -3491,8 +3503,8 @@
                         <div id="fp-audit-info" style="margin-top: 0.75rem; font-size: 0.75rem; color: #888;"></div>
                     </div>
 
-                    <!-- Kosten-Filter und Liste -->
-                    <div class="card">
+                    <!-- Kosten-Filter und Liste (volle Breite) -->
+                    <div class="card fp-kosten">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.costs">Kosten</h3>
                             <div style="display: flex; gap: 0.5rem;">
@@ -3581,7 +3593,7 @@
                     </div>
 
                     <!-- Rechnungskontrolle für dieses Projekt -->
-                    <div class="card">
+                    <div class="card fp-rechnung">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.invoiceControl">Rechnungskontrolle</h3>
                             <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -3625,7 +3637,7 @@
                     </div>
 
                     <!-- Stunden-Übersicht für dieses Projekt -->
-                    <div class="card">
+                    <div class="card fp-zeit">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.timeTracking">Zeiterfassung / Arbeitsstunden</h3>
                         </div>
@@ -3660,7 +3672,7 @@
 
                 <!-- Sidebar mit Budget-Übersicht -->
                 <div class="fullpage-sidebar">
-                    <div class="card">
+                    <div class="card fp-budget">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.budgetOverview">Budget-Übersicht</h3>
                         </div>
@@ -3713,7 +3725,7 @@
                     </div>
 
                     <!-- Budget pro Projektleiter -->
-                    <div class="card" id="fp-pl-budget-card">
+                    <div class="card fp-pl" id="fp-pl-budget-card">
                         <div class="card-header">
                             <h3 class="card-title">BUDGET BRUTTO pro PL</h3>
                         </div>
@@ -3724,7 +3736,7 @@
                     </div>
 
                     <!-- Aufschlüsselung nach Kostentyp -->
-                    <div class="card">
+                    <div class="card fp-kostentyp">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.byCostType">Nach Kostentyp</h3>
                         </div>
