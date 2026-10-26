@@ -64,6 +64,7 @@ Claude outputs/
 # api/scripts/ (Migrations-Runner) nicht mit erfasst wird.
 /scripts/*
 !/scripts/server/
+!/scripts/windows/
 
 # Python (Import-Scripts unter database/import/)
 __pycache__/

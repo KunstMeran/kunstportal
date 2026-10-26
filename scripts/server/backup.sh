@@ -29,6 +29,16 @@ BACKUP_DIR="${BACKUP_DIR:-/var/backups/kunstmeran}"
 DB_TAGE=14        # Datenbank-Dumps
 STORAGE_WOCHEN=8  # Storage-Archive
 
+# Besitzer der fertigen Sicherungen.
+# Das Script laeuft als root (Cron), die Dateien sollen aber von einem
+# normalen Benutzer per scp abgeholt werden koennen - sonst ist keine
+# Kopie ausserhalb des Servers moeglich. Die Rechte bleiben 600 bzw. 700,
+# es aendert sich nur der Besitzer. Leer lassen, um das abzuschalten.
+# Hinweis: ${VAR-...} ohne Doppelpunkt - damit bleibt ein bewusst leer
+# gesetztes BACKUP_BESITZER="" auch wirklich leer (mit :- wuerde der
+# Standardwert greifen und die Abschaltung waere wirkungslos).
+BACKUP_BESITZER="${BACKUP_BESITZER-kunstmeran}"
+
 ZEITSTEMPEL="$(date +%Y%m%d_%H%M)"
 LOG_PRAEFIX="[kunstmeran-backup $(date '+%Y-%m-%d %H:%M:%S')]"
 
@@ -122,6 +132,15 @@ if [ "${1:-}" = "--storage" ]; then
     else
         log "Storage-Ordner nicht gefunden, uebersprungen: $STORAGE_DIR"
     fi
+fi
+
+# --- Besitzer setzen -------------------------------------------------
+# Damit die Sicherungen per scp vom Arbeitsplatz abgeholt werden koennen.
+if [ -n "$BACKUP_BESITZER" ] && id "$BACKUP_BESITZER" >/dev/null 2>&1; then
+    chown -R "$BACKUP_BESITZER":"$BACKUP_BESITZER" "$BACKUP_DIR"
+    log "Besitzer der Sicherungen: $BACKUP_BESITZER (Rechte unveraendert 700/600)"
+elif [ -n "$BACKUP_BESITZER" ]; then
+    log "Warnung: Benutzer $BACKUP_BESITZER existiert nicht, Besitzer unveraendert"
 fi
 
 # --- Offsite ---------------------------------------------------------

@@ -78,32 +78,123 @@ EOF
 
 ---
 
-## Offsite – wichtig
+## Die drei Ebenen
 
-Ein Backup auf derselben Maschine schützt nicht gegen Serververlust. Bei
-einem einzelnen Hetzner-VPS mit 7.000+ DATEV-Buchungen und 342
-Rechnungs-PDFs ist das der eigentliche Punkt.
+Stand 26.10.2026 greifen drei voneinander unabhängige Sicherungen. Sie
+decken verschiedene Schadensfälle ab und ersetzen einander nicht:
 
-Mit einer Hetzner Storage Box:
+| Ebene | Was | Schützt gegen | Schützt **nicht** gegen |
+|-------|-----|---------------|-------------------------|
+| **Hetzner Cloud Backup** | täglicher Server-Snapshot, 7 Slots, 18:46 UTC, ca. 1,4 GB | Serververlust, Plattendefekt, verkorkstes System | einzelne zerschossene Tabelle (nur ganzer Server zurück, alles seither verloren); Ausfall oder Accountproblem bei Hetzner |
+| **`backup.sh` auf dem Server** | täglicher `pg_dump`, wöchentlich Storage | Fehlimport, gelöschte Datensätze, "wie war das letzte Woche" – einzelne Tabellen wiederherstellbar, transaktionskonsistent | Serververlust (liegt mit drauf) |
+| **`Backup-Abholen.ps1` am Arbeitsplatz** | zieht die Dumps nach OneDrive | Totalausfall bei Hetzner, Accountproblem | nichts weiter – das ist die letzte Rückfalllinie |
+
+Ein Snapshot im laufenden Betrieb ist nur absturzkonsistent: PostgreSQL
+kommt damit in aller Regel klar, garantiert ist es nicht. Der `pg_dump`
+ist die verlässliche Quelle für die Daten, der Snapshot die schnelle
+Quelle für den ganzen Server.
+
+---
+
+## Offsite: Kopie auf den Arbeitsplatz
+
+Server-Sicherung und Hetzner-Snapshot liegen bei derselben Partei. Diese
+dritte Ebene holt die Dumps auf den Windows-Rechner, von wo OneDrive sie
+zu Microsoft synchronisiert.
+
+Bewusst in dieser Richtung: der Arbeitsplatz holt, der Server schickt
+nicht. So liegen keine fremden Zugangsdaten auf dem Server – wird er
+übernommen, kommt der Angreifer nicht an die Offsite-Kopie.
+
+### Voraussetzung auf dem Server
+
+Die Sicherungen liegen mit `700`/`600` unter `/var/backups/kunstmeran`.
+`backup.sh` setzt den Besitzer auf `kunstmeran` (Variable
+`BACKUP_BESITZER`), damit `scp` sie lesen kann. Die Rechte bleiben
+unverändert – niemand sonst kommt heran.
 
 ```bash
-# Einmalig: SSH-Key für die Storage Box
-sudo ssh-keygen -t ed25519 -f /root/.ssh/id_storagebox -N ""
-# Öffentlichen Key im Hetzner-Interface der Storage Box hinterlegen
+# Nach dem naechsten Backup-Lauf pruefen
+sudo ls -l /var/backups/kunstmeran/db | head
+# Besitzer muss kunstmeran sein, Rechte 600
+```
 
-# Verbindung testen
+### Einrichtung am Arbeitsplatz
+
+```powershell
+# 1) Ist der OpenSSH-Client da?
+where.exe ssh
+
+# 2) Verbindung ohne Passwort testen
+ssh -i "$env:USERPROFILE\.ssh\id_hetzner" kunstmeran@2.28.22.217 "ls /var/backups/kunstmeran/db"
+
+# 3) Trockenlauf - uebertraegt nichts, zeigt nur was passieren wuerde
+cd "<Repo>\scripts\windows"
+.\Backup-Abholen.ps1 -NurTesten
+
+# 4) Echter Lauf, einmal mit Storage
+.\Backup-Abholen.ps1 -MitStorage
+```
+
+Kommt bei Schritt 2 eine Passwortabfrage, ist der Schlüssel nicht
+hinterlegt oder der Pfad ein anderer – dann `-SshSchluessel` setzen. Das
+Script bricht bei einer Passwortabfrage bewusst ab (`BatchMode=yes`),
+damit es als geplante Aufgabe nicht unbemerkt hängen bleibt.
+
+Standard-Zielordner:
+`%OneDrive%\A_Controlling Solutions\Projekte\Kunsthaus Meran\Kostenanalyse\Backups`
+– bewusst außerhalb des Git-Repos. Daneben liegt `backup-abholen.log`.
+
+### Als geplante Aufgabe
+
+In PowerShell **als Administrator**:
+
+```powershell
+$skript = "<Repo>\scripts\windows\Backup-Abholen.ps1"
+
+$aktion = New-ScheduledTaskAction -Execute "powershell.exe" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$skript`" -MitStorage"
+
+# Werktags 12:30 - mittags laeuft der Rechner eher als frueh morgens
+$zeitplan = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 12:30
+
+# Verpasste Laeufe nachholen, falls der Rechner aus war
+$einstellungen = New-ScheduledTaskSettingsSet -StartWhenAvailable -RunOnlyIfNetworkAvailable
+
+Register-ScheduledTask -TaskName "Kunst Meran Backup abholen" `
+    -Action $aktion -Trigger $zeitplan -Settings $einstellungen `
+    -Description "Holt die Datenbank-Sicherungen des Portals vom Hetzner-Server nach OneDrive"
+```
+
+Prüfen:
+
+```powershell
+Get-ScheduledTask -TaskName "Kunst Meran Backup abholen" | Get-ScheduledTaskInfo
+Get-Content "$env:OneDrive\A_Controlling Solutions\Projekte\Kunsthaus Meran\Kostenanalyse\Backups\backup-abholen.log" -Tail 20
+```
+
+Das Script meldet im Protokoll eine Warnung, wenn der neueste Dump älter
+als 48 Stunden ist. Das ist die Stelle, an der auffällt, dass auf dem
+Server etwas nicht mehr läuft – ohne diese Prüfung merkt man den Ausfall
+einer Sicherung erst, wenn man sie braucht.
+
+### Alternative: Hetzner Storage Box
+
+Wenn der Arbeitsplatz zu selten läuft, geht auch der direkte Weg vom
+Server. Dann liegen allerdings Zugangsdaten auf dem Server, und die Box
+ist wieder Hetzner:
+
+```bash
+sudo ssh-keygen -t ed25519 -f /root/.ssh/id_storagebox -N ""
+# Oeffentlichen Key im Hetzner-Interface der Storage Box hinterlegen
 sudo ssh -p 23 -i /root/.ssh/id_storagebox <benutzer>@<benutzer>.your-storagebox.de ls
 ```
 
-Dann im Cron-Eintrag die Umgebungsvariablen setzen – das Script überträgt
-anschließend selbst:
+Im Cron-Eintrag ergänzen, das Script überträgt dann selbst:
 
 ```cron
 17 3 * * * BACKUP_OFFSITE_ZIEL=<benutzer>@<benutzer>.your-storagebox.de:./kunstmeran/ BACKUP_OFFSITE_PORT=23 BACKUP_OFFSITE_SSH_OPTS="-i /root/.ssh/id_storagebox" /usr/local/bin/kunstmeran-backup.sh >> /var/log/kunstmeran-backup.log 2>&1
 ```
-
-Ohne `BACKUP_OFFSITE_ZIEL` schreibt das Script einen Hinweis ins Log und
-sichert nur lokal.
 
 ---
 
