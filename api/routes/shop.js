@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { requireAuth, requirePermission } = require("../middleware/auth");
+const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
 // ===== ARTIKEL =====
 router.get("/artikel", requireAuth, requirePermission("einnahmen", "read"), async (req, res) => {
@@ -14,7 +15,7 @@ router.get("/artikel", requireAuth, requirePermission("einnahmen", "read"), asyn
         `);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/artikel');
     }
 });
 
@@ -28,7 +29,7 @@ router.post("/artikel", requireAuth, requirePermission("einnahmen", "write"), as
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/artikel');
     }
 });
 
@@ -36,9 +37,12 @@ router.put("/artikel/:id", requireAuth, requirePermission("einnahmen", "write"),
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(", ");
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'shop_artikel', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(", ");
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -47,7 +51,7 @@ router.put("/artikel/:id", requireAuth, requirePermission("einnahmen", "write"),
         );
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT shop/artikel/:id');
     }
 });
 
@@ -58,7 +62,7 @@ router.get("/artikeltypen", requireAuth, requirePermission("einnahmen", "read"),
         const result = await pool.query("SELECT * FROM shop_artikeltypen ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/artikeltypen');
     }
 });
 
@@ -85,7 +89,7 @@ router.get("/verkaeufe", requireAuth, requirePermission("einnahmen", "read"), as
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/verkaeufe');
     }
 });
 
@@ -96,12 +100,15 @@ router.post("/verkaeufe", requireAuth, requirePermission("einnahmen", "write"), 
     try {
         await client.query('BEGIN');
 
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(client, 'shop_verkaeufe', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await client.query(
-            `INSERT INTO shop_verkaeufe (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO shop_verkaeufe (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         const verkauf = result.rows[0];
@@ -118,7 +125,7 @@ router.post("/verkaeufe", requireAuth, requirePermission("einnahmen", "write"), 
         res.status(201).json(verkauf);
     } catch (err) {
         await client.query('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/verkaeufe');
     } finally {
         client.release();
     }
@@ -128,9 +135,12 @@ router.put("/verkaeufe/:id", requireAuth, requirePermission("einnahmen", "write"
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(", ");
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'shop_verkaeufe', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(", ");
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -142,7 +152,7 @@ router.put("/verkaeufe/:id", requireAuth, requirePermission("einnahmen", "write"
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT shop/verkaeufe/:id');
     }
 });
 
@@ -153,7 +163,7 @@ router.get("/einkaeufe", requireAuth, requirePermission("einnahmen", "read"), as
         const result = await pool.query("SELECT * FROM shop_einkaeufe ORDER BY datum DESC");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/einkaeufe');
     }
 });
 
@@ -161,17 +171,20 @@ router.post("/einkaeufe", requireAuth, requirePermission("einnahmen", "write"), 
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'shop_einkaeufe', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO shop_einkaeufe (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO shop_einkaeufe (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/einkaeufe');
     }
 });
 
@@ -182,7 +195,7 @@ router.get("/eintritt-kategorien", requireAuth, requirePermission("einnahmen", "
         const result = await pool.query("SELECT * FROM shop_eintritt_kategorien ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/eintritt-kategorien');
     }
 });
 
@@ -193,7 +206,7 @@ router.get("/mitglied-kategorien", requireAuth, requirePermission("einnahmen", "
         const result = await pool.query("SELECT * FROM shop_mitglied_kategorien ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/mitglied-kategorien');
     }
 });
 
@@ -214,7 +227,7 @@ router.get("/kassen-bewegungen", requireAuth, requirePermission("einnahmen", "re
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/kassen-bewegungen');
     }
 });
 
@@ -228,7 +241,7 @@ router.post("/kassen-bewegungen", requireAuth, requirePermission("einnahmen", "w
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/kassen-bewegungen');
     }
 });
 
@@ -251,7 +264,7 @@ router.get("/kassenabschluss", requireAuth, requirePermission("einnahmen", "read
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/kassenabschluss');
     }
 });
 
@@ -259,20 +272,23 @@ router.post("/kassenabschluss", requireAuth, requirePermission("einnahmen", "wri
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'shop_kassenabschluss', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
-        const updateSet = columns.map((col) => `${col} = EXCLUDED.${col}`).join(", ");
+        const updateSet = columns.map((col) => `${quoteIdent(col)} = EXCLUDED.${quoteIdent(col)}`).join(", ");
 
         const result = await pool.query(`
-            INSERT INTO shop_kassenabschluss (${columns.join(", ")})
+            INSERT INTO shop_kassenabschluss (${columns.map(quoteIdent).join(", ")})
             VALUES (${placeholders.join(", ")})
             ON CONFLICT (datum) DO UPDATE SET ${updateSet}
             RETURNING *
         `, values);
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/kassenabschluss');
     }
 });
 
@@ -283,7 +299,7 @@ router.get("/ausgaben", requireAuth, requirePermission("einnahmen", "read"), asy
         const result = await pool.query("SELECT * FROM shop_ausgaben ORDER BY datum DESC");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/ausgaben');
     }
 });
 
@@ -291,17 +307,20 @@ router.post("/ausgaben", requireAuth, requirePermission("einnahmen", "write"), a
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(client, 'shop_ausgaben', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO shop_ausgaben (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO shop_ausgaben (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/ausgaben');
     }
 });
 
@@ -335,7 +354,7 @@ router.delete("/ausgaben/:id", requireAuth, requirePermission("einnahmen", "dele
         res.json({ success: true });
     } catch (err) {
         await client.query('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE shop/ausgaben/:id');
     } finally {
         client.release();
     }
@@ -371,7 +390,7 @@ router.delete("/verkaeufe/:id", requireAuth, requirePermission("einnahmen", "del
         res.json({ success: true });
     } catch (err) {
         await client.query('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE shop/verkaeufe/:id');
     } finally {
         client.release();
     }
@@ -407,7 +426,7 @@ router.delete("/einkaeufe/:id", requireAuth, requirePermission("einnahmen", "del
         res.json({ success: true });
     } catch (err) {
         await client.query('ROLLBACK');
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE shop/einkaeufe/:id');
     } finally {
         client.release();
     }
@@ -420,7 +439,7 @@ router.get("/externe-empfaenger", requireAuth, requirePermission("einnahmen", "r
         const result = await pool.query("SELECT * FROM shop_externe_empfaenger ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/externe-empfaenger');
     }
 });
 
@@ -431,7 +450,7 @@ router.get("/rechnungen", requireAuth, requirePermission("einnahmen", "read"), a
         const result = await pool.query("SELECT * FROM shop_rechnungen ORDER BY datum DESC");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET shop/rechnungen');
     }
 });
 
@@ -439,17 +458,20 @@ router.post("/rechnungen", requireAuth, requirePermission("einnahmen", "write"),
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'shop_rechnungen', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO shop_rechnungen (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO shop_rechnungen (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST shop/rechnungen');
     }
 });
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET budget entries
 router.get('/entries', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
@@ -24,7 +25,7 @@ router.get('/entries', requireAuth, requirePermission('projekte', 'read'), async
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/entries');
     }
 });
 
@@ -54,7 +55,7 @@ router.post('/entries', requireAuth, requirePermission('projekte', 'write'), asy
 
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST budget/entries');
     }
 });
 
@@ -65,9 +66,12 @@ router.put('/entries/:id', requireAuth, requirePermission('projekte', 'write'), 
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'budget_entries', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(id);
 
         const result = await pool.query(
@@ -80,7 +84,7 @@ router.put('/entries/:id', requireAuth, requirePermission('projekte', 'write'), 
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT budget/entries/:id');
     }
 });
 
@@ -91,7 +95,7 @@ router.get('/kontenplan', requireAuth, requirePermission('projekte', 'read'), as
         const result = await pool.query('SELECT * FROM chart_of_accounts ORDER BY sort_order, konto_pattern');
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/kontenplan');
     }
 });
 
@@ -109,7 +113,7 @@ router.post('/kontenplan', requireAuth, requirePermission('projekte', 'write'), 
 
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST budget/kontenplan');
     }
 });
 
@@ -120,9 +124,12 @@ router.put('/kontenplan/:id', requireAuth, requirePermission('projekte', 'write'
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'chart_of_accounts', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(id);
 
         const result = await pool.query(
@@ -135,7 +142,7 @@ router.put('/kontenplan/:id', requireAuth, requirePermission('projekte', 'write'
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT budget/kontenplan/:id');
     }
 });
 
@@ -152,7 +159,7 @@ router.delete('/kontenplan/:id', requireAuth, requirePermission('projekte', 'del
         }
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE budget/kontenplan/:id');
     }
 });
 
@@ -163,7 +170,7 @@ router.get('/konto-bezeichnungen', requireAuth, requirePermission('projekte', 'r
         const result = await pool.query('SELECT * FROM konto_bezeichnungen ORDER BY konto');
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/konto-bezeichnungen');
     }
 });
 
@@ -184,7 +191,7 @@ router.get('/notes', requireAuth, requirePermission('projekte', 'read'), async (
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/notes');
     }
 });
 
@@ -203,7 +210,7 @@ router.post('/notes', requireAuth, requirePermission('projekte', 'write'), async
         `, [fiscal_year, notes]);
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST budget/notes');
     }
 });
 
@@ -228,7 +235,7 @@ router.get('/konto-notes', requireAuth, requirePermission('projekte', 'read'), a
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/konto-notes');
     }
 });
 
@@ -247,7 +254,7 @@ router.post('/konto-notes', requireAuth, requirePermission('projekte', 'write'),
 
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST budget/konto-notes');
     }
 });
 
@@ -258,7 +265,7 @@ router.get('/cost-types', requireAuth, requirePermission('projekte', 'read'), as
         const result = await pool.query('SELECT * FROM cost_types ORDER BY name');
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET budget/cost-types');
     }
 });
 
@@ -268,17 +275,20 @@ router.post('/cost-types', requireAuth, requirePermission('projekte', 'write'), 
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'cost_types', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO cost_types (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
+            `INSERT INTO cost_types (${columns.map(quoteIdent).join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST budget/cost-types');
     }
 });
 
@@ -289,9 +299,12 @@ router.put('/cost-types/:id', requireAuth, requirePermission('projekte', 'write'
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'cost_types', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(id);
 
         const result = await pool.query(
@@ -304,7 +317,7 @@ router.put('/cost-types/:id', requireAuth, requirePermission('projekte', 'write'
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT budget/cost-types/:id');
     }
 });
 
@@ -324,7 +337,7 @@ router.delete('/cost-types/:id', requireAuth, requirePermission('projekte', 'del
         }
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE budget/cost-types/:id');
     }
 });
 

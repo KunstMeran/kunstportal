@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all invoices
 router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req, res) => {
@@ -47,7 +48,7 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET invoices/');
     }
 });
 
@@ -61,7 +62,7 @@ router.get('/:id', requireAuth, requirePermission('rechnungen', 'read'), async (
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET invoices/:id');
     }
 });
 
@@ -71,17 +72,20 @@ router.post('/', requireAuth, requirePermission('rechnungen', 'write'), async (r
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'invoices', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO invoices (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
+            `INSERT INTO invoices (${columns.map(quoteIdent).join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST invoices/');
     }
 });
 
@@ -91,9 +95,12 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'invoices', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -105,7 +112,7 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT invoices/:id');
     }
 });
 
@@ -128,7 +135,7 @@ router.post('/bulk-archive', requireAuth, requirePermission('rechnungen', 'write
 
         res.json({ success: true, updated: result.rowCount });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST invoices/bulk-archive');
     }
 });
 
@@ -157,7 +164,7 @@ router.post('/bulk-delete', requireAuth, requirePermission('rechnungen', 'delete
 
         res.json({ success: true, deleted: result.rowCount });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST invoices/bulk-delete');
     }
 });
 
@@ -178,7 +185,7 @@ router.delete('/:id', requireAuth, requirePermission('rechnungen', 'delete'), as
         }
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE invoices/:id');
     }
 });
 

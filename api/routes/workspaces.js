@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { requireAuth, requirePermission } = require("../middleware/auth");
+const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
 // GET all workspaces
 router.get("/", requireAuth, requirePermission("konfiguration", "read"), async (req, res) => {
@@ -9,7 +10,7 @@ router.get("/", requireAuth, requirePermission("konfiguration", "read"), async (
         const result = await pool.query("SELECT * FROM workspaces ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET workspaces/');
     }
 });
 
@@ -23,7 +24,7 @@ router.get("/:id", requireAuth, requirePermission("konfiguration", "read"), asyn
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET workspaces/:id');
     }
 });
 
@@ -32,17 +33,20 @@ router.post("/", requireAuth, requirePermission("konfiguration", "write"), async
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'workspaces', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO workspaces (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO workspaces (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST workspaces/');
     }
 });
 
@@ -51,9 +55,12 @@ router.put("/:id", requireAuth, requirePermission("konfiguration", "write"), asy
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(", ");
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'workspaces', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(", ");
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -65,7 +72,7 @@ router.put("/:id", requireAuth, requirePermission("konfiguration", "write"), asy
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT workspaces/:id');
     }
 });
 
@@ -81,7 +88,7 @@ router.get("/:id/users", requireAuth, requirePermission("konfiguration", "read")
         `, [req.params.id]);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET workspaces/:id/users');
     }
 });
 
@@ -96,7 +103,7 @@ router.post("/:id/users", requireAuth, requirePermission("konfiguration", "write
         );
         res.status(201).json(result.rows[0] || { message: "User already assigned" });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST workspaces/:id/users');
     }
 });
 
@@ -113,7 +120,7 @@ router.delete("/:id/users/:userId", requireAuth, requirePermission("konfiguratio
         }
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE workspaces/:id/users/:userId');
     }
 });
 
@@ -127,7 +134,7 @@ router.get("/permissions/:userId", requireAuth, requirePermission("konfiguration
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET workspaces/permissions/:userId');
     }
 });
 

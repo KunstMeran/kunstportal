@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { requireAuth, requirePermission } = require("../middleware/auth");
+const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
 // ===== KURSE =====
 router.get("/", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
@@ -15,7 +16,7 @@ router.get("/", requireAuth, requirePermission("projekte", "read"), async (req, 
         `);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/');
     }
 });
 
@@ -28,7 +29,7 @@ router.get("/:id", requireAuth, requirePermission("projekte", "read"), async (re
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/:id');
     }
 });
 
@@ -36,17 +37,20 @@ router.post("/", requireAuth, requirePermission("projekte", "write"), async (req
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'kurse', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO kurse (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO kurse (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST kurse/');
     }
 });
 
@@ -54,9 +58,12 @@ router.put("/:id", requireAuth, requirePermission("projekte", "write"), async (r
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(", ");
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'kurse', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(", ");
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -65,7 +72,7 @@ router.put("/:id", requireAuth, requirePermission("projekte", "write"), async (r
         );
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT kurse/:id');
     }
 });
 
@@ -78,7 +85,7 @@ router.delete("/:id", requireAuth, requirePermission("projekte", "delete"), asyn
         }
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE kurse/:id');
     }
 });
 
@@ -92,7 +99,7 @@ router.get("/:id/termine", requireAuth, requirePermission("projekte", "read"), a
         );
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/:id/termine');
     }
 });
 
@@ -100,17 +107,20 @@ router.post("/:id/termine", requireAuth, requirePermission("projekte", "write"),
     const pool = req.app.locals.pool;
     const data = { ...req.body, kurs_id: req.params.id };
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'kurs_termine', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO kurs_termine (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO kurs_termine (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST kurse/:id/termine');
     }
 });
 
@@ -126,7 +136,7 @@ router.get("/termine/:terminId/teilnehmer", requireAuth, requirePermission("proj
         `, [req.params.terminId]);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/termine/:terminId/teilnehmer');
     }
 });
 
@@ -140,7 +150,7 @@ router.post("/termine/:terminId/teilnehmer", requireAuth, requirePermission("pro
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST kurse/termine/:terminId/teilnehmer');
     }
 });
 
@@ -151,7 +161,7 @@ router.get("/kategorien/all", requireAuth, requirePermission("projekte", "read")
         const result = await pool.query("SELECT * FROM kurs_kategorien ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/kategorien/all');
     }
 });
 
@@ -162,7 +172,7 @@ router.get("/anbieter/all", requireAuth, requirePermission("projekte", "read"), 
         const result = await pool.query("SELECT * FROM kurs_anbieter ORDER BY name");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET kurse/anbieter/all');
     }
 });
 
@@ -170,17 +180,20 @@ router.post("/anbieter", requireAuth, requirePermission("projekte", "write"), as
     const pool = req.app.locals.pool;
     const data = req.body;
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'kurs_anbieter', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO kurs_anbieter (${columns.join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
+            `INSERT INTO kurs_anbieter (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST kurse/anbieter');
     }
 });
 

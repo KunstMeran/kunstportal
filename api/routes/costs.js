@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all costs
 router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
@@ -22,7 +23,7 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET costs/');
     }
 });
 
@@ -39,7 +40,7 @@ router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (re
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET costs/:id');
     }
 });
 
@@ -61,7 +62,7 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
         res.status(201).json(result.rows[0]);
     } catch (err) {
         console.error(`[costs] POST fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify({ project_id, cost_type, amount, date, category, pl_category }));
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST costs/');
     }
 });
 
@@ -76,9 +77,12 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
         data.updated_at = new Date().toISOString();
         data.updated_by = userId;
 
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'costs', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -91,7 +95,7 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
         res.json(result.rows[0]);
     } catch (err) {
         console.error(`[costs] PUT ${req.params.id} fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify(Object.keys(data)));
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT costs/:id');
     }
 });
 
@@ -110,7 +114,7 @@ router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), asyn
         }
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE costs/:id');
     }
 });
 

@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all DATEV bookings
 router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
@@ -77,7 +78,7 @@ router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET datev/');
     }
 });
 
@@ -127,7 +128,7 @@ router.get('/aggregated', requireAuth, requirePermission('bewegungen', 'read'), 
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET datev/aggregated');
     }
 });
 
@@ -141,7 +142,7 @@ router.get('/:id', requireAuth, requirePermission('bewegungen', 'read'), async (
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET datev/:id');
     }
 });
 
@@ -151,17 +152,20 @@ router.post('/', requireAuth, requirePermission('bewegungen', 'write'), async (r
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'datev_bookings', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
         const placeholders = values.map((_, i) => `$${i + 1}`);
 
         const result = await pool.query(
-            `INSERT INTO datev_bookings (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
+            `INSERT INTO datev_bookings (${columns.map(quoteIdent).join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING *`,
             values
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/');
     }
 });
 
@@ -183,12 +187,15 @@ router.post('/import', requireAuth, requirePermission('bewegungen', 'write'), as
 
             for (const booking of bookings) {
                 try {
-                    const columns = Object.keys(booking);
-                    const values = Object.values(booking);
+                    const roheSpalten = Object.keys(booking);
+                    // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+                    // Request und wurden frueher roh ins SQL interpoliert.
+                    const columns = await pruefeSpalten(client, 'datev_bookings', roheSpalten);
+                    const values = roheSpalten.map((k) => booking[k]);
                     const placeholders = values.map((_, i) => `$${i + 1}`);
 
                     const result = await client.query(
-                        `INSERT INTO datev_bookings (${columns.join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id`,
+                        `INSERT INTO datev_bookings (${columns.map(quoteIdent).join(', ')}) VALUES (${placeholders.join(', ')}) RETURNING id`,
                         values
                     );
                     imported.push(result.rows[0].id);
@@ -206,7 +213,7 @@ router.post('/import', requireAuth, requirePermission('bewegungen', 'write'), as
             client.release();
         }
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/import');
     }
 });
 
@@ -216,9 +223,12 @@ router.put('/:id', requireAuth, requirePermission('bewegungen', 'write'), async 
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(', ');
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'datev_bookings', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(', ');
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -230,7 +240,7 @@ router.put('/:id', requireAuth, requirePermission('bewegungen', 'write'), async 
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT datev/:id');
     }
 });
 
@@ -261,8 +271,11 @@ router.post('/bulk-status', requireAuth, requirePermission('bewegungen', 'write'
         }
 
         const placeholders = bookingIds.map((_, i) => `$${i + 1}`).join(',');
-        const columns = Object.keys(updateData);
-        const setClause = columns.map(col => `${col} = $${bookingIds.length + columns.indexOf(col) + 1}`).join(', ');
+        const roheSpalten = Object.keys(updateData);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'datev_bookings', roheSpalten);
+        const setClause = columns.map(col => `${quoteIdent(col)} = $${bookingIds.length + columns.indexOf(col) + 1}`).join(', ');
 
         const values = [...bookingIds, ...Object.values(updateData)];
 
@@ -273,7 +286,7 @@ router.post('/bulk-status', requireAuth, requirePermission('bewegungen', 'write'
 
         res.json({ success: true, updated: result.rowCount });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/bulk-status');
     }
 });
 
@@ -324,8 +337,11 @@ router.post('/bulk-status-by-dokument', requireAuth, requirePermission('bewegung
                     values = [dokumentNr];
                 }
 
-                const columns = Object.keys(updateFields);
-                const setClause = columns.map((col, i) => `${col} = $${values.length + i + 1}`).join(', ');
+                const roheSpalten = Object.keys(updateFields);
+                // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+                // Request und wurden frueher roh ins SQL interpoliert.
+                const columns = await pruefeSpalten(client, 'datev_bookings', roheSpalten);
+                const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${values.length + i + 1}`).join(', ');
                 values.push(...Object.values(updateFields));
 
                 const result = await client.query(
@@ -347,7 +363,7 @@ router.post('/bulk-status-by-dokument', requireAuth, requirePermission('bewegung
             client.release();
         }
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/bulk-status-by-dokument');
     }
 });
 
@@ -370,7 +386,7 @@ router.post('/bulk-archive', requireAuth, requirePermission('bewegungen', 'write
 
         res.json({ success: true, updated: result.rowCount });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/bulk-archive');
     }
 });
 
@@ -399,7 +415,7 @@ router.post('/bulk-delete', requireAuth, requirePermission('bewegungen', 'delete
 
         res.json({ success: true, deleted: result.rowCount });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST datev/bulk-delete');
     }
 });
 
@@ -420,7 +436,7 @@ router.delete('/:id', requireAuth, requirePermission('bewegungen', 'delete'), as
         }
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE datev/:id');
     }
 });
 

@@ -46,61 +46,15 @@
 
 const express = require('express');
 const { requireAuth, requirePermission } = require('./auth');
+const {
+    quoteIdent,
+    pruefeSpalten,
+    antworteFehler
+} = require('./spalten');
 
 // Obergrenze fuer ?limit= - verhindert versehentliche Vollabzuege
 const MAX_LIMIT = 5000;
 const DEFAULT_LIMIT = 1000;
-
-// Cache: tableName -> Set<spaltenname>
-const columnCache = new Map();
-
-/**
- * Quotet einen Spaltennamen als SQL-Identifier.
- * Nur nach erfolgreicher Schema-Pruefung verwenden.
- */
-const quoteIdent = (name) => `"${String(name).replace(/"/g, '""')}"`;
-
-/**
- * Liest die Spaltennamen einer Tabelle aus dem Schema und cacht sie.
- * Der Cache gilt pro Prozess; nach einer Migration mit neuen Spalten
- * muss die API neu gestartet werden (pm2 restart kunstmeran-api).
- */
-async function getTableColumns(pool, tableName) {
-    if (columnCache.has(tableName)) {
-        return columnCache.get(tableName);
-    }
-
-    const result = await pool.query(
-        `SELECT column_name
-           FROM information_schema.columns
-          WHERE table_schema = ANY (current_schemas(false))
-            AND table_name = $1`,
-        [tableName]
-    );
-
-    if (result.rows.length === 0) {
-        throw new Error(`Tabelle "${tableName}" nicht im Schema gefunden`);
-    }
-
-    const columns = new Set(result.rows.map((row) => row.column_name));
-    columnCache.set(tableName, columns);
-    return columns;
-}
-
-/**
- * Prueft eine Liste von Spaltennamen gegen das Tabellenschema.
- * Wirft bei Treffern einen Fehler mit status 400.
- */
-function assertKnownColumns(names, allowedColumns, tableName) {
-    const unknown = names.filter((name) => !allowedColumns.has(name));
-    if (unknown.length > 0) {
-        const err = new Error(
-            `Unbekannte Spalte(n) fuer ${tableName}: ${unknown.join(', ')}`
-        );
-        err.status = 400;
-        throw err;
-    }
-}
 
 /**
  * Parst limit/offset zu sicheren Ganzzahlen.
@@ -114,24 +68,6 @@ function parsePaging(limitRaw, offsetRaw) {
     if (!Number.isFinite(offset) || offset < 0) offset = 0;
 
     return { limit, offset };
-}
-
-/**
- * Einheitliche Fehlerantwort.
- * 400er sind eigene, unbedenkliche Meldungen und gehen immer raus.
- * Alles andere wird geloggt; der Client bekommt in Produktion nur eine
- * generische Meldung (keine SQL-/Schema-Details).
- */
-function respondError(res, err, context) {
-    if (err.status === 400) {
-        return res.status(400).json({ error: err.message });
-    }
-    console.error(`${context} error:`, err);
-    return res.status(500).json({
-        error: process.env.NODE_ENV === 'production'
-            ? 'Interner Serverfehler'
-            : err.message
-    });
 }
 
 const createCrudRouter = (tableName, options = {}) => {
@@ -154,8 +90,6 @@ const createCrudRouter = (tableName, options = {}) => {
         const { limit, offset } = parsePaging(limitRaw, offsetRaw);
 
         try {
-            const allowedColumns = await getTableColumns(pool, tableName);
-
             const values = [];
             const conditions = [];
 
@@ -172,12 +106,13 @@ const createCrudRouter = (tableName, options = {}) => {
             const filterKeys = Object.keys(filters).filter(
                 (key) => filters[key] !== undefined && filters[key] !== ''
             );
-            assertKnownColumns(filterKeys, allowedColumns, tableName);
-
-            filterKeys.forEach((key) => {
-                values.push(filters[key]);
-                conditions.push(`${quoteIdent(key)} = $${values.length}`);
-            });
+            if (filterKeys.length > 0) {
+                const gepruefteFilter = await pruefeSpalten(pool, tableName, filterKeys);
+                gepruefteFilter.forEach((spalte, i) => {
+                    values.push(filters[filterKeys[i]]);
+                    conditions.push(`${quoteIdent(spalte)} = $${values.length}`);
+                });
+            }
 
             let query = `SELECT ${selectColumns} FROM ${quoteIdent(tableName)}`;
             if (conditions.length > 0) {
@@ -189,7 +124,7 @@ const createCrudRouter = (tableName, options = {}) => {
             const result = await pool.query(query, values);
             res.json(result.rows);
         } catch (err) {
-            respondError(res, err, `GET ${tableName}`);
+            antworteFehler(res, err, `GET ${tableName}`);
         }
     });
 
@@ -208,7 +143,7 @@ const createCrudRouter = (tableName, options = {}) => {
             }
             res.json(result.rows[0]);
         } catch (err) {
-            respondError(res, err, `GET ${tableName}/${req.params.id}`);
+            antworteFehler(res, err, `GET ${tableName}/${req.params.id}`);
         }
     });
 
@@ -220,17 +155,10 @@ const createCrudRouter = (tableName, options = {}) => {
         const data = req.body || {};
 
         try {
-            const columns = Object.keys(data);
-            if (columns.length === 0) {
-                const err = new Error('Keine Daten uebergeben');
-                err.status = 400;
-                throw err;
-            }
+            const roheSpalten = Object.keys(data);
+            const columns = await pruefeSpalten(pool, tableName, roheSpalten);
 
-            const allowedColumns = await getTableColumns(pool, tableName);
-            assertKnownColumns(columns, allowedColumns, tableName);
-
-            const values = columns.map((col) => data[col]);
+            const values = roheSpalten.map((col) => data[col]);
             const placeholders = values.map((_, i) => `$${i + 1}`);
 
             const result = await pool.query(
@@ -241,7 +169,7 @@ const createCrudRouter = (tableName, options = {}) => {
             );
             res.status(201).json(result.rows[0]);
         } catch (err) {
-            respondError(res, err, `POST ${tableName}`);
+            antworteFehler(res, err, `POST ${tableName}`);
         }
     });
 
@@ -254,17 +182,10 @@ const createCrudRouter = (tableName, options = {}) => {
         const data = req.body || {};
 
         try {
-            const columns = Object.keys(data);
-            if (columns.length === 0) {
-                const err = new Error('Keine Daten uebergeben');
-                err.status = 400;
-                throw err;
-            }
+            const roheSpalten = Object.keys(data);
+            const columns = await pruefeSpalten(pool, tableName, roheSpalten);
 
-            const allowedColumns = await getTableColumns(pool, tableName);
-            assertKnownColumns(columns, allowedColumns, tableName);
-
-            const values = columns.map((col) => data[col]);
+            const values = roheSpalten.map((col) => data[col]);
             const setClause = columns
                 .map((col, i) => `${quoteIdent(col)} = $${i + 1}`)
                 .join(', ');
@@ -283,7 +204,7 @@ const createCrudRouter = (tableName, options = {}) => {
             }
             res.json(result.rows[0]);
         } catch (err) {
-            respondError(res, err, `${req.method} ${tableName}/${req.params.id}`);
+            antworteFehler(res, err, `${req.method} ${tableName}/${req.params.id}`);
         }
     };
 
@@ -305,7 +226,7 @@ const createCrudRouter = (tableName, options = {}) => {
             }
             res.json({ success: true, deleted: result.rows[0] });
         } catch (err) {
-            respondError(res, err, `DELETE ${tableName}/${req.params.id}`);
+            antworteFehler(res, err, `DELETE ${tableName}/${req.params.id}`);
         }
     });
 

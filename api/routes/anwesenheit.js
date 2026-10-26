@@ -1,6 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { requireAuth, requirePermission } = require("../middleware/auth");
+const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
 // GET anwesenheit planung
 router.get("/planung", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
@@ -38,7 +39,7 @@ router.get("/planung", requireAuth, requirePermission("projekte", "read"), async
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET anwesenheit/planung');
     }
 });
 
@@ -49,7 +50,7 @@ router.get("/heute", requireAuth, requirePermission("projekte", "read"), async (
         const result = await pool.query("SELECT * FROM v_heute_anwesend");
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET anwesenheit/heute');
     }
 });
 
@@ -88,7 +89,7 @@ router.post("/planung", requireAuth, requirePermission("projekte", "write"), asy
 
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'POST anwesenheit/planung');
     }
 });
 
@@ -98,9 +99,12 @@ router.put("/planung/:id", requireAuth, requirePermission("projekte", "write"), 
     const data = req.body;
 
     try {
-        const columns = Object.keys(data);
-        const values = Object.values(data);
-        const setClause = columns.map((col, i) => `${col} = $${i + 1}`).join(", ");
+        const roheSpalten = Object.keys(data);
+        // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
+        // Request und wurden frueher roh ins SQL interpoliert.
+        const columns = await pruefeSpalten(pool, 'anwesenheit_planung', roheSpalten);
+        const values = roheSpalten.map((k) => data[k]);
+        const setClause = columns.map((col, i) => `${quoteIdent(col)} = $${i + 1}`).join(", ");
         values.push(req.params.id);
 
         const result = await pool.query(
@@ -112,7 +116,7 @@ router.put("/planung/:id", requireAuth, requirePermission("projekte", "write"), 
         }
         res.json(result.rows[0]);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'PUT anwesenheit/planung/:id');
     }
 });
 
@@ -126,7 +130,7 @@ router.delete("/planung/:id", requireAuth, requirePermission("projekte", "delete
         }
         res.json({ success: true });
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE anwesenheit/planung/:id');
     }
 });
 
@@ -164,7 +168,7 @@ router.get("/summary", requireAuth, requirePermission("projekte", "read"), async
         const result = await pool.query(query, values);
         res.json(result.rows);
     } catch (err) {
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'GET anwesenheit/summary');
     }
 });
 
