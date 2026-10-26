@@ -193,6 +193,27 @@ cd /var/www/kunstmeran/app
 sudo git pull
 sudo chown -R www-data:www-data .
 
+#    WICHTIG - Server-Struktur (geprueft am 26.10.2026):
+#    /var/www/kunstmeran/app/  ist der Git-Klon
+#    /var/www/kunstmeran/api/  ist KEIN Git-Klon, sondern separat angelegt
+#    Der Pull aktualisiert also nur das Frontend. Die Backend-Dateien
+#    muessen aus dem Klon kopiert werden:
+
+#    Erst die package.json vergleichen, damit keine server-eigenen
+#    Abhaengigkeiten verloren gehen:
+diff /var/www/kunstmeran/app/api/package.json /var/www/kunstmeran/api/package.json
+
+sudo cp /var/www/kunstmeran/app/api/middleware/crud.js        /var/www/kunstmeran/api/middleware/
+sudo cp /var/www/kunstmeran/app/api/middleware/entra-token.js /var/www/kunstmeran/api/middleware/
+sudo cp /var/www/kunstmeran/app/api/routes/auth.js            /var/www/kunstmeran/api/routes/
+sudo cp -r /var/www/kunstmeran/app/api/scripts                /var/www/kunstmeran/api/
+sudo cp -r /var/www/kunstmeran/app/api/test                   /var/www/kunstmeran/api/
+sudo cp /var/www/kunstmeran/app/api/package.json              /var/www/kunstmeran/api/
+
+#    Mittelfristig besser: api/ ebenfalls aus dem Repo versorgen
+#    (sparse checkout oder zweiter Klon), damit das Kopieren entfaellt
+#    und Frontend und Backend nicht auseinanderlaufen koennen.
+
 # 4) Abhängigkeit installieren und API neu starten
 cd /var/www/kunstmeran/api
 sudo npm install          # zieht jose@6.1.0
@@ -229,9 +250,20 @@ npm run migrate:status     # danach: 0 offen
 ### Rollback
 
 ```bash
+# Frontend
 cd /var/www/kunstmeran/app && sudo git reset --hard <vorheriger-commit>
-cd /var/www/kunstmeran/api && sudo cp middleware/crud.js.bak-20261026 middleware/crud.js
+
+# Backend: aus der Sicherung zurueck, die vor dem Deployment angelegt wurde
+sudo rm -rf /var/www/kunstmeran/api
+sudo cp -a /var/www/kunstmeran/api.bak-<datum> /var/www/kunstmeran/api
+
 sudo pm2 restart kunstmeran-api
+```
+
+Deshalb gehoert zu Schritt 1 zwingend:
+
+```bash
+sudo cp -a /var/www/kunstmeran/api /var/www/kunstmeran/api.bak-$(date +%Y%m%d)
 ```
 
 Datenbankänderungen gibt es bei diesem Deployment nicht – außer der
