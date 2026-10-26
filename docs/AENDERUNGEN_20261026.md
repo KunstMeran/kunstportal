@@ -175,102 +175,105 @@ Datei, sondern eine neue Migration. Neue Dateien bitte mit Präfix
 
 ## 7. Deployment
 
-Reihenfolge einhalten – Schritt 3 und 4 gehören zusammen.
+> Diese Fassung ist am 26.10.2026 beim tatsächlichen Deployment geprüft
+> und korrigiert worden. Zwei frühere Fassungen dieses Abschnitts waren
+> falsch, weil sie die Pfade aus `TODO_MIGRATION.md` übernommen hatten
+> statt den `script path` von pm2.
+
+### Tatsächliche Server-Struktur
+
+| Was | Wo |
+|-----|-----|
+| **Laufende API** | `/var/www/kunstmeran/app/api/server.js` — also **im Git-Klon** |
+| **Laufende .env** | `/var/www/kunstmeran/app/api/.env` |
+| Frontend (Caddy `root`) | `/var/www/kunstmeran/app/public` |
+| Storage (PDFs) | `/var/www/kunstmeran/storage` |
+| Prozessverwaltung | pm2 des Users `kunstmeran` (`/home/kunstmeran/.pm2`) — **nicht** root, `sudo pm2` findet den Prozess nicht |
+| `/var/www/kunstmeran/api/` | Altlast aus der Migration, wird nicht ausgeführt |
+
+Der normale Ablauf ist deshalb kurz:
 
 ```bash
-# 1) Backup ziehen, VOR allem anderen
-sudo /usr/local/bin/kunstmeran-backup.sh --storage
-#    (falls noch nicht eingerichtet: docs/BACKUP_ANLEITUNG.md)
-
-# 2) Azure-Werte in die .env des Backends eintragen
-sudo nano /var/www/kunstmeran/api/.env
-#    AZURE_TENANT_ID=801f19ef-56c9-4e5f-ae6d-e851ac1141d8
-#    AZURE_CLIENT_ID=93c31057-015b-4c34-87c4-dd5bae1d4e90
-#    (Werte aus public/js/config.js, keine Geheimnisse)
-
-# 3) Code holen (Frontend und Backend im selben Zug)
 cd /var/www/kunstmeran/app
-sudo git pull
-sudo chown -R www-data:www-data .
+git pull                      # ohne sudo - sonst gehoeren die Dateien root/www-data
+pm2 restart kunstmeran-api    # ohne sudo - sudo pm2 ist ein anderer Daemon
+```
 
-#    WICHTIG - Server-Struktur (geprueft am 26.10.2026):
-#    /var/www/kunstmeran/app/  ist der Git-Klon
-#    /var/www/kunstmeran/api/  ist KEIN Git-Klon, sondern separat angelegt
-#    Der Pull aktualisiert also nur das Frontend. Die Backend-Dateien
-#    muessen aus dem Klon kopiert werden:
+`npm install` nur, wenn eine Abhängigkeit dazukommt, und zwar in
+`/var/www/kunstmeran/app/api`.
 
-#    Erst die package.json vergleichen, damit keine server-eigenen
-#    Abhaengigkeiten verloren gehen:
-diff /var/www/kunstmeran/app/api/package.json /var/www/kunstmeran/api/package.json
+### Für dieses Deployment zusätzlich
 
-sudo cp /var/www/kunstmeran/app/api/middleware/crud.js        /var/www/kunstmeran/api/middleware/
-sudo cp /var/www/kunstmeran/app/api/middleware/entra-token.js /var/www/kunstmeran/api/middleware/
-sudo cp /var/www/kunstmeran/app/api/routes/auth.js            /var/www/kunstmeran/api/routes/
-sudo cp -r /var/www/kunstmeran/app/api/scripts                /var/www/kunstmeran/api/
-sudo cp -r /var/www/kunstmeran/app/api/test                   /var/www/kunstmeran/api/
-sudo cp /var/www/kunstmeran/app/api/package.json              /var/www/kunstmeran/api/
+```bash
+# 1) Backup, vor allem anderen
+sudo -u postgres pg_dump -Fc kunstmeran -f /tmp/vor_deployment_$(date +%Y%m%d).dump
 
-#    Mittelfristig besser: api/ ebenfalls aus dem Repo versorgen
-#    (sparse checkout oder zweiter Klon), damit das Kopieren entfaellt
-#    und Frontend und Backend nicht auseinanderlaufen koennen.
+# 2) AZURE-Werte in die laufende .env
+sudo grep -c AZURE /var/www/kunstmeran/app/api/.env || true
+#    Falls 0, anhaengen (Werte aus public/js/config.js, keine Geheimnisse):
+#      AZURE_TENANT_ID=801f19ef-56c9-4e5f-ae6d-e851ac1141d8
+#      AZURE_CLIENT_ID=93c31057-015b-4c34-87c4-dd5bae1d4e90
+#    Achtung: Die Datei muss fuer den Benutzer kunstmeran LESBAR sein,
+#    sonst scheitert dotenv still und ALLE Variablen fehlen - inklusive
+#    SESSION_SECRET und der DB-Zugangsdaten. Erkennbar an der Meldung
+#    "express-session deprecated req.secret" im Fehlerlog.
+sudo chown kunstmeran:www-data /var/www/kunstmeran/app/api/.env
+sudo chmod 640 /var/www/kunstmeran/app/api/.env
 
-# 4) Abhängigkeit installieren und API neu starten
-cd /var/www/kunstmeran/api
-sudo npm install          # zieht jose@6.1.0
-sudo pm2 restart kunstmeran-api
-sudo pm2 logs kunstmeran-api --lines 30
-#    Startet die API nicht, fehlen die AZURE_-Werte aus Schritt 2.
+# 3) Code holen und Abhaengigkeit installieren
+cd /var/www/kunstmeran/app
+git pull
+cd api && sudo npm install     # zieht jose@6.1.0
 
-# 5) Prüfen
-curl -s http://localhost:3000/api/v1/health
+# 4) Neustart
+pm2 restart kunstmeran-api
+pm2 list
+curl -s http://localhost:3000/api/v1/health; echo
 
-#    Login ohne Token muss 401 liefern (vorher: gültige Session):
-curl -s -o /dev/null -w "%{http_code}\n" -X POST \
+# 5) Pruefen - beides muss 401 liefern
+curl -s -o /dev/null -w "Login ohne Token:   %{http_code}\n" -X POST \
   http://localhost:3000/api/v1/auth/login \
-  -H 'Content-Type: application/json' \
-  -d '{"email":"test@example.org","name":"x","microsoft_id":"x"}'
+  -H 'Content-Type: application/json' -d '{"email":"test@example.org"}'
 
-#    PATCH ohne Session muss 401 liefern (vorher: 200):
-curl -s -o /dev/null -w "%{http_code}\n" -X PATCH \
+curl -s -o /dev/null -w "PATCH ohne Session: %{http_code}\n" -X PATCH \
   http://localhost:3000/api/v1/users/1 \
   -H 'Content-Type: application/json' -d '{}'
 
-#    Vollständiger Smoke-Test:
 API_BASE_URL=http://localhost:3000/api/v1 npm run test:smoke
 
-# 6) Im Browser einmal richtig anmelden (Microsoft-Popup) und prüfen,
-#    dass Dashboard, Projekte und Rechnungen laden.
+# 6) Im Browser anmelden und Dashboard, Projekte, Rechnungen pruefen.
+#    Erst damit ist das Deployment abgenommen - die Schritte davor zeigen
+#    nur, dass falsche Logins abgewiesen werden.
 
-# 7) Migrations-Tracking einführen (einmalig)
+# 7) Migrations-Tracking einfuehren (einmalig)
 npm run migrate:status
 npm run migrate:baseline
 npm run migrate:status     # danach: 0 offen
 ```
 
+### Was beim Deployment schiefgegangen ist
+
+Zur Warnung für das nächste Mal:
+
+| Fehler | Folge | Lehre |
+|--------|-------|-------|
+| Pfade aus `TODO_MIGRATION.md` statt `pm2 describe` | `.env` und `npm install` im unbenutzten Verzeichnis, API 50 Minuten im Crash-Loop | Vor dem Deployment `pm2 describe <app>` lesen, `script path` ist die Wahrheit |
+| `sudo chown -R www-data:www-data` auf dem Klon | `.env` für den Dienstbenutzer unlesbar, dotenv scheitert still; zusätzlich `git pull` nur noch mit sudo | Besitzer `kunstmeran:www-data`, Caddy braucht nur Leserechte über die Gruppe |
+| `sudo pm2 restart` | startete einen zweiten, leeren pm2-Daemon unter root | pm2 ohne sudo, als der User, dem der Prozess gehört |
+| Statuscode statt Inhalt geprüft (`curl -o /dev/null`) | SPA-Fallback als `.git`-Exposure fehlinterpretiert | Bei SPA-Fallback immer den Rumpf ansehen |
+
 ### Rollback
 
 ```bash
-# Frontend
-cd /var/www/kunstmeran/app && sudo git reset --hard <vorheriger-commit>
-
-# Backend: aus der Sicherung zurueck, die vor dem Deployment angelegt wurde
-sudo rm -rf /var/www/kunstmeran/api
-sudo cp -a /var/www/kunstmeran/api.bak-<datum> /var/www/kunstmeran/api
-
-sudo pm2 restart kunstmeran-api
+cd /var/www/kunstmeran/app
+git log --oneline -5
+git reset --hard <vorheriger-commit>
+pm2 restart kunstmeran-api
 ```
 
-Deshalb gehoert zu Schritt 1 zwingend:
-
-```bash
-sudo cp -a /var/www/kunstmeran/api /var/www/kunstmeran/api.bak-$(date +%Y%m%d)
-```
-
-Datenbankänderungen gibt es bei diesem Deployment nicht – außer der
+Datenbankänderungen gibt es bei diesem Deployment nicht — außer der
 Tabelle `schema_migrations`, die beim ersten `migrate`-Aufruf entsteht und
 unabhängig vom Code ist.
-
----
 
 ## 8. Weiter offen
 
@@ -278,7 +281,10 @@ Nicht Teil dieser Änderung, aus dem Review:
 
 | Thema | Warum |
 |-------|-------|
-| **Security-Header auf dem Server prüfen** | `server/Caddyfile.security` liegt nur als Vorlage im Repo. Ist sie im Caddyfile importiert? Falls ja: `script-src` enthält `'unsafe-inline'` und entschärft die CSP gegen genau das XSS-Risiko, um das es geht. |
+| ~~Security-Header~~ | **erledigt 26.10.2026**: HSTS, Referrer-Policy, Permissions-Policy, `-Server` und eine CSP im Report-Only-Modus sind im Caddyfile gesetzt (Sicherung: `/etc/caddy/Caddyfile.bak-20261026`). Die CSP braucht `'unsafe-inline'` bei `script-src`, weil `app.html` 497 Inline-`onclick`-Handler hat - sie schuetzt daher **nicht** gegen XSS, sondern begrenzt nur Skript-Hosts und `connect-src`. Nach einigen Tagen ohne Verstoesse in der Browser-Konsole `-Report-Only` aus dem Header-Namen nehmen. |
+| **Inline-Handler und innerHTML** | Der eigentliche XSS-Fix: 497 `onclick`-Attribute auf Event-Delegation umstellen und die 407 `innerHTML`-Stellen escapen. Erst danach ist eine CSP ohne `'unsafe-inline'` moeglich. |
+| **CDN-Skripte selbst ausliefern** | `msal-browser` und `xlsx` kommen von fremden CDNs ohne SRI. Per npm holen und aus `public/` ausliefern - entfernt die Abhaengigkeit und erlaubt eine engere CSP. |
+| **pm2-Autostart** | `pm2-kunstmeran.service` war `inactive dead` - nach einem Reboot kaeme die API nicht hoch. |
 | **`innerHTML` + Escaping** | 407 Stellen in `app.js`, kein DOMPurify |
 | **Datenspiegel in localStorage** | kompletter Geschäftsdatensatz im Klartext im Browser, quer zur Rollentrennung |
 | **`app.js` aufteilen** | 23.372 Zeilen in einer Datei |

@@ -1,0 +1,78 @@
+# =====================================================================
+# Produktive Caddy-Konfiguration - Portal Kunst Meran
+# =====================================================================
+# Stand: 26.10.2026
+# Auf dem Server: /etc/caddy/Caddyfile
+# Nach Aenderungen:
+#   sudo caddy validate --config /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# Diese Datei ist die Kopie des laufenden Stands, damit Aenderungen
+# nachvollziehbar sind. Sie wird NICHT automatisch deployed.
+# Vorgaenger-Vorlage: server/Caddyfile.security (nur Header-Snippet)
+# =====================================================================
+
+portal.kunstmeranoarte.org {
+    root * /var/www/kunstmeran/app/public
+
+    # API zuerst (hoechste Prioritaet)
+    handle /api/* {
+        reverse_proxy localhost:3000
+    }
+
+    # Storage-Dateien (Rechnungs-PDFs, Inventar)
+    handle /storage/* {
+        root * /var/www/kunstmeran
+        file_server
+    }
+
+    # Alles andere: statische Dateien + SPA-Fallback
+    #
+    # Hinweis: Durch den Fallback antwortet JEDER unbekannte Pfad mit 200
+    # und dem Inhalt der index.html. Beim Pruefen auf ausgelieferte
+    # Dateien daher den Rumpf ansehen, nicht nur den Statuscode -
+    # "curl -o /dev/null -w %{http_code}" fuehrt hier in die Irre.
+    handle {
+        try_files {path} {path}/ /index.html
+        file_server
+    }
+
+    header {
+        # HTTPS erzwingen, 1 Jahr. Bewusst ohne "preload": das waere eine
+        # Anmeldung bei Google und nur schwer rueckholbar.
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+
+        # Keine vollstaendigen URLs an fremde Seiten weitergeben
+        Referrer-Policy "strict-origin-when-cross-origin"
+
+        # Browser-Funktionen abschalten, die die App nicht braucht
+        Permissions-Policy "geolocation=(), camera=(), microphone=(), payment=(), usb=()"
+
+        # Server-Version nicht verraten
+        -Server
+
+        # X-XSS-Protection ist bewusst NICHT gesetzt: in modernen
+        # Browsern wirkungslos und zuletzt selbst eine Angriffsflaeche.
+        #
+        # CSP laeuft zunaechst NUR BERICHTEND. Sie bricht nichts, meldet
+        # aber in der Browser-Konsole, was sie blockieren wuerde.
+        #
+        # 'unsafe-inline' bei script-src ist derzeit unvermeidbar:
+        # app.html enthaelt 497 Inline-onclick-Handler. Solange das so
+        # ist, schuetzt die CSP NICHT gegen XSS - sie begrenzt nur, von
+        # welchen Hosts Skripte geladen und wohin Verbindungen aufgebaut
+        # werden duerfen. Der eigentliche Fix sind Event-Delegation statt
+        # Inline-Handler und Escaping der innerHTML-Stellen.
+        #
+        # Nach einigen Tagen ohne neue Verstoesse "-Report-Only" aus dem
+        # Header-Namen entfernen, um sie scharf zu schalten.
+        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://alcdn.msauth.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://login.microsoftonline.com; frame-src https://login.microsoftonline.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+    }
+
+    log {
+        output file /var/log/caddy/kunstmeran.log
+    }
+}

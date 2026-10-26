@@ -18,7 +18,10 @@
 set -euo pipefail
 
 # --- Konfiguration ---------------------------------------------------
-ENV_DATEI="${ENV_DATEI:-/var/www/kunstmeran/api/.env}"
+# Die API laeuft aus dem Git-Klon (pm2 script path:
+# /var/www/kunstmeran/app/api/server.js), dort liegt auch die .env.
+# /var/www/kunstmeran/api/ ist eine Altlast aus der Migration.
+ENV_DATEI="${ENV_DATEI:-/var/www/kunstmeran/app/api/.env}"
 STORAGE_DIR="${STORAGE_DIR:-/var/www/kunstmeran/storage}"
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/kunstmeran}"
 

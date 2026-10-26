@@ -15,7 +15,7 @@ Gesichert werden die PostgreSQL-Datenbank und der Storage-Ordner
 | Prüfung | Jeder Dump wird mit `pg_restore --list` gelesen. Schlägt das fehl, bricht das Script mit Fehler ab – ein nicht wiederherstellbares Backup ist kein Backup. |
 | Storage | Nur mit `--storage`: `tar` mit zstd (Fallback gzip), danach vollständig durchgelesen. |
 | Rotation | 14 Tage Datenbank, 8 Wochen Storage. |
-| Zugangsdaten | Werden aus `/var/www/kunstmeran/api/.env` gelesen, ohne die Datei auszuführen. |
+| Zugangsdaten | Werden aus `/var/www/kunstmeran/app/api/.env` gelesen, ohne die Datei auszuführen. |
 
 Ablage: `/var/backups/kunstmeran/db/` und `/var/backups/kunstmeran/storage/`,
 Rechte 700 bzw. 600.
@@ -24,12 +24,11 @@ Rechte 700 bzw. 600.
 
 ## Installation
 
-```bash
-# Script auf den Server kopieren (vom Arbeitsplatz aus)
-scp scripts/server/backup.sh kunstmeran@2.28.22.217:/tmp/
+Das Script liegt nach einem `git pull` bereits auf dem Server unter
+`/var/www/kunstmeran/app/scripts/server/backup.sh`:
 
-# Auf dem Server
-sudo mv /tmp/backup.sh /usr/local/bin/kunstmeran-backup.sh
+```bash
+sudo cp /var/www/kunstmeran/app/scripts/server/backup.sh /usr/local/bin/kunstmeran-backup.sh
 sudo chown root:root /usr/local/bin/kunstmeran-backup.sh
 sudo chmod 700 /usr/local/bin/kunstmeran-backup.sh
 
