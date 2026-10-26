@@ -13928,6 +13928,24 @@ const App = {
         link.click();
     },
 
+    /**
+     * DATEV-Nummer eines Projekts fuer die Projektuebersicht
+     *
+     * Die Spalte "DATEV-ID" las project.datev_kostenstelle - ein Feld,
+     * das es weder in der Tabelle projects noch im Adapter gibt. Sie
+     * zeigte deshalb immer "-", bei jedem Projekt. Das Feld heisst
+     * datev_id, der Adapter liefert es als datevId.
+     *
+     * Ohne DATEV-Nummer findet getProjectCosts keine Buchungen und die
+     * IST-Kosten sind 0 - das sagt die Zelle jetzt, statt eine leere
+     * Zuordnung wie eine vorhandene aussehen zu lassen.
+     */
+    projektDatevNummer: function(project) {
+        const nummer = project.datevId || project.datev_id || '';
+        if (nummer) return escapeHtml(nummer);
+        return '<span style="color: #e67e22;" title="Ohne DATEV-Nummer werden keine Buchungen zugeordnet - die IST-Kosten bleiben 0">keine</span>';
+    },
+
     loadReportingProjekte: async function(jahr) {
         const tbody = document.getElementById('reporting-projekte-table');
         const tfoot = document.getElementById('reporting-projekte-footer');
@@ -13936,16 +13954,28 @@ const App = {
         tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">Lade Projekte...</td></tr>';
 
         try {
-            // Projekte aus Supabase laden und hideInReporting filtern
             const allProjects = await SupabaseDataAdapter.getProjects();
-            const projects = allProjects.filter(p => !p.hideInReporting);
             const startDate = `${jahr}-01-01`;
             const endDate = `${jahr}-12-31`;
+
+            // Projekte mit hideInReporting sind nicht Teil des
+            // Projektvergleichs - sie wurden aber bisher einfach
+            // weggelassen, und damit war Barbaras Projekt
+            // "Strukturkosten" im Reporting unsichtbar: "bei Reporting
+            // siehst du noch die Fixkosten und die Projektkosten ...
+            // Ah, ich seh doch gar nicht da die." (26.10.2026)
+            //
+            // Sie stehen jetzt in einem eigenen Block darunter, mit
+            // eigener Summe. Der Zweck des Flags bleibt damit erhalten
+            // (sie verzerren den Vergleich und die Budgetauslastung
+            // nicht), aber die Kosten sind da, wo man sie sucht.
+            const projects = allProjects.filter(p => !p.hideInReporting);
+            const nichtImVergleich = allProjects.filter(p => p.hideInReporting);
 
             let totalBudget = 0, totalIst = 0, totalPersonal = 0;
             tbody.innerHTML = '';
 
-            if (!projects || projects.length === 0) {
+            if (allProjects.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #666;">Keine Projekte gefunden</td></tr>';
                 return;
             }
@@ -13973,7 +14003,7 @@ const App = {
                         <span id="project-expand-${projectId}" style="font-weight: bold; color: #666;">+</span>
                     </td>
                     <td><strong>${escapeHtml(project.name)}</strong></td>
-                    <td>${project.datev_kostenstelle || '-'}</td>
+                    <td>${this.projektDatevNummer(project)}</td>
                     <td style="text-align: right;">${this.formatCurrency(budget)}</td>
                     <td style="text-align: right;">${this.formatCurrency(ist)}</td>
                     <td style="text-align: right;">-</td>
@@ -14001,8 +14031,62 @@ const App = {
                 row.dataset.costs = JSON.stringify(costs);
             }
 
+            // Strukturkosten und was sonst aus dem Vergleich
+            // ausgenommen ist - eigener Block, eigene Summe
+            let summeAusserhalb = 0;
+            if (nichtImVergleich.length > 0) {
+                const trenner = document.createElement('tr');
+                trenner.innerHTML = `
+                    <td></td>
+                    <td colspan="7" style="padding-top: 1.25rem; color: #666; font-size: 0.85rem;">
+                        <strong>Nicht im Projektvergleich</strong>
+                        - Strukturkosten, Shop und andere Projekte mit
+                        "im Reporting ausblenden". Zaehlen nicht in die Summe oben.
+                    </td>`;
+                tbody.appendChild(trenner);
+
+                for (const project of nichtImVergleich) {
+                    const costs = await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate);
+                    const ist = costs.reduce((sum, c) => sum + Math.abs(parseFloat(c.betrag_brutto || c.betrag_gesamt || 0)), 0);
+                    const budget = parseFloat(project.budget) || 0;
+                    summeAusserhalb += ist;
+
+                    const projectId = project.id;
+                    const row = document.createElement('tr');
+                    row.style.cursor = 'pointer';
+                    row.style.background = '#fbfbfb';
+                    row.onclick = () => this.toggleProjectDetail(projectId, costs, project);
+                    row.innerHTML = `
+                        <td style="text-align: center; width: 30px;">
+                            <span id="project-expand-${projectId}" style="font-weight: bold; color: #666;">+</span>
+                        </td>
+                        <td>${escapeHtml(project.name)}</td>
+                        <td>${this.projektDatevNummer(project)}</td>
+                        <td style="text-align: right;">${budget > 0 ? this.formatCurrency(budget) : '-'}</td>
+                        <td style="text-align: right;">${this.formatCurrency(ist)}</td>
+                        <td style="text-align: right;">-</td>
+                        <td style="text-align: right;">-</td>
+                        <td style="color: #999; font-size: 0.8rem;">nicht im Vergleich</td>`;
+                    tbody.appendChild(row);
+
+                    const detailRow = document.createElement('tr');
+                    detailRow.id = `project-detail-${projectId}`;
+                    detailRow.style.display = 'none';
+                    detailRow.innerHTML = `<td colspan="8" style="padding: 0; background: #f9f9f9;"></td>`;
+                    tbody.appendChild(detailRow);
+                }
+            }
+
             // Footer mit Summen
             if (tfoot) {
+                const zeileAusserhalb = nichtImVergleich.length > 0
+                    ? `<tr style="background: #fafafa; color: #666;">
+                           <td></td>
+                           <td colspan="3">davon nicht im Vergleich (${nichtImVergleich.length})</td>
+                           <td style="text-align: right;">${this.formatCurrency(summeAusserhalb)}</td>
+                           <td colspan="3"></td>
+                       </tr>`
+                    : '';
                 tfoot.innerHTML = `
                     <tr style="font-weight: bold; background: #f5f5f5;">
                         <td></td>
@@ -14013,6 +14097,7 @@ const App = {
                         <td style="text-align: right;">${this.formatCurrency(totalBudget - totalIst)}</td>
                         <td></td>
                     </tr>
+                    ${zeileAusserhalb}
                 `;
             }
         } catch (error) {
