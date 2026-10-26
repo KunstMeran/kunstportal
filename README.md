@@ -175,6 +175,7 @@ Einrichtung inkl. Cron, Offsite-Uebertragung und Wiederherstellung:
 
 - [docs/SECURITY.md](docs/SECURITY.md) - Haertung von Server, Datenbank und Anwendung
 - [docs/AENDERUNGEN_20261026.md](docs/AENDERUNGEN_20261026.md) - Sicherheitskorrekturen vom 26.10.2026 inkl. Deployment-Reihenfolge
+- [docs/AENDERUNGEN_BARBARA_20261026.md](docs/AENDERUNGEN_BARBARA_20261026.md) - Punkte aus der Besprechung vom 26.10.2026: Deployment-Reihenfolge und was danach zu pruefen ist
 
 Die API benoetigt `AZURE_TENANT_ID` und `AZURE_CLIENT_ID` in der `.env`,
 um die SSO-Tokens zu pruefen, und startet ohne diese Werte bewusst nicht.
