@@ -392,6 +392,14 @@ const ApiClient = {
         return await this.request(`/members/payments/year/${year}`);
     },
 
+    /**
+     * Protokoll der Budget-Aenderungen eines Projekts.
+     * Gefuellt vom Trigger trg_log_budget_aenderung auf projects.
+     */
+    async getBudgetHistorie(projectId, limit = 100) {
+        return await this.request(`/projects/${projectId}/budget-historie?limit=${encodeURIComponent(limit)}`);
+    },
+
     // ========== FUNDING SOURCES ==========
 
     async getFundingSources(filters = {}) {

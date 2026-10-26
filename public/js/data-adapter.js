@@ -195,6 +195,7 @@ const SupabaseDataAdapter = {
 
         // Einnahmeplanung / Funding Sources Funktionen
         DataManager.getFundingSources = this.getFundingSources.bind(this);
+        DataManager.getFundingSourcesForProject = this.getFundingSourcesForProject.bind(this);
         DataManager.getFundingSourceById = this.getFundingSourceById.bind(this);
         DataManager.addFundingSource = this.addFundingSource.bind(this);
         DataManager.updateFundingSource = this.updateFundingSource.bind(this);
@@ -904,6 +905,15 @@ const SupabaseDataAdapter = {
                 dropbox_link: updates.dropboxLink || null,
                 hide_in_reporting: updates.hideInReporting || false
             };
+
+            // Keine Spalte von projects: die Begruendung einer
+            // Budget-Aenderung. api/routes/projects.js nimmt sie aus dem
+            // Body, setzt sie als Transaktionsvariable und entfernt sie,
+            // bevor das UPDATE gebaut wird. Der Trigger
+            // fn_log_budget_aenderung schreibt sie ins Protokoll.
+            if (updates.budgetGrund) {
+                supabaseUpdates.budget_grund = updates.budgetGrund;
+            }
 
             // Audit-Trail: updated_at und updated_by hinzufügen
             supabaseUpdates = await this.addUpdateMetadata(supabaseUpdates);
@@ -2025,7 +2035,12 @@ const SupabaseDataAdapter = {
             this.usersCache = (data || []).map(u => ({
                 id: u.id,
                 auth_id: u.auth_id,  // Auth User ID
-                name: u.name || u.username || u.email,
+                // display_name kommt aus dem Entra-Token und ist der
+                // volle Anzeigename. username ist nur der Notbehelf aus
+                // der E-Mail-Adresse.
+                name: u.display_name || u.name || u.username || u.email,
+                displayName: u.display_name || null,
+                username: u.username || null,
                 email: u.email,
                 role: u.role || u.user_type || 'user',
                 hourlyRate: parseFloat(u.hourly_rate) || 0,
@@ -2155,6 +2170,7 @@ const SupabaseDataAdapter = {
                 status: fs.status,
                 notes: fs.notes,
                 documentPath: fs.document_path,
+                projectId: fs.project_id || null,
                 createdAt: fs.created_at,
                 updatedAt: fs.updated_at
             }));
@@ -2162,6 +2178,38 @@ const SupabaseDataAdapter = {
             return this.fundingSourcesCache;
         } catch (error) {
             console.error('Fehler beim Laden der Einnahmen:', error);
+            return [];
+        }
+    },
+
+    /**
+     * Einnahmen, die einem Projekt zugeordnet sind.
+     *
+     * Ohne Jahresfilter - eine Foerderung kann ein Projekt ueber einen
+     * Jahreswechsel hinweg finanzieren, und auf der Projektseite will
+     * man alle sehen.
+     *
+     * @param {string} projectId
+     * @returns {Promise<Array>} leer bei Fehler oder ohne ID
+     */
+    async getFundingSourcesForProject(projectId) {
+        if (!projectId) return [];
+        try {
+            const data = await ApiClient.getFundingSources({ project_id: projectId });
+            return (data || []).map(fs => ({
+                id: fs.id,
+                code: fs.code,
+                name: fs.name,
+                source: fs.source,
+                amount: parseFloat(fs.amount) || 0,
+                year: fs.fiscal_year || fs.year,
+                status: fs.status,
+                isAbgabestelle: fs.is_abgabestelle,
+                notes: fs.notes,
+                projectId: fs.project_id || null
+            }));
+        } catch (error) {
+            console.error('Fehler beim Laden der Projekt-Einnahmen:', error);
             return [];
         }
     },
@@ -2181,6 +2229,7 @@ const SupabaseDataAdapter = {
                 status: data.status,
                 notes: data.notes,
                 documentPath: data.document_path,
+                projectId: data.project_id || null,
                 createdAt: data.created_at,
                 updatedAt: data.updated_at
             };
@@ -2208,7 +2257,9 @@ const SupabaseDataAdapter = {
                 is_abgabestelle: fundingSource.isAbgabestelle || false,
                 status: fundingSource.status || 'offen',
                 notes: fundingSource.notes || null,
-                document_path: fundingSource.documentPath || null
+                document_path: fundingSource.documentPath || null,
+                // null = nicht projektbezogen (z. B. Jahresfoerderung)
+                project_id: fundingSource.projectId || null
             };
 
             const data = await ApiClient.createFundingSource(insertData);
@@ -2226,7 +2277,8 @@ const SupabaseDataAdapter = {
                 isAbgabestelle: data.is_abgabestelle,
                 status: data.status,
                 notes: data.notes,
-                documentPath: data.document_path
+                documentPath: data.document_path,
+                projectId: data.project_id || null
             };
         } catch (error) {
             console.error('Fehler beim Erstellen der Einnahme:', error);
@@ -2246,6 +2298,7 @@ const SupabaseDataAdapter = {
             if (updates.status !== undefined) apiUpdates.status = updates.status;
             if (updates.notes !== undefined) apiUpdates.notes = updates.notes;
             if (updates.documentPath !== undefined) apiUpdates.document_path = updates.documentPath;
+            if (updates.projectId !== undefined) apiUpdates.project_id = updates.projectId || null;
 
             const data = await ApiClient.updateFundingSource(id, apiUpdates);
 
@@ -2262,7 +2315,8 @@ const SupabaseDataAdapter = {
                 isAbgabestelle: data.is_abgabestelle,
                 status: data.status,
                 notes: data.notes,
-                documentPath: data.document_path
+                documentPath: data.document_path,
+                projectId: data.project_id || null
             };
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Einnahme:', error);

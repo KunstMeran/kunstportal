@@ -710,6 +710,12 @@ const translations_de = {
 
     // Modals - Common
     modals: {
+        budgetReason: "Grund der Änderung",
+        budgetReasonPlaceholder: "z.B. Mehrkosten Transport, Zusage Stiftung Sparkasse",
+        budgetReasonHint: "Wird im Budget-Protokoll des Projekts festgehalten",
+        incomeProject: "Projekt",
+        noProject: "-- Kein Projekt (allgemein) --",
+        incomeProjectHint: "Zugeordnete Einnahmen erscheinen in der Projekt-Detailseite",
         projectDetails: "Projektdetails",
         useExtendedView: "Bitte nutzen Sie die erweiterte Projektansicht.",
         newProject: "Neues Projekt",
@@ -1179,6 +1185,9 @@ const translations_de = {
 
     // Project details page
     projectDetails: {
+        editor: "Bearbeiter",
+        budgetLog: "Budget-Protokoll",
+        income: "Zugeordnete Einnahmen",
         excelExport: "Excel Export",
         projectInfo: "Projektinformationen",
         costs: "Kosten",

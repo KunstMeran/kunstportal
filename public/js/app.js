@@ -35,7 +35,13 @@ function resolveUserName(userId) {
     const users = App.allUsers || (typeof DataManager !== 'undefined' ? DataManager.getUsers() : []) || [];
     // Suche über id ODER auth_id (für Supabase Auth User)
     const user = users.find(u => String(u.id) === String(userId) || String(u.auth_id) === String(userId));
-    return user ? (user.name || user.username || user.email) : null;
+    if (!user) return null;
+    // Reihenfolge ist Absicht: displayName kommt aus dem Entra-Token und
+    // ist der volle Anzeigename. username leitet auth.js bei der
+    // Erstanmeldung aus der E-Mail ab - bei "rossi@..." steht dort nur
+    // der Nachname. Fuer externe Benutzer ohne Login gibt es kein
+    // display_name, dort ist username der richtige Wert.
+    return user.displayName || user.name || user.username || user.email || null;
 }
 
 /**
@@ -1508,11 +1514,143 @@ const App = {
             this.currentProjectRechnungenMitPdf = rechnungenMitPdf;
             this.renderProjectRechnungen(rechnungenMitPdf);
 
+            // Zugeordnete Einnahmen anzeigen
+            this.ladeProjektEinnahmen(projectId);
+
+            // Budget-Protokoll anzeigen
+            this.ladeBudgetProtokoll(projectId);
+
             // Stunden-Übersicht für dieses Projekt laden
             this.loadProjectHoursOverview(projectId);
         } catch (error) {
             console.error('Fehler beim Laden der Projekt-Details:', error);
         }
+    },
+
+    /**
+     * Zeigt die Einnahmen, die diesem Projekt zugeordnet sind.
+     *
+     * Die Zuordnung wird in der Einnahmenplanung gesetzt
+     * (funding_sources.project_id). Abgelehnte Einnahmen werden
+     * mitgezeigt, aber nicht in die Summe gerechnet - sie sind kein
+     * Geld, nur Dokumentation des Versuchs.
+     */
+    ladeProjektEinnahmen: async function(projectId) {
+        const tbody = document.getElementById('fp-einnahmen-table');
+        const summeEl = document.getElementById('fp-einnahmen-summe');
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+        if (summeEl) summeEl.textContent = '';
+
+        let einnahmen = [];
+        try {
+            einnahmen = await DataManager.getFundingSourcesForProject(projectId);
+        } catch (error) {
+            console.error('Projekt-Einnahmen nicht ladbar:', error);
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #e74c3c; padding: 1rem;">Einnahmen konnten nicht geladen werden</td></tr>';
+            return;
+        }
+
+        if (einnahmen.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">Keine Einnahmen zugeordnet. Die Zuordnung wird in der Einnahmenplanung gesetzt.</td></tr>';
+            return;
+        }
+
+        const statusFarben = {
+            zugesagt: '#27ae60', eingegangen: '#27ae60', beantragt: '#f39c12',
+            offen: '#95a5a6', abgelehnt: '#e74c3c'
+        };
+        const statusTexte = {
+            zugesagt: 'Zugesagt', eingegangen: 'Eingegangen', beantragt: 'Beantragt',
+            offen: 'Offen', abgelehnt: 'Abgelehnt'
+        };
+
+        let summe = 0;
+        einnahmen
+            .sort((a, b) => (b.year || 0) - (a.year || 0) || String(a.code).localeCompare(String(b.code), 'de'))
+            .forEach(e => {
+                if (e.status !== 'abgelehnt') summe += e.amount || 0;
+
+                const zeile = document.createElement('tr');
+                if (e.status === 'abgelehnt') zeile.style.opacity = '0.55';
+                zeile.innerHTML = `
+                    <td><strong>${escapeHtml(e.code || '-')}</strong></td>
+                    <td>
+                        <div>${escapeHtml(e.name || '-')}</div>
+                        ${e.source ? `<small style="color: #666;">${escapeHtml(e.source)}</small>` : ''}
+                    </td>
+                    <td>${e.year || '-'}</td>
+                    <td>
+                        <span style="background: ${statusFarben[e.status] || '#95a5a6'}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
+                            ${escapeHtml(statusTexte[e.status] || e.status || '-')}
+                        </span>
+                    </td>
+                    <td style="text-align: right;">${this.formatCurrency(e.amount || 0)}</td>
+                    <td><button class="btn btn-sm btn-outline" onclick="App.editEinnahme('${e.id}')">Bearbeiten</button></td>
+                `;
+                tbody.appendChild(zeile);
+            });
+
+        if (summeEl) {
+            summeEl.textContent = `${this.formatCurrency(summe)} zugesagt/geplant`;
+        }
+    },
+
+    /**
+     * Zeigt das Budget-Protokoll des Projekts.
+     *
+     * Die Einträge kommen vom Trigger trg_log_budget_aenderung auf
+     * projects - also auch Änderungen, die nicht über das Formular
+     * gelaufen sind (Import, Handarbeit in der Datenbank). Bei denen
+     * steht kein Grund, und das soll man sehen.
+     */
+    ladeBudgetProtokoll: async function(projectId) {
+        const tbody = document.getElementById('fp-budget-log-table');
+        if (!tbody) return;
+
+        tbody.innerHTML = '';
+
+        let eintraege = [];
+        try {
+            eintraege = await ApiClient.getBudgetHistorie(projectId);
+        } catch (error) {
+            console.error('Budget-Protokoll nicht ladbar:', error);
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #e74c3c; padding: 1rem;">Protokoll konnte nicht geladen werden</td></tr>';
+            return;
+        }
+
+        if (!eintraege || eintraege.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666; padding: 1rem;">Noch keine Budget-Änderung protokolliert</td></tr>';
+            return;
+        }
+
+        const bezeichnung = {
+            budget: 'Gesamtbudget', budget_pl1: 'PL1',
+            budget_pl2: 'PL2', budget_pl3: 'PL3'
+        };
+
+        eintraege.forEach(e => {
+            const alt = e.altBetrag || 0;
+            const neu = e.neuBetrag || 0;
+            const differenz = neu - alt;
+            const farbe = differenz > 0 ? '#e65100' : '#2e7d32';
+            const vorzeichen = differenz > 0 ? '+' : '';
+
+            const zeile = document.createElement('tr');
+            zeile.innerHTML = `
+                <td style="white-space: nowrap;">${this.formatDateTime(e.geaendertAm)}</td>
+                <td>${escapeHtml(bezeichnung[e.feld] || e.feld)}</td>
+                <td style="text-align: right; color: #666;">${this.formatCurrency(alt)}</td>
+                <td style="text-align: right;">${this.formatCurrency(neu)}</td>
+                <td style="text-align: right; color: ${farbe};">${vorzeichen}${this.formatCurrency(differenz)}</td>
+                <td>${e.grund
+                        ? escapeHtml(e.grund)
+                        : '<span style="color: #999; font-style: italic;">ohne Angabe</span>'}</td>
+                <td>${escapeHtml(e.benutzer || '-')}</td>
+            `;
+            tbody.appendChild(zeile);
+        });
     },
 
     // Speicher für Projekt-Rechnungen mit PDF
@@ -3001,10 +3139,24 @@ const App = {
         document.getElementById('project-form-id').value = '';
         document.getElementById('project-modal-title').textContent = 'Neues Projekt';
 
+        // Bei einem neuen Projekt gibt es kein voriges Budget - also
+        // auch keine Änderung zu begründen.
+        this.budgetVorher = null;
+        this.setzeBudgetGrundFeld('');
+        this.pruefeBudgetAenderung();
+
         // User für PL-Dropdowns laden
         await this.loadUserDropdowns();
 
         this.showModal('project-form-modal');
+    },
+
+    /** Leert das Grund-Feld und blendet den Hinweisblock aus. */
+    setzeBudgetGrundFeld: function(wert) {
+        const feld = document.getElementById('project-budget-grund');
+        if (feld) feld.value = wert || '';
+        const block = document.getElementById('budget-aenderung-block');
+        if (block && !wert) block.style.display = 'none';
     },
 
     editProject: async function(projectId) {
@@ -3027,6 +3179,16 @@ const App = {
         document.getElementById('project-budget-pl1').value = this.formatBudgetValue(project.budgetPl1 || 0);
         document.getElementById('project-budget-pl2').value = this.formatBudgetValue(project.budgetPl2 || 0);
         document.getElementById('project-budget-pl3').value = this.formatBudgetValue(project.budgetPl3 || 0);
+
+        // Vergleichswerte für die Budget-Änderung festhalten, bevor der
+        // Benutzer etwas eintippt.
+        this.budgetVorher = {
+            budget: project.budget || 0,
+            budgetPl1: project.budgetPl1 || 0,
+            budgetPl2: project.budgetPl2 || 0,
+            budgetPl3: project.budgetPl3 || 0
+        };
+        this.setzeBudgetGrundFeld('');
         document.getElementById('project-pl1').value = project.pl1 || '';
         document.getElementById('project-pl2').value = project.pl2 || '';
         document.getElementById('project-pl3').value = project.pl3 || '';
@@ -3112,6 +3274,72 @@ const App = {
                 restEl.innerHTML = `<span style="color: #666;">Vollständig aufgeteilt</span>`;
             }
         }
+
+        this.pruefeBudgetAenderung();
+    },
+
+    // Budget-Werte, mit denen der Dialog geöffnet wurde. Dagegen wird
+    // verglichen, um eine Änderung zu erkennen.
+    budgetVorher: null,
+
+    /**
+     * Zeigt beim Bearbeiten an, was sich am Budget ändert, und fordert
+     * bei einer Erhöhung eine Begründung.
+     *
+     * Läuft bei jeder Eingabe in eines der vier Budget-Felder.
+     *
+     * Pflicht ist die Begründung nur bei einer Erhöhung des
+     * Gesamtbudgets. Eine Kürzung oder eine Umschichtung zwischen PL1
+     * bis PL3 wird protokolliert, aber nicht blockiert - sonst steht man
+     * bei jeder kleinen Korrektur vor einem Pflichtfeld.
+     */
+    pruefeBudgetAenderung: function() {
+        const block = document.getElementById('budget-aenderung-block');
+        const info = document.getElementById('budget-aenderung-info');
+        const pflichtStern = document.getElementById('budget-grund-pflicht');
+        if (!block || !info) return;
+
+        // Nur beim Bearbeiten - bei einem neuen Projekt gibt es nichts,
+        // wogegen man vergleichen könnte.
+        if (!this.budgetVorher) {
+            block.style.display = 'none';
+            return;
+        }
+
+        const jetzt = {
+            budget: this.parseBudgetValue(document.getElementById('project-budget')?.value),
+            budgetPl1: this.parseBudgetValue(document.getElementById('project-budget-pl1')?.value),
+            budgetPl2: this.parseBudgetValue(document.getElementById('project-budget-pl2')?.value),
+            budgetPl3: this.parseBudgetValue(document.getElementById('project-budget-pl3')?.value)
+        };
+
+        const bezeichnung = {
+            budget: 'Gesamtbudget', budgetPl1: 'Budget PL1',
+            budgetPl2: 'Budget PL2', budgetPl3: 'Budget PL3'
+        };
+
+        const zeilen = [];
+        for (const feld of Object.keys(jetzt)) {
+            const alt = this.budgetVorher[feld] || 0;
+            const neu = jetzt[feld] || 0;
+            // Rundung auf Cent, sonst meldet ein Nachkommarest eine
+            // Änderung, die es nicht gibt.
+            if (Math.round(alt * 100) === Math.round(neu * 100)) continue;
+            const farbe = neu > alt ? '#e65100' : '#2e7d32';
+            zeilen.push(`<div><strong>${bezeichnung[feld]}:</strong> ${this.formatCurrency(alt)} &rarr; <span style="color: ${farbe};">${this.formatCurrency(neu)}</span></div>`);
+        }
+
+        if (zeilen.length === 0) {
+            block.style.display = 'none';
+            if (pflichtStern) pflichtStern.style.display = 'none';
+            return;
+        }
+
+        block.style.display = '';
+        info.innerHTML = zeilen.join('');
+
+        const erhoehung = (jetzt.budget || 0) > (this.budgetVorher.budget || 0);
+        if (pflichtStern) pflichtStern.style.display = erhoehung ? '' : 'none';
     },
 
     /**
@@ -3162,6 +3390,24 @@ const App = {
             hideInReporting: document.getElementById('project-hide-reporting').checked
         };
 
+        // ---- Budget-Änderung: Begründung prüfen und mitschicken ----
+        // Protokolliert wird jede Änderung (Trigger auf projects).
+        // Pflicht ist die Begründung nur bei einer Erhöhung des
+        // Gesamtbudgets - eine Kürzung oder Umschichtung soll nicht an
+        // einem Pflichtfeld hängen.
+        if (id && this.budgetVorher) {
+            const grund = (document.getElementById('project-budget-grund')?.value || '').trim();
+            const erhoehung = (projectData.budget || 0) > (this.budgetVorher.budget || 0);
+
+            if (erhoehung && !grund) {
+                this.showToast('error', 'Grund fehlt',
+                    'Bitte einen Grund für die Budget-Erhöhung angeben.');
+                document.getElementById('project-budget-grund')?.focus();
+                return;
+            }
+            if (grund) projectData.budgetGrund = grund;
+        }
+
         try {
             if (id) {
                 // ID direkt verwenden (UUID für Supabase, Nummer für localStorage)
@@ -3173,6 +3419,8 @@ const App = {
             }
 
             this.hideModal('project-form-modal');
+            this.budgetVorher = null;
+            this.setzeBudgetGrundFeld('');
             await this.loadProjects();
 
             // Fullpage aktualisieren falls offen
@@ -14354,6 +14602,14 @@ const App = {
         const vorjahr = jahr - 1;
 
         try {
+            // Projekte für die Projekt-Spalte und das Zuordnungs-Dropdown
+            try {
+                this.projekteFuerEinnahmen = await DataManager.getProjects();
+            } catch (error) {
+                console.error('Projekte für die Einnahmen nicht ladbar:', error);
+                this.projekteFuerEinnahmen = [];
+            }
+
             // Lade Funding Sources aus Supabase für aktuelles Jahr
             const fundingSources = await DataManager.getFundingSources(jahr);
 
@@ -14469,6 +14725,13 @@ const App = {
             'abgelehnt': 'Abgelehnt'
         };
 
+        // Projektnamen für die Projekt-Spalte. loadEinnahmen legt die
+        // Liste vorher ab - auf allProjectsUnfiltered kann man sich
+        // hier nicht verlassen, das füllt erst die Projekt-Ansicht.
+        const projektNamen = new Map(
+            (this.projekteFuerEinnahmen || []).map(p => [String(p.id), p.name])
+        );
+
         einnahmen.forEach(e => {
             summeBudget += e.amount || 0;
             summeAusgaben += e.ausgaben || 0;
@@ -14507,8 +14770,11 @@ const App = {
                 <td><strong>${e.code}</strong></td>
                 <td>
                     <div>${escapeHtml(e.name)}</div>
-                    ${e.source ? `<small style="color: #666;">${e.source}</small>` : ''}
+                    ${e.source ? `<small style="color: #666;">${escapeHtml(e.source)}</small>` : ''}
                 </td>
+                <td>${e.projectId
+                        ? `<a href="#" onclick="App.openProjectFullpage('${e.projectId}'); return false;" style="color: #1976d2; text-decoration: none;">${escapeHtml(projektNamen.get(String(e.projectId)) || 'Projekt nicht gefunden')}</a>`
+                        : '<span style="color: #ccc;">-</span>'}</td>
                 <td style="text-align: right;">${this.formatCurrency(e.amount)}</td>
                 <td style="text-align: right; color: #666;">${e.vorjahr ? this.formatCurrency(e.vorjahr) : '-'}</td>
                 <td style="text-align: right; ${prozentStyle}">${prozentDisplay}</td>
@@ -14587,7 +14853,7 @@ const App = {
         }
     },
 
-    showNewEinnahmeForm: function() {
+    showNewEinnahmeForm: async function() {
         const modal = document.getElementById('einnahme-form-modal');
         if (!modal) {
             console.error('Modal einnahme-form-modal nicht gefunden');
@@ -14633,10 +14899,59 @@ const App = {
         setHtml('einnahme-dokument-vorschau', '');
         setVal('einnahme-notizen', '');
 
+        // Projekt-Dropdown befüllen und auf "kein Projekt" stellen
+        await this.befuelleEinnahmeProjektDropdown('');
+
         // Generiere automatisch den nächsten Code
         this.generateNextEinnahmeCode();
 
         this.showModal('einnahme-form-modal');
+    },
+
+    /**
+     * Befüllt das Projekt-Dropdown im Einnahme-Formular.
+     *
+     * Eine Einnahme muss keinem Projekt zugeordnet sein - eine
+     * allgemeine Jahresförderung gehört zu keinem einzelnen Projekt.
+     * Deshalb bleibt die Leer-Option immer vorhanden.
+     *
+     * @param {string} ausgewaehlt Projekt-ID oder '' für keines
+     */
+    befuelleEinnahmeProjektDropdown: async function(ausgewaehlt = '') {
+        const select = document.getElementById('einnahme-projekt');
+        if (!select) return;
+
+        let projekte = [];
+        try {
+            projekte = await DataManager.getProjects();
+        } catch (error) {
+            console.error('Projekte für die Einnahme-Zuordnung nicht ladbar:', error);
+        }
+
+        // Nach DATEV-Nummer, dann nach Name - dieselbe Reihenfolge wie
+        // in den Rechnungen, damit man nicht zweimal suchen muss.
+        const sortiert = [...projekte].sort((a, b) => {
+            const aId = parseInt(a.datevId) || 9999;
+            const bId = parseInt(b.datevId) || 9999;
+            if (aId !== bId) return aId - bId;
+            return (a.name || '').localeCompare(b.name || '', 'de');
+        });
+
+        select.innerHTML = '<option value="">-- Kein Projekt (allgemein) --</option>';
+        sortiert.forEach(p => {
+            const hinweis = p.status === 'abgeschlossen' ? ' [abgeschl.]' : '';
+            select.innerHTML += `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.name)}${hinweis}</option>`;
+        });
+
+        // Ein Projekt, das es nicht mehr gibt, würde beim Setzen still
+        // zu "" - dann wäre die Zuordnung beim nächsten Speichern weg.
+        if (ausgewaehlt && !select.querySelector(`option[value="${CSS.escape(String(ausgewaehlt))}"]`)) {
+            const option = document.createElement('option');
+            option.value = ausgewaehlt;
+            option.textContent = 'Projekt nicht gefunden';
+            select.appendChild(option);
+        }
+        select.value = ausgewaehlt || '';
     },
 
     generateNextEinnahmeCode: async function() {
@@ -14674,6 +14989,7 @@ const App = {
             document.getElementById('einnahme-abgabestelle').checked = fs.isAbgabestelle || false;
             document.getElementById('einnahme-notizen').value = fs.notes || '';
             document.getElementById('einnahme-dokument').value = '';
+            await this.befuelleEinnahmeProjektDropdown(fs.projectId || '');
 
             // Dokumentvorschau
             const vorschau = document.getElementById('einnahme-dokument-vorschau');
@@ -14717,7 +15033,9 @@ const App = {
             amount: parseFloat(document.getElementById('einnahme-betrag')?.value) || 0,
             status: document.getElementById('einnahme-status')?.value || 'offen',
             isAbgabestelle: document.getElementById('einnahme-abgabestelle')?.checked || false,
-            notes: document.getElementById('einnahme-notizen')?.value || ''
+            notes: document.getElementById('einnahme-notizen')?.value || '',
+            // '' bedeutet "kein Projekt" - die API macht daraus NULL
+            projectId: document.getElementById('einnahme-projekt')?.value || null
         };
 
         try {

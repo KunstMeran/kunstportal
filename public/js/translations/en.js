@@ -709,6 +709,12 @@ const translations_en = {
 
     // Modals - Common
     modals: {
+        budgetReason: "Reason for change",
+        budgetReasonPlaceholder: "e.g. additional transport costs, grant approved",
+        budgetReasonHint: "Recorded in the project budget log",
+        incomeProject: "Project",
+        noProject: "-- No project (general) --",
+        incomeProjectHint: "Assigned income appears on the project detail page",
         projectDetails: "Project Details",
         useExtendedView: "Please use the extended project view.",
         newProject: "New Project",
@@ -1178,6 +1184,9 @@ const translations_en = {
 
     // Project details page
     projectDetails: {
+        editor: "Changed by",
+        budgetLog: "Budget log",
+        income: "Assigned income",
         excelExport: "Excel Export",
         projectInfo: "Project Information",
         costs: "Costs",

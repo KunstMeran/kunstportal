@@ -78,7 +78,14 @@ const createCrudRouter = (tableName, options = {}) => {
         idColumn = 'id',
         selectColumns = '*',
         orderBy = 'id DESC',
-        searchColumns = []
+        searchColumns = [],
+        // Optionaler Haken, der VOR dem UPDATE in derselben Transaktion
+        // laeuft - zum Setzen von Transaktionsvariablen, die ein Trigger
+        // danach liest. Siehe routes/projects.js (Budget-Grund).
+        // Darf req.body veraendern; die Spaltenliste wird erst danach
+        // bestimmt. Ohne Haken laeuft das UPDATE wie bisher ohne
+        // Transaktion.
+        vorUpdate = null
     } = options;
 
     // -----------------------------------------------------------------
@@ -179,11 +186,30 @@ const createCrudRouter = (tableName, options = {}) => {
     // -----------------------------------------------------------------
     const updateHandler = async (req, res) => {
         const pool = req.app.locals.pool;
-        const data = req.body || {};
+
+        // Mit Haken in einer Transaktion auf einem eigenen Client, damit
+        // SET LOCAL / set_config(..., true) und das UPDATE garantiert
+        // dieselbe Verbindung benutzen. Ohne Haken wie bisher direkt
+        // ueber den Pool.
+        const client = vorUpdate ? await pool.connect() : null;
 
         try {
+            if (client) {
+                await client.query('BEGIN');
+                await vorUpdate(client, req);
+            }
+
+            // Erst nach dem Haken lesen - er darf Felder entfernen, die
+            // keine Spalten sind (z. B. eine Begruendung).
+            const data = req.body || {};
             const roheSpalten = Object.keys(data);
-            const columns = await pruefeSpalten(pool, tableName, roheSpalten);
+            if (roheSpalten.length === 0) {
+                if (client) await client.query('ROLLBACK');
+                return res.status(400).json({ error: 'Keine aenderbaren Felder uebergeben' });
+            }
+
+            const ausfuehren = client || pool;
+            const columns = await pruefeSpalten(ausfuehren, tableName, roheSpalten);
 
             const values = roheSpalten.map((col) => data[col]);
             const setClause = columns
@@ -191,7 +217,7 @@ const createCrudRouter = (tableName, options = {}) => {
                 .join(', ');
 
             values.push(req.params.id);
-            const result = await pool.query(
+            const result = await ausfuehren.query(
                 `UPDATE ${quoteIdent(tableName)}
                     SET ${setClause}
                   WHERE ${quoteIdent(idColumn)} = $${values.length}
@@ -200,11 +226,23 @@ const createCrudRouter = (tableName, options = {}) => {
             );
 
             if (result.rows.length === 0) {
+                if (client) await client.query('ROLLBACK');
                 return res.status(404).json({ error: 'Not found' });
             }
+
+            if (client) await client.query('COMMIT');
             res.json(result.rows[0]);
         } catch (err) {
+            if (client) {
+                try {
+                    await client.query('ROLLBACK');
+                } catch (rollbackFehler) {
+                    console.error('ROLLBACK fehlgeschlagen:', rollbackFehler.message);
+                }
+            }
             antworteFehler(res, err, `${req.method} ${tableName}/${req.params.id}`);
+        } finally {
+            if (client) client.release();
         }
     };
 

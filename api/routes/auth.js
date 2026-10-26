@@ -74,23 +74,44 @@ router.post('/login', loginLimiter, async (req, res) => {
         if (result.rows.length === 0) {
             // Erstanmeldung: Benutzer mit minimalen Rechten anlegen.
             // Zugriff auf Module wird separat ueber user_permissions vergeben.
+            // username wird aus der E-Mail abgeleitet. Das ist nur ein
+            // Notbehelf: bei "rossi@..." steht dort nur der Nachname.
+            // Der richtige Anzeigename kommt aus dem Token (display_name).
             const username = email.split('@')[0];
             const insertResult = await pool.query(
-                `INSERT INTO users (email, username, role, microsoft_id, user_type)
-                 VALUES ($1, $2, $3, $4, $5)
+                `INSERT INTO users (email, username, display_name, role, microsoft_id, user_type)
+                 VALUES ($1, $2, $3, $4, $5, $6)
                  RETURNING *`,
-                [email, username, 'user', microsoftId, 'internal']
+                [email, username, name || null, 'user', microsoftId, 'internal']
             );
             user = insertResult.rows[0];
             console.log(`Neuer Benutzer bei Erstanmeldung angelegt: ${email}`);
         } else {
             user = result.rows[0];
-            // microsoft_id nachtragen, falls noch nicht gesetzt
+            // microsoft_id und Anzeigename bei jedem Login nachziehen.
+            // Der Anzeigename kann sich aendern (Heirat, Korrektur im
+            // Verzeichnis), und fuer Benutzer aus der Zeit vor
+            // display_name ist das die Stelle, an der er erstmals
+            // gesetzt wird. Ein Login genuegt dann.
+            const nachtragen = [];
+            const werte = [];
+
             if (!user.microsoft_id && microsoftId) {
-                await pool.query(
-                    'UPDATE users SET microsoft_id = $1 WHERE id = $2',
-                    [microsoftId, user.id]
+                werte.push(microsoftId);
+                nachtragen.push(`microsoft_id = $${werte.length}`);
+            }
+            if (name && name !== user.display_name) {
+                werte.push(name);
+                nachtragen.push(`display_name = $${werte.length}`);
+            }
+
+            if (nachtragen.length > 0) {
+                werte.push(user.id);
+                const aktualisiert = await pool.query(
+                    `UPDATE users SET ${nachtragen.join(', ')} WHERE id = $${werte.length} RETURNING *`,
+                    werte
                 );
+                if (aktualisiert.rows[0]) user = aktualisiert.rows[0];
             }
         }
 
@@ -106,7 +127,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         const sessionUser = {
             id: user.id,
             email: user.email,
-            name: name || user.name,
+            name: name || user.display_name || user.username,
             role: user.role,
             user_type: user.user_type,
             permissions: user.role === 'admin'

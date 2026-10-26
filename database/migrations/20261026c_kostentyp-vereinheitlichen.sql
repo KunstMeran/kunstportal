@@ -65,7 +65,9 @@ UPDATE invoices i
 DO $$
 DECLARE
     rest record;
-    anzahl integer := 0;
+    gefunden integer := 0;   -- nicht "anzahl": kollidiert mit dem
+                             -- Spaltenalias in der Abfrage unten
+                             -- (column reference is ambiguous)
 BEGIN
     FOR rest IN
         SELECT quelle, kostentyp, anzahl AS treffer FROM (
@@ -82,12 +84,12 @@ BEGIN
              GROUP BY kostentyp
         ) q ORDER BY quelle, kostentyp
     LOOP
-        anzahl := anzahl + 1;
+        gefunden := gefunden + 1;
         RAISE WARNING 'Kostentyp ohne Zuordnung: %.kostentyp = "%" (% Zeilen) - bleibt stehen, erscheint aber nicht im Filter',
             rest.quelle, rest.kostentyp, rest.treffer;
     END LOOP;
 
-    IF anzahl = 0 THEN
+    IF gefunden = 0 THEN
         RAISE NOTICE 'Alle gesetzten Kostentypen entsprechen jetzt einer ID aus cost_types.';
     END IF;
 END $$;

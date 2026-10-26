@@ -1,11 +1,12 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten } = require('../middleware/spalten');
 
 // GET funding sources (Einnahmeplanung / Abgabestellen)
 router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
-    const { year, is_abgabestelle } = req.query;
+    const { year, is_abgabestelle, project_id } = req.query;
 
     try {
         let query = 'SELECT * FROM funding_sources WHERE 1=1';
@@ -18,6 +19,11 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
         if (is_abgabestelle !== undefined) {
             values.push(is_abgabestelle === 'true');
             query += ` AND is_abgabestelle = $${values.length}`;
+        }
+        // Einnahmen eines Projekts - fuer die Projekt-Detailseite
+        if (project_id) {
+            values.push(project_id);
+            query += ` AND project_id = $${values.length}`;
         }
 
         query += ' ORDER BY code';
@@ -192,27 +198,81 @@ router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (re
     }
 });
 
+// ---------------------------------------------------------------------
+// Felder, die POST und PUT entgegennehmen.
+//
+// Die Tabelle hat zwei Jahresspalten: `year` und `fiscal_year`. Das
+// Frontend sendet seit immer `year`, die Routen lasen aber nur
+// `fiscal_year` - der Wert aus dem Formular landete also nirgends.
+// Beide werden jetzt gesetzt und aus demselben Wert gefuellt; welche
+// von beiden irgendwann wegfallen soll, ist eine eigene Entscheidung.
+// ---------------------------------------------------------------------
+const FS_FELDER = ['code', 'name', 'source', 'amount', 'is_abgabestelle',
+    'status', 'notes', 'document_path', 'project_id'];
+
+/**
+ * Liest die Felder aus dem Request-Body.
+ *
+ * Gibt nur zurueck, was tatsaechlich mitgeschickt wurde. Damit kann PUT
+ * ein Teil-Update machen: vorher setzte die Route alle neun Spalten auf
+ * den Wert aus dem Body, und ein Aufrufer, der nur den Status aendern
+ * wollte, loeschte damit Code, Name, Betrag und Notizen.
+ */
+function fsFelderAusBody(body = {}) {
+    const daten = {};
+    for (const feld of FS_FELDER) {
+        if (body[feld] !== undefined) daten[feld] = body[feld];
+    }
+    // Jahr aus `year` oder `fiscal_year`, je nachdem was kommt.
+    const jahr = body.fiscal_year !== undefined ? body.fiscal_year : body.year;
+    if (jahr !== undefined) {
+        const zahl = parseInt(jahr, 10);
+        if (!Number.isNaN(zahl)) {
+            daten.fiscal_year = zahl;
+            daten.year = zahl;
+        }
+    }
+    // Leerer String aus einem Dropdown bedeutet "kein Projekt".
+    if (daten.project_id === '') daten.project_id = null;
+    return daten;
+}
+
 // POST create funding source
 router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
-    const { code, name, source, amount, fiscal_year, is_abgabestelle, status, notes, document_path } = req.body;
     const userId = req.user.id;
 
-    try {
-        const result = await pool.query(`
-            INSERT INTO funding_sources
-            (code, name, source, amount, fiscal_year, is_abgabestelle, status, notes, document_path, created_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-            RETURNING *
-        `, [code, name, source, amount || 0, fiscal_year, is_abgabestelle || false, status || 'offen', notes, document_path, userId]);
+    const daten = fsFelderAusBody(req.body);
+    daten.amount = daten.amount || 0;
+    daten.is_abgabestelle = daten.is_abgabestelle || false;
+    daten.status = daten.status || 'offen';
+    daten.created_by = userId;
+    if (daten.fiscal_year === undefined) {
+        const jetzt = new Date().getFullYear();
+        daten.fiscal_year = jetzt;
+        daten.year = jetzt;
+    }
 
+    // Die Namen stammen schon aus FS_FELDER, also nicht aus dem Request.
+    // pruefeSpalten laeuft trotzdem - damit faellt es auf, wenn jemand
+    // FS_FELDER um ein Feld erweitert, das in der Tabelle nicht
+    // existiert. Und es gilt dieselbe Regel wie im Rest der API: nie
+    // ein Identifier ungeprueft ins SQL.
+    const roheSpalten = Object.keys(daten);
+    const werte = roheSpalten.map((k) => daten[k]);
+    const platzhalter = roheSpalten.map((_, i) => `$${i + 1}`);
+
+    try {
+        const spalten = await pruefeSpalten(pool, 'funding_sources', roheSpalten);
+        const result = await pool.query(
+            `INSERT INTO funding_sources (${spalten.map(quoteIdent).join(', ')})
+             VALUES (${platzhalter.join(', ')})
+             RETURNING *`,
+            werte
+        );
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        if (err.code === '23505') { // Unique violation
-            res.status(409).json({ error: 'Code existiert bereits für dieses Jahr' });
-        } else {
-            res.status(500).json({ error: err.message });
-        }
+        antworteFundingFehler(res, err, 'POST funding-sources/');
     }
 });
 
@@ -220,30 +280,60 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
 router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     const { id } = req.params;
-    const { code, name, source, amount, fiscal_year, is_abgabestelle, status, notes, document_path } = req.body;
+    const userId = req.user.id;
+
+    const daten = fsFelderAusBody(req.body);
+    if (Object.keys(daten).length === 0) {
+        return res.status(400).json({ error: 'Keine aenderbaren Felder uebergeben' });
+    }
+    daten.updated_by = userId;
+
+    // Spaltennamen gegen das Schema pruefen - Begruendung in POST / oben.
+    const roheSpalten = Object.keys(daten);
+    const werte = roheSpalten.map((k) => daten[k]);
+    werte.push(id);
 
     try {
-        const result = await pool.query(`
-            UPDATE funding_sources
-            SET code = $1, name = $2, source = $3, amount = $4, fiscal_year = $5,
-                is_abgabestelle = $6, status = $7, notes = $8, document_path = $9,
-                updated_at = NOW()
-            WHERE id = $10
-            RETURNING *
-        `, [code, name, source, amount, fiscal_year, is_abgabestelle, status, notes, document_path, id]);
-
+        const spalten = await pruefeSpalten(pool, 'funding_sources', roheSpalten);
+        const setzen = spalten.map((spalte, i) => `${quoteIdent(spalte)} = $${i + 1}`);
+        const result = await pool.query(
+            `UPDATE funding_sources
+                SET ${setzen.join(', ')}, updated_at = NOW()
+              WHERE id = $${werte.length}
+              RETURNING *`,
+            werte
+        );
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Funding source not found' });
         }
         res.json(result.rows[0]);
     } catch (err) {
-        if (err.code === '23505') {
-            res.status(409).json({ error: 'Code existiert bereits für dieses Jahr' });
-        } else {
-            res.status(500).json({ error: err.message });
-        }
+        antworteFundingFehler(res, err, 'PUT funding-sources/:id');
     }
 });
+
+/**
+ * Fehlerantwort fuer die beiden Schreibrouten.
+ *
+ * 23505 = Unique-Verletzung (Code pro Jahr), 23503 = Fremdschluessel
+ * (project_id zeigt auf ein Projekt, das es nicht gibt), 23502 = eine
+ * Pflichtspalte fehlt.
+ */
+function antworteFundingFehler(res, err, kontext) {
+    if (err.code === '23505') {
+        return res.status(409).json({ error: 'Code existiert bereits fuer dieses Jahr' });
+    }
+    if (err.code === '23503') {
+        return res.status(400).json({ error: 'Das angegebene Projekt existiert nicht' });
+    }
+    if (err.code === '23502') {
+        return res.status(400).json({ error: `Pflichtfeld fehlt: ${err.column || 'unbekannt'}` });
+    }
+    console.error(`[funding-sources] ${kontext}:`, err.message);
+    res.status(500).json({
+        error: process.env.NODE_ENV === 'production' ? 'Interner Fehler' : err.message
+    });
+}
 
 // GET expenses for a funding source (Rechnungen mit dieser Abgabestelle)
 router.get('/:id/expenses', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {

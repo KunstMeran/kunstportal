@@ -709,6 +709,12 @@ const translations_it = {
 
     // Modals - Common
     modals: {
+        budgetReason: "Motivo della modifica",
+        budgetReasonPlaceholder: "es. maggiori costi di trasporto, contributo approvato",
+        budgetReasonHint: "Registrato nel protocollo budget del progetto",
+        incomeProject: "Progetto",
+        noProject: "-- Nessun progetto (generale) --",
+        incomeProjectHint: "Le entrate assegnate compaiono nella pagina del progetto",
         projectDetails: "Dettagli progetto",
         useExtendedView: "Utilizzare la vista progetto estesa.",
         newProject: "Nuovo progetto",
@@ -1178,6 +1184,9 @@ const translations_it = {
 
     // Project details page
     projectDetails: {
+        editor: "Modificato da",
+        budgetLog: "Protocollo budget",
+        income: "Entrate assegnate",
         excelExport: "Esporta Excel",
         projectInfo: "Informazioni Progetto",
         costs: "Costi",

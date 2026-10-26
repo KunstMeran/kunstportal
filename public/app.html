@@ -158,6 +158,8 @@
         .fullpage-grid .fp-pl { grid-column: 2; grid-row: 3; }
         .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 4; }
         .fullpage-grid .fp-kostentyp { grid-column: 2; grid-row: 4; }
+        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 5; }
+        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 6; }
         @media (max-width: 1024px) {
             .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
             .fullpage-grid .card { grid-column: 1 !important; grid-row: auto !important; }
@@ -2683,6 +2685,7 @@
                                 <tr>
                                     <th data-i18n="revenue.code">Code</th>
                                     <th data-i18n="revenue.nameSource">Name / Quelle</th>
+                                    <th data-i18n="modals.incomeProject">Projekt</th>
                                     <th style="text-align: right;" data-i18n="forms.budget">Budget</th>
                                     <th style="text-align: right;" id="th-einnahmen-vorjahr" data-i18n="revenue.previousYear">Vorjahr</th>
                                     <th style="text-align: right;" data-i18n="revenue.changePercent">+/- %</th>
@@ -2701,7 +2704,7 @@
                             </tbody>
                             <tfoot>
                                 <tr style="font-weight: bold; background: #f5f5f5;">
-                                    <td colspan="2" data-i18n="revenuePage.sum">Summe</td>
+                                    <td colspan="3" data-i18n="revenuePage.sum">Summe</td>
                                     <td style="text-align: right;" id="einnahmen-summe-budget">0,00 EUR</td>
                                     <td style="text-align: right;" id="einnahmen-summe-vorjahr">0,00 EUR</td>
                                     <td style="text-align: right;" id="einnahmen-summe-prozent">-</td>
@@ -3780,6 +3783,61 @@
                             <!-- Wird dynamisch geladen -->
                         </div>
                     </div>
+
+                    <!-- Einnahmen, die diesem Projekt zugeordnet sind.
+                         Die Zuordnung wird in der Einnahmenplanung gesetzt
+                         (Feld "Projekt"). -->
+                    <div class="card fp-einnahmen">
+                        <div class="card-header">
+                            <h3 class="card-title" data-i18n="projectDetails.income">Zugeordnete Einnahmen</h3>
+                            <span id="fp-einnahmen-summe" style="font-weight: 600;"></span>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th data-i18n="revenue.code">Code</th>
+                                        <th data-i18n="revenue.nameSource">Name / Quelle</th>
+                                        <th data-i18n="forms.year">Jahr</th>
+                                        <th data-i18n="forms.status">Status</th>
+                                        <th style="text-align: right;" data-i18n="forms.budget">Budget</th>
+                                        <th data-i18n="table.actions">Aktionen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fp-einnahmen-table">
+                                    <!-- Wird dynamisch geladen -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Budget-Protokoll. Gefuellt vom Trigger
+                         trg_log_budget_aenderung auf projects, nicht von
+                         der Anwendung - deshalb stehen hier auch
+                         Aenderungen, die nicht ueber das Formular kamen. -->
+                    <div class="card fp-budget-log">
+                        <div class="card-header">
+                            <h3 class="card-title" data-i18n="projectDetails.budgetLog">Budget-Protokoll</h3>
+                        </div>
+                        <div class="table-container">
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th data-i18n="forms.date">Datum</th>
+                                        <th data-i18n="projects.budget">Budget</th>
+                                        <th style="text-align: right;">Vorher</th>
+                                        <th style="text-align: right;">Nachher</th>
+                                        <th style="text-align: right;">Differenz</th>
+                                        <th data-i18n="modals.budgetReason">Grund der Änderung</th>
+                                        <th data-i18n="projectDetails.editor">Bearbeiter</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fp-budget-log-table">
+                                    <!-- Wird dynamisch geladen -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -3902,6 +3960,22 @@
                             </div>
                         </div>
                         <div id="pl-budget-rest" style="margin-top: 0.5rem; font-size: 0.8rem; font-weight: 500;"></div>
+                    </div>
+
+                    <!-- Budget-Aenderung: bisheriger Wert und Begruendung.
+                         Erscheint nur beim Bearbeiten und nur, wenn sich ein
+                         Budget-Wert gegenueber dem gespeicherten unterscheidet.
+                         Gesteuert von App.pruefeBudgetAenderung(). -->
+                    <div id="budget-aenderung-block" style="display: none; background: #fff8e1; border: 1px solid #ffe082; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <div id="budget-aenderung-info" style="font-size: 0.85rem; margin-bottom: 0.5rem;"></div>
+                        <label class="form-label" style="font-size: 0.8rem;" for="project-budget-grund">
+                            <span data-i18n="modals.budgetReason">Grund der Änderung</span>
+                            <span id="budget-grund-pflicht" style="display: none; color: #e65100;">*</span>
+                        </label>
+                        <textarea id="project-budget-grund" class="form-control" rows="2"
+                                  data-i18n-placeholder="modals.budgetReasonPlaceholder"
+                                  placeholder="z.B. Mehrkosten Transport, Zusage Stiftung Sparkasse"></textarea>
+                        <small style="color: #666;" data-i18n="modals.budgetReasonHint">Wird im Budget-Protokoll des Projekts festgehalten</small>
                     </div>
                     <div class="form-group">
                         <label class="form-label" data-i18n="forms.description">Beschreibung</label>
@@ -4823,6 +4897,15 @@
                     <div class="form-group">
                         <label class="form-label" data-i18n="modals.source">Quelle / Geber</label>
                         <input type="text" id="einnahme-quelle" class="form-control" data-i18n-placeholder="placeholders.sourceExample" placeholder="z.B. Gemeinde Meran, Stiftung Sparkasse...">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" data-i18n="modals.incomeProject">Projekt</label>
+                        <!-- Wird von App.befuelleEinnahmeProjektDropdown() gefuellt -->
+                        <select id="einnahme-projekt" class="form-control">
+                            <option value="" data-i18n="modals.noProject">-- Kein Projekt (allgemein) --</option>
+                        </select>
+                        <small style="color: #666;" data-i18n="modals.incomeProjectHint">Zugeordnete Einnahmen erscheinen in der Projekt-Detailseite</small>
                     </div>
 
                     <div class="form-row">
@@ -7216,30 +7299,30 @@
          cdn.sheetjs.com. Bei einer Kompromittierung des CDN waere dessen
          Code mit allen Rechten der angemeldeten Person gelaufen. Die
          Datei ist unveraendert die des CDN; Version im Dateikopf. -->
-    <script src="vendor/xlsx.full.min.js?v=20261026b"></script>
+    <script src="vendor/xlsx.full.min.js?v=20261026c"></script>
 
     <!-- MSAL for Microsoft SSO -->
     <!-- Note: Microsoft recommends loading MSAL dynamically; SRI may break on CDN updates -->
     <!-- MSAL 2.38.0 - selbst ausgeliefert, siehe Hinweis oben -->
-    <script src="vendor/msal-browser.min.js?v=20261026b"></script>
+    <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261026b"></script>
-    <script src="js/translations/en.js?v=20261026b"></script>
-    <script src="js/translations/it.js?v=20261026b"></script>
+    <script src="js/translations/de.js?v=20261026c"></script>
+    <script src="js/translations/en.js?v=20261026c"></script>
+    <script src="js/translations/it.js?v=20261026c"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261026b"></script>
+    <script src="js/api-client.js?v=20261026c"></script>
     <script src="js/storage-service.js?v=20260820"></script>
-    <script src="js/excel-import-service.js?v=20261026b"></script>
-    <script src="js/data.js?v=20261026b"></script>
-    <script src="js/data-adapter.js?v=20261026b"></script>
-    <script src="js/auth.js?v=20261026b"></script>
+    <script src="js/excel-import-service.js?v=20261026c"></script>
+    <script src="js/data.js?v=20261026c"></script>
+    <script src="js/data-adapter.js?v=20261026c"></script>
+    <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
-    <script src="js/papierkorb.js?v=20261026b"></script>
-    <script src="js/app.js?v=20261026b"></script>
+    <script src="js/papierkorb.js?v=20261026c"></script>
+    <script src="js/app.js?v=20261026c"></script>
 </body>
 </html>
