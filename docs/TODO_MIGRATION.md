@@ -362,9 +362,13 @@ sudo chown -R www-data:www-data .
    - Icons/Bilder fuer Shop-Aktionen werden nicht angezeigt
    - Moeglicherweise Storage-Pfad Problem
 
-2. **Weitere SupabaseService Aufrufe**
-   - Es gibt noch ca. 90+ `SupabaseService` Aufrufe in `data-adapter.js`
-   - Diese muessen schrittweise auf ApiClient migriert werden
+2. ~~**Weitere SupabaseService Aufrufe**~~ — **erledigt am 26.10.2026**
+   - Nachgezaehlt: in `data-adapter.js` sind nur noch Kommentare
+     ("Verwende ApiClient statt SupabaseService"), keine Aufrufe.
+   - Die letzten fuenf echten Aufrufe standen in `public/js/migration.js` -
+     einem einmaligen Script, das von localStorage nach **Supabase**
+     migrierte, also in ein System, das es nicht mehr gibt. Es wurde von
+     nirgends aufgerufen und ist entfernt (in der Git-Historie nachlesbar).
 
 3. **v_heute_anwesend View**
    - View muss evtl. auf Server erstellt werden falls nicht vorhanden
