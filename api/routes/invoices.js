@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, nurZugewieseneRechnungen } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all invoices
@@ -14,6 +14,14 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
         // Soft Delete: geloeschte Zeilen (deleted_at gesetzt) nie ausliefern.
         // Siehe database/migrations/20261026_soft-delete-datev-invoices.sql
         const conditions = ['deleted_at IS NULL'];
+
+        // Workspace-Einstellung "nur zugewiesene Rechnungen": der Benutzer
+        // sieht nur Rechnungen mit Projekt. Bewusst hier und nicht im
+        // Frontend - eine Einschraenkung, die nur die Oberflaeche kennt,
+        // ist keine.
+        if (nurZugewieseneRechnungen(req)) {
+            conditions.push('project_id IS NOT NULL');
+        }
 
         if (project_id) {
             values.push(project_id);
@@ -56,7 +64,11 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
 router.get('/:id', requireAuth, requirePermission('rechnungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+        const nurMitProjekt = nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '';
+        const result = await pool.query(
+            `SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL${nurMitProjekt}`,
+            [req.params.id]
+        );
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Invoice not found' });
         }
@@ -104,7 +116,9 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
         values.push(req.params.id);
 
         const result = await pool.query(
-            `UPDATE invoices SET ${setClause} WHERE id = $${values.length} AND deleted_at IS NULL RETURNING *`,
+            `UPDATE invoices SET ${setClause} WHERE id = $${values.length} AND deleted_at IS NULL`
+            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + ' RETURNING *',
             values
         );
         if (result.rows.length === 0) {
@@ -129,7 +143,9 @@ router.post('/bulk-archive', requireAuth, requirePermission('rechnungen', 'write
     try {
         const placeholders = invoiceIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
-            `UPDATE invoices SET archived = $${invoiceIds.length + 1}, archived_at = $${invoiceIds.length + 2} WHERE id IN (${placeholders}) AND deleted_at IS NULL RETURNING id`,
+            `UPDATE invoices SET archived = $${invoiceIds.length + 1}, archived_at = $${invoiceIds.length + 2} WHERE id IN (${placeholders}) AND deleted_at IS NULL`
+            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + ' RETURNING id',
             [...invoiceIds, archived, archivedAt]
         );
 
@@ -157,8 +173,9 @@ router.post('/bulk-delete', requireAuth, requirePermission('rechnungen', 'delete
         const result = await pool.query(
             `UPDATE invoices
                 SET deleted_at = now(), deleted_by = $${invoiceIds.length + 1}
-              WHERE id IN (${placeholders}) AND deleted_at IS NULL
-          RETURNING id`,
+              WHERE id IN (${placeholders}) AND deleted_at IS NULL`
+            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + ' RETURNING id',
             [...invoiceIds, req.user?.id || null]
         );
 
@@ -176,8 +193,9 @@ router.delete('/:id', requireAuth, requirePermission('rechnungen', 'delete'), as
         const result = await pool.query(
             `UPDATE invoices
                 SET deleted_at = now(), deleted_by = $2
-              WHERE id = $1 AND deleted_at IS NULL
-          RETURNING *`,
+              WHERE id = $1 AND deleted_at IS NULL`
+            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + ' RETURNING *',
             [req.params.id, req.user?.id || null]
         );
         if (result.rows.length === 0) {

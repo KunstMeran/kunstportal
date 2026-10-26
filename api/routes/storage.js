@@ -34,7 +34,7 @@ const router = express.Router();
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
-const { requireAuth, requirePermission } = require("../middleware/auth");
+const { requireAuth, requirePermission, nurZugewieseneRechnungen } = require("../middleware/auth");
 
 const STORAGE_PATH = process.env.STORAGE_PATH || "/var/www/kunstmeran/storage";
 
@@ -136,6 +136,48 @@ function requirePermissionFuerOrdner(stufe) {
     };
 }
 
+/**
+ * Darf dieser Benutzer diese Rechnungsdatei sehen?
+ *
+ * Greift nur bei der Einstellung "nur zugewiesene Rechnungen" und nur im
+ * Ordner invoices. Ohne diese Pruefung waere die Einschraenkung in der
+ * Rechnungsliste wirkungslos: der Ordner listet die Dateinamen, und die
+ * PDFs enthalten mehr als die Liste - Adressen, Positionen,
+ * Bankverbindung.
+ *
+ * Eine Datei ist freigegeben, wenn es dazu eine nicht geloeschte
+ * Rechnung MIT Projekt gibt. Dateien ohne zugehoerige Rechnung bleiben
+ * gesperrt - lieber eine Verweigerung zu viel als eine zu wenig.
+ */
+async function rechnungsdateiFreigegeben(pool, ordner, dateiname) {
+    const result = await pool.query(
+        `SELECT 1
+           FROM invoices
+          WHERE deleted_at IS NULL
+            AND project_id IS NOT NULL
+            AND (file_name = $1 OR file_path = $2 OR file_path LIKE '%/' || $1)
+          LIMIT 1`,
+        [dateiname, `${ordner}/${dateiname}`]
+    );
+    return result.rows.length > 0;
+}
+
+/** Namen aller Dateien, die der Benutzer im Ordner invoices sehen darf. */
+async function freigegebeneRechnungsdateien(pool) {
+    const result = await pool.query(
+        `SELECT file_name, file_path
+           FROM invoices
+          WHERE deleted_at IS NULL AND project_id IS NOT NULL`
+    );
+
+    const namen = new Set();
+    for (const zeile of result.rows) {
+        if (zeile.file_name) namen.add(zeile.file_name);
+        if (zeile.file_path) namen.add(String(zeile.file_path).split("/").pop());
+    }
+    return namen;
+}
+
 /** Einheitliche Fehlerantwort. */
 function antworte(res, err, kontext) {
     if (err && err.status === 400) {
@@ -227,10 +269,18 @@ router.get("/:folder", requireAuth, requirePermissionFuerOrdner("read"), async (
             return res.json([]);
         }
 
-        const eintraege = fs.readdirSync(ordnerPfad, { withFileTypes: true });
+        let eintraege = fs.readdirSync(ordnerPfad, { withFileTypes: true })
+            .filter((e) => e.isFile());
+
+        // Einschraenkung "nur zugewiesene Rechnungen": nur Dateien zeigen,
+        // zu denen es eine Rechnung mit Projekt gibt.
+        if (req.params.folder === "invoices" && nurZugewieseneRechnungen(req)) {
+            const freigegeben = await freigegebeneRechnungsdateien(req.app.locals.pool);
+            eintraege = eintraege.filter((e) => freigegeben.has(e.name));
+        }
+
         res.json(
             eintraege
-                .filter((e) => e.isFile())
                 .map((e) => ({
                     name: e.name,
                     path: `${req.params.folder}/${e.name}`,
@@ -248,6 +298,16 @@ router.get("/:folder", requireAuth, requirePermissionFuerOrdner("read"), async (
 router.get("/:folder/:filename", requireAuth, requirePermissionFuerOrdner("read"), async (req, res) => {
     try {
         const name = pruefeSegment(req.params.filename, "Dateiname");
+
+        if (req.params.folder === "invoices" && nurZugewieseneRechnungen(req)) {
+            const erlaubt = await rechnungsdateiFreigegeben(req.app.locals.pool, req.params.folder, name);
+            if (!erlaubt) {
+                // Bewusst 404 und nicht 403: ein 403 wuerde bestaetigen,
+                // dass es die Datei gibt.
+                return res.status(404).json({ error: "File not found" });
+            }
+        }
+
         liefereDatei(res, sichererPfad(req.params.folder, name), name);
     } catch (err) {
         antworte(res, err, "GET storage/:folder/:filename");

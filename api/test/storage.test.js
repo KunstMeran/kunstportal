@@ -28,6 +28,7 @@ const WURZEL = fs.mkdtempSync(path.join(os.tmpdir(), 'storagetest-'));
 const SPEICHER = path.join(WURZEL, 'storage');
 fs.mkdirSync(path.join(SPEICHER, 'invoices'), { recursive: true });
 fs.writeFileSync(path.join(SPEICHER, 'invoices', 'rechnung.pdf'), '%PDF-1.4 testinhalt');
+fs.writeFileSync(path.join(SPEICHER, 'invoices', 'ohne-projekt.pdf'), '%PDF-1.4 vertraulich');
 
 // Die Datei, die ein Angreifer will: liegt NEBEN dem Speicherort,
 // so wie api/.env neben storage/ liegt.
@@ -43,12 +44,25 @@ let basis;
 // geprueft werden koennen.
 let rechte = { access_rechnungen: 'delete', access_projekte: 'delete', access_inventar: 'delete' };
 
+// Dateinamen, zu denen es eine Rechnung MIT Projekt gibt. Von den Tests
+// zur Einschraenkung "nur zugewiesene Rechnungen" gesetzt.
+let rechnungenMitProjekt = [];
+
 before(async () => {
     const app = express();
     app.locals.pool = {
-        query: async (sql) => {
+        query: async (sql, values) => {
             if (sql.includes('SELECT role FROM users')) return { rows: [{ role: 'user' }] };
             if (sql.includes('user_permissions')) return { rows: [rechte] };
+
+            // Einzelpruefung: ist DIESE Datei freigegeben?
+            if (sql.includes('file_name = $1')) {
+                return { rows: rechnungenMitProjekt.includes(values[0]) ? [{ treffer: 1 }] : [] };
+            }
+            // Liste aller freigegebenen Dateien
+            if (sql.includes('FROM invoices')) {
+                return { rows: rechnungenMitProjekt.map((n) => ({ file_name: n, file_path: `invoices/${n}` })) };
+            }
             return { rows: [] };
         }
     };
@@ -81,8 +95,7 @@ test('Ordner wird aufgelistet', async () => {
     const res = await fetch(`${basis}/storage/invoices`);
     assert.equal(res.status, 200);
     const liste = await res.json();
-    assert.equal(liste.length, 1);
-    assert.equal(liste[0].name, 'rechnung.pdf');
+    assert.deepEqual(liste.map((e) => e.name).sort(), ['ohne-projekt.pdf', 'rechnung.pdf']);
 });
 
 test('nicht vorhandene Datei: 404', async () => {
@@ -229,6 +242,55 @@ test('Ordner verlangen ihr jeweiliges Modul', async () => {
     try {
         assert.equal((await fetch(`${basis}/storage/invoices`)).status, 403);
         assert.equal((await fetch(`${basis}/storage/inventar`)).status, 200);
+    } finally {
+        rechte = vorher;
+    }
+});
+
+// ---------------------------------------------------------------------
+// "nur zugewiesene Rechnungen" (ergaenzt 26.10.2026)
+// ---------------------------------------------------------------------
+// Die Einschraenkung in der Rechnungsliste waere wirkungslos, wenn der
+// Dateiordner weiterhin alle Namen listet und jedes PDF ausliefert - das
+// PDF enthaelt mehr als die Listenzeile.
+
+test('eingeschraenkter Benutzer sieht nur die PDFs mit Projekt', async () => {
+    const vorherRechte = rechte;
+    const vorherListe = rechnungenMitProjekt;
+    rechte = { access_rechnungen: 'delete', rechnungen_nur_zugewiesene: true };
+    rechnungenMitProjekt = ['rechnung.pdf'];
+
+    try {
+        // Ordnerliste zeigt nur die freigegebene Datei
+        const liste = await (await fetch(`${basis}/storage/invoices`)).json();
+        assert.deepEqual(liste.map((e) => e.name), ['rechnung.pdf']);
+
+        // Freigegebene Datei kommt
+        const erlaubt = await fetch(`${basis}/storage/invoices/rechnung.pdf`);
+        assert.equal(erlaubt.status, 200);
+
+        // Die andere nicht - und zwar als 404, damit die Antwort nicht
+        // verraet, dass es sie gibt
+        const gesperrt = await fetch(`${basis}/storage/invoices/ohne-projekt.pdf`);
+        assert.equal(gesperrt.status, 404);
+        assert.ok(!(await gesperrt.text()).includes('vertraulich'));
+    } finally {
+        rechte = vorherRechte;
+        rechnungenMitProjekt = vorherListe;
+    }
+});
+
+test('ohne Einschraenkung bleiben alle PDFs erreichbar', async () => {
+    const vorher = rechte;
+    rechte = { access_rechnungen: 'delete', rechnungen_nur_zugewiesene: false };
+    try {
+        assert.equal((await fetch(`${basis}/storage/invoices/ohne-projekt.pdf`)).status, 200);
+
+        // Auf Enthaltensein pruefen, nicht auf eine feste Anzahl: der
+        // Upload-Test legt in demselben Ordner eine weitere Datei ab.
+        const namen = (await (await fetch(`${basis}/storage/invoices`)).json()).map((e) => e.name);
+        assert.ok(namen.includes('rechnung.pdf'));
+        assert.ok(namen.includes('ohne-projekt.pdf'));
     } finally {
         rechte = vorher;
     }

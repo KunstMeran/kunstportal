@@ -64,4 +64,31 @@ const requirePermission = (module, level = 'read') => {
     };
 };
 
-module.exports = { requireAuth, requirePermission };
+/**
+ * Gilt fuer diesen Benutzer die Einschraenkung "nur zugewiesene
+ * Rechnungen"?
+ *
+ * Die Einstellung steht pro Workspace (workspaces.rechnungen_nur_zugewiesene)
+ * und wird in der Sicht user_permissions mit BOOL_OR zusammengefasst -
+ * hat ein Benutzer mehrere Workspaces und einer davon vollen Zugriff,
+ * greift die Einschraenkung NICHT.
+ *
+ * Bedeutung (festgelegt am 26.10.2026): der Benutzer sieht nur
+ * Rechnungen, die einem Projekt zugeordnet sind. Rechnungen ohne Projekt
+ * - typischerweise Verwaltung, Honorare, Personal - bleiben verborgen.
+ *
+ * Bis dahin wurde die Einstellung zwar gespeichert und angezeigt, aber
+ * nirgends ausgewertet: weder im Backend noch im Frontend. Zwei
+ * Workspaces hatten sie aktiv und verliessen sich auf eine Begrenzung,
+ * die es nicht gab.
+ *
+ * Admins sind ausgenommen (middleware setzt dort is_admin und den Wert
+ * auf false).
+ *
+ * @param {object} req Request, nach requirePermission
+ * @returns {boolean}
+ */
+const nurZugewieseneRechnungen = (req) =>
+    Boolean(req.permissions && req.permissions.rechnungen_nur_zugewiesene);
+
+module.exports = { requireAuth, requirePermission, nurZugewieseneRechnungen };
