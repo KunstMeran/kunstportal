@@ -83,7 +83,7 @@ router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req
 });
 
 // GET /years - Alle verfügbaren Jahre (MUSS VOR /:id stehen!)
-router.get('/years', requireAuth, async (req, res) => {
+router.get('/years', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const result = await pool.query(

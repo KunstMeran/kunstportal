@@ -39,12 +39,16 @@ const storageRouter = require('../routes/storage');
 let server;
 let basis;
 
+// Von den Tests veraenderbar, damit auch fehlende Berechtigungen
+// geprueft werden koennen.
+let rechte = { access_rechnungen: 'delete', access_projekte: 'delete', access_inventar: 'delete' };
+
 before(async () => {
     const app = express();
     app.locals.pool = {
         query: async (sql) => {
             if (sql.includes('SELECT role FROM users')) return { rows: [{ role: 'user' }] };
-            if (sql.includes('user_permissions')) return { rows: [{ access_rechnungen: 'delete' }] };
+            if (sql.includes('user_permissions')) return { rows: [rechte] };
             return { rows: [] };
         }
     };
@@ -181,5 +185,51 @@ test('sichererPfad weist Ausbruchsversuche ab', () => {
         assert.throws(() => sichererPfad(ordner, ...rest),
             (err) => err.status === 400,
             `sichererPfad('${ordner}', '${rest.join("', '")}') haette werfen muessen`);
+    }
+});
+
+// ---------------------------------------------------------------------
+// Berechtigungen (ergaenzt 26.10.2026)
+// ---------------------------------------------------------------------
+// Vorher verlangten die lesenden Routen nur requireAuth. Ein Zugang mit
+// ausschliesslich Zeiterfassungsrechten konnte die Namen aller
+// Rechnungs-PDFs auslesen und sie herunterladen.
+
+test('ohne Rechnungsrecht: weder Liste noch Datei', async () => {
+    const vorher = rechte;
+    rechte = { access_zeiterfassung: 'delete' }; // nur Zeiterfassung
+    try {
+        const liste = await fetch(`${basis}/storage/invoices`);
+        assert.equal(liste.status, 403, 'Dateiliste darf nicht freigegeben sein');
+
+        const datei = await fetch(`${basis}/storage/invoices/rechnung.pdf`);
+        assert.equal(datei.status, 403);
+        assert.ok(!(await datei.text()).includes('testinhalt'));
+    } finally {
+        rechte = vorher;
+    }
+});
+
+test('Leserecht genuegt zum Ansehen, nicht zum Loeschen', async () => {
+    const vorher = rechte;
+    rechte = { access_rechnungen: 'read' };
+    try {
+        assert.equal((await fetch(`${basis}/storage/invoices/rechnung.pdf`)).status, 200);
+        assert.equal((await fetch(`${basis}/storage/invoices/rechnung.pdf`, { method: 'DELETE' })).status, 403);
+        assert.ok(fs.existsSync(path.join(SPEICHER, 'invoices', 'rechnung.pdf')));
+    } finally {
+        rechte = vorher;
+    }
+});
+
+test('Ordner verlangen ihr jeweiliges Modul', async () => {
+    const vorher = rechte;
+    // Nur Inventar: documents/inventar ja, invoices nein
+    rechte = { access_inventar: 'delete' };
+    try {
+        assert.equal((await fetch(`${basis}/storage/invoices`)).status, 403);
+        assert.equal((await fetch(`${basis}/storage/inventar`)).status, 200);
+    } finally {
+        rechte = vorher;
     }
 });

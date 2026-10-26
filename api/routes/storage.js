@@ -51,6 +51,22 @@ const ERLAUBTE_ORDNER = new Set([
 // Kein Schraegstrich, kein Backslash, kein Doppelpunkt.
 const ERLAUBTES_SEGMENT = /^[\w .-]+$/;
 
+// Welches Modul ein Ordner braucht.
+//
+// Bis zum 26.10.2026 verlangten die lesenden Routen nur requireAuth, also
+// gar keine Modulberechtigung. Ein Zugang mit ausschliesslich
+// Zeiterfassungsrechten konnte damit /storage/invoices aufrufen, die
+// Namen aller Rechnungs-PDFs auslesen und sie einzeln herunterladen.
+//
+// Die Zuordnung ist bewusst explizit: ein Ordner ohne Eintrag wird
+// abgewiesen, nicht durchgelassen.
+const ORDNER_MODUL = {
+    invoices:  'rechnungen',
+    costs:     'projekte',
+    inventar:  'inventar',
+    documents: 'inventar'   // documents/inventar/<id>/...
+};
+
 /**
  * Prueft ein einzelnes Pfadsegment.
  * @throws {Error} mit status 400
@@ -98,6 +114,26 @@ function sichererPfad(ordner, ...weitere) {
     }
 
     return ziel;
+}
+
+/**
+ * Prueft die Modulberechtigung passend zum angefragten Ordner.
+ *
+ * requirePermission() braucht den Modulnamen zum Zeitpunkt der
+ * Registrierung - hier steht er erst zur Laufzeit fest, weil er vom
+ * Ordner in der URL abhaengt. Deshalb diese Middleware, die
+ * requirePermission mit dem ermittelten Modul aufruft.
+ */
+function requirePermissionFuerOrdner(stufe) {
+    return (req, res, next) => {
+        const ordner = String(req.params.folder ?? '');
+        const modul = ORDNER_MODUL[ordner];
+
+        if (!modul) {
+            return res.status(400).json({ error: `Unbekannter Ordner: ${ordner}` });
+        }
+        return requirePermission(modul, stufe)(req, res, next);
+    };
 }
 
 /** Einheitliche Fehlerantwort. */
@@ -183,7 +219,7 @@ const upload = multer({
 // ---------------------------------------------------------------------
 // GET /:folder - Dateien eines Ordners auflisten
 // ---------------------------------------------------------------------
-router.get("/:folder", requireAuth, async (req, res) => {
+router.get("/:folder", requireAuth, requirePermissionFuerOrdner("read"), async (req, res) => {
     try {
         const ordnerPfad = sichererPfad(req.params.folder);
 
@@ -209,7 +245,7 @@ router.get("/:folder", requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------
 // GET /:folder/:filename
 // ---------------------------------------------------------------------
-router.get("/:folder/:filename", requireAuth, async (req, res) => {
+router.get("/:folder/:filename", requireAuth, requirePermissionFuerOrdner("read"), async (req, res) => {
     try {
         const name = pruefeSegment(req.params.filename, "Dateiname");
         liefereDatei(res, sichererPfad(req.params.folder, name), name);
@@ -221,7 +257,7 @@ router.get("/:folder/:filename", requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------
 // GET /:folder/:subfolder/:filename
 // ---------------------------------------------------------------------
-router.get("/:folder/:subfolder/:filename", requireAuth, async (req, res) => {
+router.get("/:folder/:subfolder/:filename", requireAuth, requirePermissionFuerOrdner("read"), async (req, res) => {
     try {
         const name = pruefeSegment(req.params.filename, "Dateiname");
         liefereDatei(res, sichererPfad(req.params.folder, req.params.subfolder, name), name);
@@ -233,7 +269,7 @@ router.get("/:folder/:subfolder/:filename", requireAuth, async (req, res) => {
 // ---------------------------------------------------------------------
 // POST /:folder - Datei hochladen
 // ---------------------------------------------------------------------
-router.post("/:folder", requireAuth, requirePermission("rechnungen", "write"), (req, res) => {
+router.post("/:folder", requireAuth, requirePermissionFuerOrdner("write"), (req, res) => {
     upload.single("file")(req, res, (err) => {
         if (err) {
             return antworte(res, err, "POST storage/:folder");
@@ -254,7 +290,7 @@ router.post("/:folder", requireAuth, requirePermission("rechnungen", "write"), (
 // ---------------------------------------------------------------------
 // DELETE /:folder/:filename
 // ---------------------------------------------------------------------
-router.delete("/:folder/:filename", requireAuth, requirePermission("rechnungen", "delete"), async (req, res) => {
+router.delete("/:folder/:filename", requireAuth, requirePermissionFuerOrdner("delete"), async (req, res) => {
     try {
         const name = pruefeSegment(req.params.filename, "Dateiname");
         const dateiPfad = sichererPfad(req.params.folder, name);
