@@ -5924,6 +5924,56 @@ const App = {
     },
 
     /**
+     * Art des Lieferanten gewechselt: Organisation <-> Privatperson
+     *
+     * Eine Privatperson hat keine Partita IVA, sondern eine
+     * Steuernummer (codice fiscale, 16 Zeichen aus Buchstaben und
+     * Ziffern). Das Pflichtfeld bleibt dasselbe - es ist der
+     * Schluessel, an dem die Buchungen haengen -, nur Beschriftung,
+     * Hinweis und erlaubtes Format wechseln.
+     *
+     * Die data-i18n-Schluessel werden mitgewechselt, nicht nur der
+     * Text: beim Sprachwechsel setzt i18n jeden Text aus dem
+     * Schluessel neu, und dann stuende dort wieder "Partita IVA".
+     */
+    supplierTypGewechselt: function() {
+        const typ = document.getElementById('supplier-typ').value;
+        const feld = document.getElementById('supplier-partita-iva');
+        const label = document.getElementById('supplier-steuerkennung-label');
+        const hinweis = document.getElementById('supplier-steuerkennung-hint');
+        const istPrivat = typ === 'privatperson';
+
+        const schluessel = istPrivat
+            ? { label: 'suppliers.steuernummer', hinweis: 'modals.steuernummerHint' }
+            : { label: 'suppliers.partitaIva', hinweis: 'modals.partitaIvaHint' };
+
+        label.setAttribute('data-i18n', schluessel.label);
+        hinweis.setAttribute('data-i18n', schluessel.hinweis);
+        if (typeof I18n !== 'undefined' && I18n.t) {
+            label.textContent = I18n.t(schluessel.label);
+            hinweis.textContent = I18n.t(schluessel.hinweis);
+        } else {
+            label.textContent = istPrivat ? 'Steuernummer *' : 'Partita IVA *';
+            hinweis.textContent = istPrivat
+                ? 'Pflichtfeld - Steuernummer (codice fiscale), 16 Zeichen'
+                : 'Pflichtfeld - Format: IT + 11 Ziffern';
+        }
+
+        if (istPrivat) {
+            // 11 bis 16 Zeichen: die Steuernummer einer natuerlichen
+            // Person hat 16, eine Partita IVA 11. Beides zulassen, weil
+            // auch Einzelunternehmer vorkommen, die beides haben.
+            feld.pattern = '[A-Za-z0-9]{11,16}';
+            feld.title = 'Steuernummer (codice fiscale), z. B. RSSMRA80A01H612K';
+            feld.placeholder = 'z. B. RSSMRA80A01H612K';
+        } else {
+            feld.pattern = '[A-Z]{2}[0-9]{11}|[0-9]{11}';
+            feld.title = 'Format: IT + 11 Ziffern (z.B. IT01234567890) oder 11 Ziffern';
+            feld.placeholder = 'z.B. IT01234567890';
+        }
+    },
+
+    /**
      * Zeigt das Formular für einen neuen Lieferanten
      */
     showNewSupplierForm: async function() {
@@ -5934,6 +5984,11 @@ const App = {
 
         // Partita IVA Feld aktivieren (bei neuem Lieferant editierbar)
         document.getElementById('supplier-partita-iva').disabled = false;
+
+        // Art zuruecksetzen - form.reset() setzt das Dropdown zurueck,
+        // aber nicht Beschriftung und Format dazu
+        document.getElementById('supplier-typ').value = 'organisation';
+        this.supplierTypGewechselt();
 
         // Checkbox zuruecksetzen
         document.getElementById('supplier-is-kursanbieter').checked = false;
@@ -5970,6 +6025,8 @@ const App = {
         document.getElementById('supplier-city').value = lieferant.city || '';
         document.getElementById('supplier-country').value = lieferant.country || 'IT';
         document.getElementById('supplier-is-kursanbieter').checked = lieferant.isKursanbieter || false;
+        document.getElementById('supplier-typ').value = lieferant.typ || 'organisation';
+        this.supplierTypGewechselt();
 
         // Ansprechperson-Dropdown befüllen
         await this.populateSupplierContactDropdown(lieferant.contactUserId);
@@ -6000,8 +6057,17 @@ const App = {
         const isEdit = document.getElementById('supplier-form-is-edit').value === 'true';
         const originalPartitaIva = document.getElementById('supplier-form-partita-iva-original').value;
 
+        const typ = document.getElementById('supplier-typ').value === 'privatperson'
+            ? 'privatperson' : 'organisation';
+        const steuerkennung = document.getElementById('supplier-partita-iva').value.trim().toUpperCase();
+
         const supplierData = {
-            partitaIva: document.getElementById('supplier-partita-iva').value.trim().toUpperCase(),
+            partitaIva: steuerkennung,
+            typ: typ,
+            // Bei einer Privatperson ist die Steuernummer der
+            // Schluessel; sie steht dann in beiden Spalten, damit
+            // codice_fiscale heisst, was darin steht.
+            codiceFiscale: typ === 'privatperson' ? steuerkennung : null,
             name: document.getElementById('supplier-name').value.trim(),
             fornitoreNr: document.getElementById('supplier-fornitore-nr').value.trim() || null,
             address: document.getElementById('supplier-address').value.trim() || null,
@@ -6011,9 +6077,14 @@ const App = {
             isKursanbieter: document.getElementById('supplier-is-kursanbieter').checked
         };
 
-        // Validierung: Partita IVA Pflichtfeld
+        // Validierung: Steuerkennung ist Pflichtfeld - bei einer
+        // Organisation die Partita IVA, bei einer Privatperson die
+        // Steuernummer. Ohne sie gibt es keinen Schluessel, an dem die
+        // Buchungen haengen koennen.
         if (!supplierData.partitaIva) {
-            this.showToast('error', 'Fehler', 'Partita IVA ist ein Pflichtfeld');
+            this.showToast('error', 'Fehler', typ === 'privatperson'
+                ? 'Steuernummer ist ein Pflichtfeld'
+                : 'Partita IVA ist ein Pflichtfeld');
             return;
         }
 
@@ -9399,7 +9470,12 @@ const App = {
                         ${Icons.edit}
                     </button>
                 </td>
-                <td>${l.partitaIva || '-'}</td>
+                <td>
+                    ${escapeHtml(l.partitaIva || '-')}
+                    ${l.typ === 'privatperson'
+                        ? '<div style="font-size: 0.7rem; color: #666;">Privatperson (Steuernummer)</div>'
+                        : ''}
+                </td>
                 <td style="font-size: 0.85rem; color: #666;">${adresse}</td>
                 <td>
                     ${contactDisplay}

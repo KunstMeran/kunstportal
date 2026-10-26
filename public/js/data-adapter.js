@@ -1794,6 +1794,11 @@ const SupabaseDataAdapter = {
                 country: s.country,
                 contactUserId: s.contact_user_id || null,
                 isKursanbieter: s.is_kursanbieter || false,
+                // typ: organisation | privatperson (20261026j).
+                // Zeilen von vor der Migration haben keinen Wert -
+                // sie sind Organisationen.
+                typ: s.typ || 'organisation',
+                codiceFiscale: s.codice_fiscale || null,
                 created_at: s.created_at || null,
                 created_by: s.created_by || null,
                 updated_at: s.updated_at || null,
@@ -1820,6 +1825,10 @@ const SupabaseDataAdapter = {
             if (updates.country !== undefined) supabaseUpdates.country = updates.country;
             if (updates.contactUserId !== undefined) supabaseUpdates.contact_user_id = updates.contactUserId;
             if (updates.isKursanbieter !== undefined) supabaseUpdates.is_kursanbieter = updates.isKursanbieter;
+            if (updates.typ !== undefined) {
+                supabaseUpdates.typ = updates.typ === 'privatperson' ? 'privatperson' : 'organisation';
+            }
+            if (updates.codiceFiscale !== undefined) supabaseUpdates.codice_fiscale = updates.codiceFiscale;
 
             // Audit-Trail hinzufügen
             supabaseUpdates = await this.addUpdateMetadata(supabaseUpdates);
@@ -1835,7 +1844,9 @@ const SupabaseDataAdapter = {
                 address: data.address,
                 city: data.city,
                 country: data.country,
-                contactUserId: data.contact_user_id || null
+                contactUserId: data.contact_user_id || null,
+                typ: data.typ || 'organisation',
+                codiceFiscale: data.codice_fiscale || null
             };
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Lieferanten:', error);
@@ -1849,9 +1860,14 @@ const SupabaseDataAdapter = {
      */
     async addSupplier(supplierData) {
         try {
-            // Partita IVA validieren
+            // Steuerkennung validieren: bei einer Organisation die
+            // Partita IVA, bei einer Privatperson die Steuernummer.
+            // Beides steht in partita_iva - das ist der Schluessel, an
+            // dem datev_bookings und invoices haengen.
             if (!supplierData.partitaIva || supplierData.partitaIva.trim() === '') {
-                throw new Error('Partita IVA ist ein Pflichtfeld');
+                throw new Error(supplierData.typ === 'privatperson'
+                    ? 'Steuernummer ist ein Pflichtfeld'
+                    : 'Partita IVA ist ein Pflichtfeld');
             }
 
             let insertData = {
@@ -1862,7 +1878,9 @@ const SupabaseDataAdapter = {
                 city: supplierData.city || null,
                 country: supplierData.country || 'IT',
                 contact_user_id: supplierData.contactUserId || null,
-                is_kursanbieter: supplierData.isKursanbieter || false
+                is_kursanbieter: supplierData.isKursanbieter || false,
+                typ: supplierData.typ === 'privatperson' ? 'privatperson' : 'organisation',
+                codice_fiscale: supplierData.codiceFiscale || null
             };
 
             // Audit-Trail hinzufügen
@@ -1880,13 +1898,17 @@ const SupabaseDataAdapter = {
                     address: data.address,
                     city: data.city,
                     country: data.country,
-                    contactUserId: data.contact_user_id || null
+                    contactUserId: data.contact_user_id || null,
+                    typ: data.typ || 'organisation',
+                    codiceFiscale: data.codice_fiscale || null
                 };
             } catch (apiError) {
                 // Duplikat-Fehler behandeln
                 const errMsg = apiError.message || '';
                 if (errMsg.includes('duplicate') || errMsg.includes('23505') || errMsg.includes('unique')) {
-                    throw new Error('Ein Lieferant mit dieser Partita IVA existiert bereits');
+                    throw new Error(insertData.typ === 'privatperson'
+                        ? 'Ein Lieferant mit dieser Steuernummer existiert bereits'
+                        : 'Ein Lieferant mit dieser Partita IVA existiert bereits');
                 }
                 throw apiError;
             }
