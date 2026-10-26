@@ -19,7 +19,8 @@ const {
     berechneChecksumme,
     ermittleStatus,
     baseline,
-    migriere
+    migriere,
+    markiere
 } = require('../scripts/migrate');
 
 /** Temporaerer Migrationsordner mit vorgegebenen Dateien. */
@@ -167,4 +168,89 @@ test('Fehler rollt die betroffene Migration zurueck und bricht ab', async () => 
     assert.deepEqual(client.eintraege.map((e) => e.filename), ['001_ok.sql']);
     assert.ok(client.statements.includes('ROLLBACK'));
     assert.ok(!client.statements.some((s) => s.includes('CREATE TABLE c')));
+});
+
+// ---------------------------------------------------------------------
+// --mark: von Hand eingespielte Migrationen vermerken
+// ---------------------------------------------------------------------
+//
+// Am 26.10.2026 waren zwei Migrationen per psql als postgres eingespielt,
+// bevor es diesen Runner gab. --status zeigte sie als "offen", und
+// "npm run migrate" hat versucht, sie erneut auszufuehren - was mit
+// "must be owner of table datev_bookings" abbrach, weil der
+// Anwendungsbenutzer die Tabelle nicht besitzt.
+//
+// --mark vermerkt genau diese Dateien, ohne sie auszufuehren.
+
+test('mark vermerkt nur die genannten Dateien und fuehrt nichts aus', async () => {
+    const dir = temporaererOrdner({
+        'a.sql': 'CREATE TABLE a (id int);',
+        'b.sql': 'CREATE TABLE b (id int);',
+        'c.sql': 'CREATE TABLE c (id int);'
+    });
+    const client = stubClient();
+
+    const markiert = await markiere(client, ['a.sql', 'c.sql'], dir, () => {});
+
+    assert.deepEqual(markiert, ['a.sql', 'c.sql']);
+    assert.deepEqual(client.eintraege.map((e) => e.filename), ['a.sql', 'c.sql']);
+
+    // Der Inhalt darf nicht abgesetzt worden sein.
+    const abgesetzt = client.statements.join('\n');
+    assert.ok(!abgesetzt.includes('CREATE TABLE a'), 'der Inhalt wurde ausgefuehrt');
+    assert.ok(!abgesetzt.includes('CREATE TABLE c'), 'der Inhalt wurde ausgefuehrt');
+
+    // Und b.sql bleibt offen - im Unterschied zu --baseline.
+    const status = await ermittleStatus(client, dir);
+    assert.deepEqual(status.offen, ['b.sql'],
+        'mark hat mehr markiert als verlangt');
+});
+
+test('mark vermerkt die Checksumme, damit --status nicht abweicht', async () => {
+    const dir = temporaererOrdner({ 'a.sql': 'CREATE TABLE a (id int);' });
+    const client = stubClient();
+
+    await markiere(client, ['a.sql'], dir, () => {});
+
+    const status = await ermittleStatus(client, dir);
+    assert.deepEqual(status.abweichend, [],
+        'die Checksumme fehlt oder passt nicht - --status meldet eine Abweichung');
+    assert.deepEqual(status.eingespielt, ['a.sql']);
+});
+
+test('mark auf eine schon vermerkte Datei ist harmlos', async () => {
+    const dir = temporaererOrdner({ 'a.sql': 'CREATE TABLE a (id int);' });
+    const client = stubClient();
+
+    await markiere(client, ['a.sql'], dir, () => {});
+    const zweites = await markiere(client, ['a.sql'], dir, () => {});
+
+    assert.deepEqual(zweites, [], 'die Datei wurde doppelt vermerkt');
+    assert.equal(client.eintraege.length, 1, 'doppelter Eintrag in schema_migrations');
+});
+
+test('mark auf eine unbekannte Datei bricht ab statt sie zu erfinden', async () => {
+    // Sonst steht ein Dateiname in schema_migrations, zu dem es keine
+    // Datei gibt - --status meldet ihn danach als "verwaist".
+    const dir = temporaererOrdner({ 'a.sql': 'CREATE TABLE a (id int);' });
+    const client = stubClient();
+
+    await assert.rejects(
+        () => markiere(client, ['gibtsnicht.sql'], dir, () => {}),
+        /nicht gefunden/
+    );
+    assert.equal(client.eintraege.length, 0);
+});
+
+test('MIGRATE_DATABASE_URL ist dokumentiert und wird ausgewertet', () => {
+    // Die Variable ist der Weg, den Runner mit DDL-Rechten zu starten.
+    // Ohne sie bleibt nur Handarbeit per psql - und genau daraus ist der
+    // auseinandergelaufene Stand vom 26.10.2026 entstanden.
+    const quelle = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'migrate.js'), 'utf8');
+    assert.ok(quelle.includes('process.env.MIGRATE_DATABASE_URL'),
+        'MIGRATE_DATABASE_URL wird nicht ausgewertet');
+    assert.ok(quelle.includes('connectionString: process.env.MIGRATE_DATABASE_URL'),
+        'die Variable wird nicht als Verbindungszeichenfolge benutzt');
+    assert.ok(quelle.includes('must be owner of table'),
+        'der Fehlerfall, der dazu gefuehrt hat, ist nicht dokumentiert');
 });

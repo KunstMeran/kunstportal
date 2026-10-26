@@ -19,6 +19,29 @@
 //                               auf dem bestehenden Server.
 //   npm run migrate             Alle offenen Dateien ausfuehren,
 //                               alphabetisch, jede in einer Transaktion.
+//   npm run migrate -- --mark <datei> [...]
+//                               Einzelne Dateien als eingespielt
+//                               vermerken, OHNE sie auszufuehren. Fuer
+//                               Migrationen, die von Hand per psql
+//                               gelaufen sind.
+//
+// Rechte
+// ------
+// ALTER TABLE, CREATE TRIGGER und DROP INDEX darf nur der Eigentuemer
+// der Tabelle. Der Anwendungsbenutzer aus api/.env ist das in der Regel
+// nicht - dann bricht eine Migration mit
+//
+//     must be owner of table <name>
+//
+// ab (ohne Schaden, die Transaktion wird zurueckgerollt). Fuer solche
+// Migrationen braucht der Runner eine Verbindung mit ausreichenden
+// Rechten. Dafuer gibt es MIGRATE_DATABASE_URL:
+//
+//     MIGRATE_DATABASE_URL="postgresql:///kunstmeran?host=/var/run/postgresql" \
+//       node scripts/migrate.js
+//
+// Ist die Variable gesetzt, wird sie anstelle der DB_*-Werte aus .env
+// benutzt. Siehe scripts/server/README-migrationen.md.
 //
 // Wichtig:
 //   - Vor "npm run migrate" immer ein Backup ziehen
@@ -113,6 +136,53 @@ async function baseline(client, dir = MIGRATIONS_DIR) {
 }
 
 /**
+ * Vermerkt einzelne Dateien als eingespielt, ohne sie auszufuehren.
+ *
+ * Gedacht fuer Migrationen, die von Hand per psql gelaufen sind - sonst
+ * wuerde der Runner sie erneut ausfuehren. Genau das ist am 26.10.2026
+ * passiert: zwei Migrationen wurden als postgres eingespielt, bevor es
+ * den Runner gab, und standen danach als "offen" in der Liste.
+ *
+ * Im Unterschied zu --baseline wirkt das nur auf die genannten Dateien.
+ * baseline markiert alles und ist deshalb nur beim erstmaligen
+ * Einfuehren richtig.
+ *
+ * @param {object} client
+ * @param {string[]} dateien Dateinamen, nicht Pfade
+ */
+async function markiere(client, dateien, dir = MIGRATIONS_DIR, log = console.log) {
+    await client.query(TABELLE_SQL);
+
+    const vorhanden = new Set(ermittleDateien(dir));
+    // Dieselbe Abfrageform wie ermittleStatus - sonst muss jeder
+    // Aufrufer (und jeder Test-Stub) zwei Varianten kennen.
+    const res = await client.query('SELECT filename, checksum FROM schema_migrations');
+    const schonVermerkt = new Set(res.rows.map((r) => r.filename));
+
+    const markiert = [];
+
+    for (const datei of dateien) {
+        if (!vorhanden.has(datei)) {
+            throw new Error(`Datei nicht gefunden: ${datei}`);
+        }
+        if (schonVermerkt.has(datei)) {
+            log(`   schon vermerkt  ${datei}`);
+            continue;
+        }
+
+        const inhalt = fs.readFileSync(path.join(dir, datei), 'utf8');
+        await client.query(
+            'INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)',
+            [datei, berechneChecksumme(inhalt)]
+        );
+        log(`   vermerkt        ${datei}`);
+        markiert.push(datei);
+    }
+
+    return markiert;
+}
+
+/**
  * Fuehrt alle offenen Migrationen aus - jede in eigener Transaktion,
  * damit ein Fehler die vorherigen nicht zurueckrollt und der Stand in
  * schema_migrations korrekt bleibt.
@@ -158,13 +228,24 @@ async function main() {
     require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
     const { Client } = require('pg');
 
-    const client = new Client({
-        host: process.env.DB_HOST,
-        port: process.env.DB_PORT,
-        database: process.env.DB_NAME,
-        user: process.env.DB_USER,
-        password: process.env.DB_PASSWORD
-    });
+    // MIGRATE_DATABASE_URL hat Vorrang. Damit laesst sich der Runner mit
+    // einer Verbindung starten, die DDL-Rechte hat, ohne die
+    // Anwendungszugangsdaten in .env anzufassen.
+    const client = process.env.MIGRATE_DATABASE_URL
+        ? new Client({ connectionString: process.env.MIGRATE_DATABASE_URL })
+        : new Client({
+            host: process.env.DB_HOST,
+            port: process.env.DB_PORT,
+            database: process.env.DB_NAME,
+            user: process.env.DB_USER,
+            password: process.env.DB_PASSWORD
+        });
+
+    if (process.env.MIGRATE_DATABASE_URL) {
+        // Ohne diesen Hinweis ist nicht erkennbar, gegen welche
+        // Verbindung gearbeitet wurde.
+        console.log('Verbindung aus MIGRATE_DATABASE_URL');
+    }
 
     await client.connect();
 
@@ -181,6 +262,13 @@ async function main() {
         } else if (modus === '--baseline') {
             const markiert = await baseline(client);
             console.log(`${markiert.length} Datei(en) als eingespielt markiert (nicht ausgefuehrt).`);
+        } else if (modus === '--mark') {
+            const dateien = process.argv.slice(3);
+            if (dateien.length === 0) {
+                throw new Error('--mark braucht mindestens einen Dateinamen');
+            }
+            const markiert = await markiere(client, dateien);
+            console.log(`${markiert.length} Datei(en) als eingespielt vermerkt (nicht ausgefuehrt).`);
         } else {
             await migriere(client);
         }
@@ -197,6 +285,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+    markiere,
     ermittleDateien,
     berechneChecksumme,
     ermittleStatus,

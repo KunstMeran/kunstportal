@@ -1,0 +1,143 @@
+# Migrationen einspielen
+
+Kurzfassung für den Normalfall:
+
+```bash
+cd /var/www/kunstmeran/app && git pull
+cd api
+npm test                    # erst wenn die Tests durch sind
+./../scripts/server/backup.sh   # oder der Cron-Stand von heute Nacht
+npm run migrate:status      # was ist offen?
+npm run migrate
+pm2 restart kunstmeran-api
+```
+
+Jede Migration läuft in ihrer eigenen Transaktion. Bricht eine ab, ist
+sie vollständig zurückgerollt und **nicht** als eingespielt vermerkt –
+der Stand bleibt also sauber, und die vorherigen Migrationen bleiben
+eingespielt.
+
+---
+
+## Rechte: "must be owner of table"
+
+```
+Fehler: Migration 20261026_... fehlgeschlagen: must be owner of table datev_bookings
+```
+
+`ALTER TABLE`, `CREATE TRIGGER`, `DROP INDEX` und `ALTER COLUMN` darf in
+PostgreSQL nur der **Eigentümer** der Tabelle. Der Anwendungsbenutzer aus
+`api/.env` ist das nicht – ihm wurden seine Rechte per `GRANT` gegeben.
+Solche Migrationen brauchen deshalb eine Verbindung mit mehr Rechten.
+
+### Weg 1: Runner mit eigener Verbindung (bevorzugt)
+
+```bash
+cd /var/www/kunstmeran/app/api
+sudo -u postgres \
+  MIGRATE_DATABASE_URL="postgresql:///kunstmeran?host=/var/run/postgresql" \
+  node scripts/migrate.js
+```
+
+`MIGRATE_DATABASE_URL` hat Vorrang vor den `DB_*`-Werten aus `.env`. Die
+Form ohne Host-Angabe nutzt den Unix-Socket, dort greift Peer-Auth –
+deshalb kein Passwort nötig, und deshalb muss es `sudo -u postgres` sein.
+
+`.env` wird dabei nicht gebraucht und auch nicht gelesen (der Benutzer
+`postgres` darf sie wegen `chmod 640` ohnehin nicht lesen – das ist
+richtig so).
+
+### Weg 2: von Hand, dann vermerken
+
+Wenn Weg 1 scheitert (kein `node` im Pfad von `postgres`, Verzeichnis
+nicht lesbar):
+
+```bash
+sudo -u postgres psql -d kunstmeran \
+  -v ON_ERROR_STOP=1 \
+  -f /var/www/kunstmeran/app/database/migrations/<datei>.sql
+```
+
+**Danach unbedingt vermerken**, sonst versucht der Runner es beim
+nächsten Mal erneut:
+
+```bash
+cd /var/www/kunstmeran/app/api
+npm run migrate -- --mark <datei>.sql
+```
+
+`--mark` schreibt nur den Eintrag mit Checksumme, es führt nichts aus.
+Genau dieser Schritt ist am 26.10.2026 vergessen worden: zwei
+Migrationen liefen per psql, bevor es den Runner gab, und standen danach
+als "offen" in der Liste.
+
+> `--mark` ist nicht `--baseline`. `--baseline` markiert **alle**
+> vorhandenen Dateien und ist nur beim erstmaligen Einführen richtig.
+
+---
+
+## Neue Tabellen brauchen GRANTs
+
+Wird eine Tabelle als `postgres` angelegt, gehört sie `postgres`. Ein
+früher einmal erteiltes
+
+```sql
+GRANT ALL ON ALL TABLES IN SCHEMA public TO kunstmeran;
+```
+
+gilt **nur für die damals vorhandenen** Tabellen, nicht für später
+angelegte. Eine neue Tabelle ist für die Anwendung dann unsichtbar, und
+der Fehler zeigt sich erst, wenn jemand die Funktion benutzt:
+
+```
+permission denied for table <name>
+```
+
+Deshalb gehört in jede Migration, die eine Tabelle oder eine Sequenz
+anlegt, ein ausdrücklicher GRANT – siehe
+`20261026g_rechte-nachziehen.sql` als Vorlage.
+
+Dauerhaft lösen lässt sich das mit Default-Privilegien:
+
+```sql
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO kunstmeran;
+ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
+    GRANT USAGE, SELECT ON SEQUENCES TO kunstmeran;
+```
+
+Das wirkt für alles, was `postgres` ab dann anlegt. Für Objekte, die ein
+anderer Benutzer anlegt, braucht es einen eigenen Block – die
+Default-Privilegien hängen am erzeugenden Benutzer, nicht an der
+Datenbank.
+
+---
+
+## Vor dem Einspielen prüfen
+
+```bash
+npm run migrate:status
+```
+
+Vier Zustände:
+
+| Anzeige      | Bedeutung                                                  |
+|--------------|------------------------------------------------------------|
+| `offen`      | wird beim nächsten `npm run migrate` ausgeführt             |
+| `ABWEICHUNG` | Datei nach dem Einspielen geändert – nicht korrigieren, neue Migration schreiben |
+| `verwaist`   | in der Datenbank vermerkt, Datei fehlt – meist ein unvollständiger `git pull` |
+| (nichts)     | eingespielt                                                 |
+
+## Neue Migrationen schreiben
+
+- Dateiname mit `JJJJMMTT`-Präfix, damit die alphabetische Reihenfolge
+  der zeitlichen entspricht. Bei mehreren am selben Tag: `b`, `c`, `d`.
+- `BEGIN;` / `COMMIT;` setzen.
+- Wiederholbar schreiben: `IF NOT EXISTS`, `CREATE OR REPLACE`,
+  `DROP TRIGGER IF EXISTS` vor `CREATE TRIGGER`, und Fremdschlüssel
+  gegen `pg_constraint` prüfen. Ein zweiter Lauf soll fehlerfrei
+  durchlaufen und nichts verändern.
+- Bei neuen Tabellen die GRANTs nicht vergessen (siehe oben).
+- Oben hinschreiben, **warum** die Migration existiert – welches
+  Fehlerbild sie behebt. Das ist in sechs Monaten mehr wert als die
+  Beschreibung, was sie tut.
