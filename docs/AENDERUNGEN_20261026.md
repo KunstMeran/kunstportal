@@ -225,6 +225,21 @@ cd /var/www/kunstmeran/app
 git pull
 cd api && sudo npm install     # zieht jose@6.1.0
 
+#    WICHTIG bei Frontend-Aenderungen: Versionsparameter hochzaehlen.
+#    public/app.html und public/index.html haengen an jede lokale
+#    Script-Einbindung ein ?v=<datum>. Ohne Hochzaehlen holen Browser
+#    die zwischengespeicherte alte Fassung, und die Aenderung erreicht
+#    nur, wer zufaellig mit Strg+F5 neu laedt.
+#
+#    Das ist kein Schoenheitsfehler: als auth.js am 26.10.2026 auf die
+#    serverseitige Token-Pruefung umgebaut wurde, konnte sich mit einer
+#    alten gecachten Fassung niemand mehr anmelden - kein ID-Token im
+#    Request, 401, und ohne erkennbaren Grund.
+#
+#    Ein Test (api/test/cache-versionen.test.js) prueft, DASS ein
+#    Parameter vorhanden ist. Ob er nach einer Aenderung hochgezaehlt
+#    wurde, kann er nicht wissen - das bleibt dieser Schritt hier.
+
 # 4) Neustart
 pm2 restart kunstmeran-api
 pm2 list
@@ -251,6 +266,22 @@ npm run migrate:baseline
 npm run migrate:status     # danach: 0 offen
 ```
 
+### Frontend-Aenderungen: Versionsparameter
+
+Geaenderte Datei unter `public/js/` → in `public/app.html` und, falls
+dort eingebunden, in `public/index.html` den Parameter hochzaehlen:
+
+```html
+<script src="js/app.js?v=20261026"></script>
+```
+
+Betroffen sind alle lokalen Einbindungen. `index.html` hatte bis zum
+26.10.2026 gar keine Parameter — das ist behoben, aber beim Hinzufuegen
+neuer Scripts daran denken.
+
+Pruefen laesst sich das Ergebnis in der Browser-Konsole: dort steht
+hinter jedem geladenen Script die Version, mit der es geholt wurde.
+
 ### Was beim Deployment schiefgegangen ist
 
 Zur Warnung für das nächste Mal:
@@ -261,6 +292,7 @@ Zur Warnung für das nächste Mal:
 | `sudo chown -R www-data:www-data` auf dem Klon | `.env` für den Dienstbenutzer unlesbar, dotenv scheitert still; zusätzlich `git pull` nur noch mit sudo | Besitzer `kunstmeran:www-data`, Caddy braucht nur Leserechte über die Gruppe |
 | `sudo pm2 restart` | startete einen zweiten, leeren pm2-Daemon unter root | pm2 ohne sudo, als der User, dem der Prozess gehört |
 | Statuscode statt Inhalt geprüft (`curl -o /dev/null`) | SPA-Fallback als `.git`-Exposure fehlinterpretiert | Bei SPA-Fallback immer den Rumpf ansehen |
+| Versionsparameter der Frontend-Dateien nicht hochgezählt | Änderungen hätten nur Nutzer mit Strg+F5 erreicht; mit alter `auth.js` im Cache wäre keine Anmeldung mehr möglich gewesen | Bei jeder Änderung unter `public/js/` den Parameter in beiden HTML-Dateien mitziehen |
 
 ### Rollback
 
