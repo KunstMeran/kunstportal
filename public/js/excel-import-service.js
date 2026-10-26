@@ -233,6 +233,33 @@ const ExcelImportService = {
             onProgress(60, `${bookingsToImport.length} neue Buchungen werden importiert...`);
 
             // ============================================
+            // Importlauf eroeffnen
+            // ============================================
+            // Der Import laeuft in Bloecken zu 100, bei Fehlern zusaetzlich
+            // einzeln. Damit das EIN Lauf bleibt, wird er hier einmal
+            // eroeffnet und seine ID an jede Buchung geschrieben - so
+            // traegt sie jeder Weg mit, ohne dass die Routen etwas davon
+            // wissen muessen.
+            //
+            // Schlaegt das Eroeffnen fehl, laeuft der Import trotzdem
+            // weiter: lieber ein Import ohne Lauf-Zuordnung als gar keiner.
+            let importLaufId = null;
+            try {
+                const jetzt = new Date();
+                const lauf = await ApiClient.importLaufEroeffnen({
+                    quelle: 'datev',
+                    datei: file.name,
+                    jahr: jetzt.getFullYear(),
+                    monat: jetzt.getMonth() + 1
+                });
+                importLaufId = lauf.id;
+                bookingsToImport.forEach(b => { b.import_id = importLaufId; });
+                console.log('Importlauf eroeffnet:', importLaufId);
+            } catch (laufFehler) {
+                console.warn('Importlauf konnte nicht eroeffnet werden:', laufFehler);
+            }
+
+            // ============================================
             // SCHRITT 5: Import in Supabase (Chunk-weise)
             // ============================================
             if (bookingsToImport.length === 0) {
@@ -302,6 +329,17 @@ const ExcelImportService = {
                 }
             }
 
+            // Lauf abschliessen. Bleibt das aus (Abbruch, Browser zu),
+            // ist der Lauf in der Uebersicht ohne Abschluss sichtbar und
+            // laesst sich trotzdem zurueckdrehen.
+            if (importLaufId) {
+                try {
+                    await ApiClient.importLaufAbschliessen(importLaufId, successCount);
+                } catch (abschlussFehler) {
+                    console.warn('Importlauf konnte nicht abgeschlossen werden:', abschlussFehler);
+                }
+            }
+
             onProgress(100, 'Import abgeschlossen');
 
             console.log(`✅ ${successCount} Buchungen erfolgreich importiert`);
@@ -315,6 +353,7 @@ const ExcelImportService = {
                 skipped: skippedRows.length,
                 skippedRows: skippedRows,
                 excelTotal: totalRows,
+                importLaufId: importLaufId,
                 errors: importErrors.length > 0 ? importErrors : undefined,
                 message: `${successCount} Buchungen importiert, ${skippedRows.length} übersprungen`
             };

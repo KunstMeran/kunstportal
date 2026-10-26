@@ -100,6 +100,7 @@ const Papierkorb = {
 
         try {
             await Promise.all([
+                this.ladeImporte(),
                 this.ladeBereich('datev'),
                 this.ladeBereich('rechnungen')
             ]);
@@ -212,6 +213,154 @@ const Papierkorb = {
     // -----------------------------------------------------------------
     // Wiederherstellen
     // -----------------------------------------------------------------
+
+    // -----------------------------------------------------------------
+    // Importlaeufe
+    // -----------------------------------------------------------------
+
+    async ladeImporte() {
+        const container = document.getElementById('papierkorb-importe');
+        const abschnitt = document.getElementById('papierkorb-abschnitt-importe');
+        if (!container) return;
+
+        container.replaceChildren(this.el('p', I18n.t('trash.loading'), 'text-muted'));
+
+        let laeufe;
+        try {
+            laeufe = await ApiClient.getImportLaeufe();
+        } catch (error) {
+            if (String(error.message).includes('permission')) {
+                if (abschnitt) abschnitt.classList.add('hidden');
+                return;
+            }
+            container.replaceChildren(this.el('p', I18n.t('trash.loadError'), 'text-danger'));
+            console.error('Importlaeufe laden:', error);
+            return;
+        }
+
+        if (abschnitt) abschnitt.classList.remove('hidden');
+
+        if (!Array.isArray(laeufe) || laeufe.length === 0) {
+            container.replaceChildren(this.el('p', I18n.t('trash.noImports'), 'text-muted'));
+            return;
+        }
+
+        container.replaceChildren(this.baueImportTabelle(laeufe));
+    },
+
+    /** Status eines Laufs in Worten */
+    importStatus(lauf) {
+        if (lauf.rueckgaengig_at) return I18n.t('trash.statusUndone');
+        if (!lauf.abgeschlossen_at) return I18n.t('trash.statusAborted');
+        return I18n.t('trash.statusDone');
+    },
+
+    baueImportTabelle(laeufe) {
+        const tabelle = this.el('table', null, 'data-table');
+        const kopf = this.el('thead');
+        const kopfZeile = this.el('tr');
+
+        [
+            I18n.t('trash.col.file'),
+            I18n.t('trash.col.started'),
+            I18n.t('trash.col.startedBy'),
+            I18n.t('trash.col.active'),
+            I18n.t('trash.col.inTrash'),
+            I18n.t('trash.col.status'),
+            I18n.t('trash.col.action')
+        ].forEach((text) => kopfZeile.appendChild(this.el('th', text)));
+
+        kopf.appendChild(kopfZeile);
+        tabelle.appendChild(kopf);
+
+        const koerper = this.el('tbody');
+
+        laeufe.forEach((lauf) => {
+            const tr = this.el('tr');
+            tr.appendChild(this.el('td', lauf.datei || '-'));
+            tr.appendChild(this.el('td', this.datumZeit(lauf.gestartet_at)));
+            tr.appendChild(this.el('td', lauf.gestartet_von_name || ''));
+            tr.appendChild(this.el('td', lauf.aktiv, 'text-right'));
+            tr.appendChild(this.el('td', lauf.geloescht, 'text-right'));
+            tr.appendChild(this.el('td', this.importStatus(lauf)));
+
+            const aktionZelle = this.el('td');
+            const zurueckgedreht = !!lauf.rueckgaengig_at;
+
+            // Nichts anzubieten, wenn der Lauf leer ist
+            if (Number(lauf.gesamt) > 0) {
+                const knopf = this.el(
+                    'button',
+                    zurueckgedreht ? I18n.t('trash.redoRun') : I18n.t('trash.undoRun'),
+                    'btn btn-sm'
+                );
+                knopf.type = 'button';
+                knopf.addEventListener('click', () => this.frageNach(aktionZelle, knopf, lauf, zurueckgedreht));
+                aktionZelle.appendChild(knopf);
+            }
+
+            tr.appendChild(aktionZelle);
+            koerper.appendChild(tr);
+        });
+
+        tabelle.appendChild(koerper);
+        return tabelle;
+    },
+
+    /**
+     * Zweistufige Bestaetigung direkt in der Zelle.
+     * Ein Lauf kann hunderte Buchungen betreffen - das soll nicht mit
+     * einem einzelnen Klick passieren. Bewusst kein confirm(): das
+     * blockiert die Seite und sieht aus wie eine Browsermeldung.
+     */
+    frageNach(zelle, knopf, lauf, zurueckgedreht) {
+        knopf.remove();
+
+        const frage = this.el('span', I18n.t(zurueckgedreht ? 'trash.confirmRedo' : 'trash.confirmUndo'));
+        frage.style.marginRight = '0.5rem';
+
+        const ja = this.el('button', I18n.t('trash.yes'), 'btn btn-sm');
+        ja.type = 'button';
+        const nein = this.el('button', I18n.t('trash.cancel'), 'btn btn-sm');
+        nein.type = 'button';
+        nein.style.marginLeft = '0.25rem';
+
+        ja.addEventListener('click', () => this.importAktion(lauf, zurueckgedreht, zelle));
+        nein.addEventListener('click', () => {
+            zelle.replaceChildren(knopf);
+        });
+
+        zelle.replaceChildren(frage, ja, nein);
+    },
+
+    async importAktion(lauf, zurueckgedreht, zelle) {
+        zelle.replaceChildren(this.el('span', I18n.t('trash.working'), 'text-muted'));
+
+        try {
+            const ergebnis = zurueckgedreht
+                ? await ApiClient.importLaufWiederherstellen(lauf.id)
+                : await ApiClient.importLaufRueckgaengig(lauf.id);
+
+            const anzahl = ergebnis.zurueckgedreht ?? ergebnis.wiederhergestellt ?? 0;
+            this.melden(
+                'success',
+                I18n.t(zurueckgedreht ? 'trash.redone' : 'trash.undone'),
+                I18n.t('trash.affected', { anzahl })
+            );
+
+            if (typeof DataManager !== 'undefined' && typeof DataManager.clearCache === 'function') {
+                DataManager.clearCache();
+            }
+
+            // Komplett neu laden - der Lauf und beide Listen aendern sich
+            this.laedt = false;
+            await this.laden();
+        } catch (error) {
+            this.melden('error', I18n.t('trash.restoreError'), error.message || '');
+            this.laedt = false;
+            await this.laden();
+        }
+    },
 
     async wiederherstellen(bereich, zeile, tr, knopf) {
         knopf.disabled = true;

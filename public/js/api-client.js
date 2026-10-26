@@ -286,6 +286,42 @@ const ApiClient = {
         return await this.request(`/suppliers/${id}`, { method: 'DELETE' });
     },
 
+    // ========== IMPORTLAEUFE ==========
+    // Ein Import besteht aus mehreren Requests (Bloecke zu 100). Damit es
+    // trotzdem EIN Lauf bleibt, wird er einmal eroeffnet und seine ID an
+    // jede Buchung geschrieben. Siehe
+    // database/migrations/20261026b_import-laeufe.sql
+
+    async getImportLaeufe(limit = 50) {
+        return await this.request(`/imports?limit=${encodeURIComponent(limit)}`);
+    },
+
+    async importLaufEroeffnen(daten) {
+        return await this.request('/imports', {
+            method: 'POST',
+            body: JSON.stringify(daten),
+        });
+    },
+
+    async importLaufAbschliessen(id, anzahl) {
+        return await this.request(`/imports/${encodeURIComponent(id)}/abschliessen`, {
+            method: 'POST',
+            body: JSON.stringify({ anzahl }),
+        });
+    },
+
+    async importLaufRueckgaengig(id) {
+        return await this.request(`/imports/${encodeURIComponent(id)}/rueckgaengig`, {
+            method: 'POST',
+        });
+    },
+
+    async importLaufWiederherstellen(id) {
+        return await this.request(`/imports/${encodeURIComponent(id)}/wiederherstellen`, {
+            method: 'POST',
+        });
+    },
+
     // ========== PAPIERKORB ==========
     // Geloeschte Buchungen/Rechnungen ansehen und zurueckholen.
     // Seit 26.10.2026 wird nichts mehr wirklich geloescht, nur deleted_at
