@@ -43,6 +43,31 @@
 // Ist die Variable gesetzt, wird sie anstelle der DB_*-Werte aus .env
 // benutzt. Siehe scripts/server/README-migrationen.md.
 //
+// Transaktionen
+// -------------
+// PostgreSQL kennt keine verschachtelten Transaktionen. Eine Datei mit
+// eigenem BEGIN/COMMIT verwaltet sich deshalb selbst; eine Datei ohne
+// wird vom Runner eingefasst. Beides ist richtig - nur beides
+// gleichzeitig nicht: dann beendet das COMMIT der Datei die aeussere
+// Transaktion, und der Eintrag in schema_migrations liefe ohne
+// Transaktion.
+//
+// Fuer neue Migrationen ist das Einfassen durch den Runner die bessere
+// Wahl (BEGIN/COMMIT weglassen): dann sind Migration und Eintrag in
+// schema_migrations in EINER Transaktion. Die bestehenden Dateien
+// bringen ihr BEGIN/COMMIT mit und bleiben so, weil eine Aenderung ihre
+// Checksumme veraendern wuerde.
+//
+// Meldungen der Migrationen
+// ------------------------
+// Migrationen melden ihre Diagnose mit RAISE NOTICE / RAISE WARNING.
+// node-postgres gibt diese Meldungen NICHT von selbst aus - man muss auf
+// das notice-Ereignis hoeren. Am 26.10.2026 ist deshalb die Liste der
+// Tabellen verlorengegangen, die 20261026g_rechte-nachziehen.sql
+// gemeldet hat. Seither werden Meldungen durchgereicht und WARNINGs am
+// Ende noch einmal zusammengefasst, damit sie in einer langen Ausgabe
+// nicht untergehen.
+//
 // Wichtig:
 //   - Vor "npm run migrate" immer ein Backup ziehen
 //     (scripts/server/backup.sh).
@@ -136,6 +161,23 @@ async function baseline(client, dir = MIGRATIONS_DIR) {
 }
 
 /**
+ * Verwaltet die Datei ihre Transaktion selbst?
+ *
+ * Geprueft wird auf ein BEGIN oder COMMIT am Zeilenanfang, ausserhalb
+ * eines Kommentars. BEGIN kommt auch in jedem DO- und
+ * plpgsql-Funktionsblock vor - dort aber eingerueckt, nie am
+ * Zeilenanfang und immer innerhalb von $$ ... $$.
+ *
+ * @param {string} inhalt
+ * @returns {boolean}
+ */
+function hatTransaktionssteuerung(inhalt) {
+    return inhalt
+        .split('\n')
+        .some((zeile) => /^(BEGIN|START TRANSACTION|COMMIT)\s*;/i.test(zeile));
+}
+
+/**
  * Vermerkt einzelne Dateien als eingespielt, ohne sie auszufuehren.
  *
  * Gedacht fuer Migrationen, die von Hand per psql gelaufen sind - sonst
@@ -200,19 +242,52 @@ async function migriere(client, dir = MIGRATIONS_DIR, log = console.log) {
     for (const datei of offen) {
         const inhalt = fs.readFileSync(path.join(dir, datei), 'utf8');
         const summe = berechneChecksumme(inhalt);
+        const eigeneTransaktion = hatTransaktionssteuerung(inhalt);
 
         log(`-> ${datei}`);
+
+        // Keine doppelte Transaktion. PostgreSQL kennt keine
+        // verschachtelten Transaktionen: ein BEGIN innerhalb einer
+        // laufenden Transaktion ist nur eine Warnung, und das COMMIT der
+        // Datei beendet dann die AEUSSERE Transaktion. Der Eintrag in
+        // schema_migrations liefe danach ohne Transaktion, und ein
+        // Fehler nach dem COMMIT der Datei waere nicht mehr
+        // zurueckrollbar.
+        //
+        // Deshalb: Datei mit eigenem BEGIN/COMMIT verwaltet sich selbst,
+        // Datei ohne wird vom Runner eingefasst.
+        let vomRunnerGeoeffnet = false;
         try {
-            await client.query('BEGIN');
+            if (!eigeneTransaktion) {
+                await client.query('BEGIN');
+                vomRunnerGeoeffnet = true;
+            }
+
             await client.query(inhalt);
+
             await client.query(
                 'INSERT INTO schema_migrations (filename, checksum) VALUES ($1, $2)',
                 [datei, summe]
             );
-            await client.query('COMMIT');
+
+            if (vomRunnerGeoeffnet) {
+                await client.query('COMMIT');
+            }
             ausgefuehrt.push(datei);
         } catch (err) {
-            await client.query('ROLLBACK');
+            if (vomRunnerGeoeffnet) {
+                await client.query('ROLLBACK');
+            } else {
+                // Die Datei verwaltet sich selbst. Ist sie vor ihrem
+                // COMMIT gescheitert, hat PostgreSQL schon
+                // zurueckgerollt. Ein ROLLBACK schadet hier nicht und
+                // raeumt einen eventuell offenen Block auf.
+                try {
+                    await client.query('ROLLBACK');
+                } catch (rollbackFehler) {
+                    // Kein offener Block - nichts zu tun.
+                }
+            }
             throw new Error(`Migration ${datei} fehlgeschlagen: ${err.message}`);
         }
     }
@@ -247,6 +322,19 @@ async function main() {
         console.log('Verbindung aus MIGRATE_DATABASE_URL');
     }
 
+    // Meldungen der Migrationen durchreichen. Ohne diesen Zuhoerer
+    // verschluckt node-postgres jedes RAISE NOTICE und RAISE WARNING -
+    // und damit genau die Diagnose, um die es geht.
+    const warnungen = [];
+    client.on('notice', (meldung) => {
+        const schwere = meldung.severity || 'NOTICE';
+        const text = `${schwere}: ${meldung.message}`;
+        console.log(`   ${text}`);
+        if (schwere === 'WARNING' || schwere === 'EXCEPTION') {
+            warnungen.push(text);
+        }
+    });
+
     await client.connect();
 
     try {
@@ -275,6 +363,15 @@ async function main() {
     } finally {
         await client.end();
     }
+
+    // WARNINGs zum Schluss wiederholen. In einer langen Ausgabe gehen
+    // sie sonst zwischen den NOTICEs unter, und es sind gerade die
+    // Meldungen, die jemand lesen muss.
+    if (warnungen.length > 0) {
+        console.log('');
+        console.log(`${warnungen.length} Warnung(en) - bitte lesen:`);
+        warnungen.forEach((w) => console.log(`   ${w}`));
+    }
 }
 
 if (require.main === module) {
@@ -285,6 +382,7 @@ if (require.main === module) {
 }
 
 module.exports = {
+    hatTransaktionssteuerung,
     markiere,
     ermittleDateien,
     berechneChecksumme,

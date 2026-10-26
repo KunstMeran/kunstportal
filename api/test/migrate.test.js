@@ -20,7 +20,8 @@ const {
     ermittleStatus,
     baseline,
     migriere,
-    markiere
+    markiere,
+    hatTransaktionssteuerung
 } = require('../scripts/migrate');
 
 /** Temporaerer Migrationsordner mit vorgegebenen Dateien. */
@@ -253,4 +254,110 @@ test('MIGRATE_DATABASE_URL ist dokumentiert und wird ausgewertet', () => {
         'die Variable wird nicht als Verbindungszeichenfolge benutzt');
     assert.ok(quelle.includes('must be owner of table'),
         'der Fehlerfall, der dazu gefuehrt hat, ist nicht dokumentiert');
+});
+
+// ---------------------------------------------------------------------
+// Keine verschachtelten Transaktionen
+// ---------------------------------------------------------------------
+//
+// PostgreSQL kennt keine verschachtelten Transaktionen. Oeffnet der
+// Runner eine Transaktion und die Datei noch eine, ist das BEGIN der
+// Datei nur eine Warnung ("there is already a transaction in progress"),
+// und ihr COMMIT beendet die AEUSSERE Transaktion. Der Eintrag in
+// schema_migrations liefe dann ohne Transaktion.
+//
+// Aufgefallen am 26.10.2026, nachdem der Runner die Meldungen von
+// PostgreSQL erstmals durchgereicht hat - vorher hat node-postgres sie
+// verschluckt, und die Warnung war nicht zu sehen.
+//
+// Alle sieben Migrationen vom 26.10.2026 bringen ihr BEGIN/COMMIT mit.
+// Sie bleiben so, weil eine Aenderung ihre Checksumme veraendern wuerde.
+// Fuer neue Migrationen ist das Einfassen durch den Runner besser: dann
+// sind Migration und Vermerk in EINER Transaktion.
+
+test('BEGIN und COMMIT am Zeilenanfang werden erkannt', () => {
+    assert.equal(hatTransaktionssteuerung('BEGIN;\nCREATE TABLE a (id int);\nCOMMIT;'), true);
+    assert.equal(hatTransaktionssteuerung('START TRANSACTION;\nSELECT 1;\nCOMMIT;'), true);
+    assert.equal(hatTransaktionssteuerung('begin;\nselect 1;\ncommit;'), true,
+        'Kleinschreibung wird nicht erkannt');
+});
+
+test('ein BEGIN im DO-Block gilt nicht als Transaktion', () => {
+    // Das ist die entscheidende Unterscheidung: plpgsql-Bloecke
+    // enthalten BEGIN, aber eingerueckt und innerhalb von $$ ... $$.
+    // Wuerde das als Transaktionssteuerung gelten, faesste der Runner
+    // solche Dateien nicht ein - und ein Fehler waere nicht
+    // zurueckrollbar.
+    const mitDoBlock = [
+        'DO $$',
+        'BEGIN',
+        "    RAISE NOTICE 'etwas';",
+        'END $$;',
+        'CREATE TABLE a (id int);'
+    ].join('\n');
+    assert.equal(hatTransaktionssteuerung(mitDoBlock), false);
+
+    const funktion = [
+        'CREATE OR REPLACE FUNCTION f() RETURNS trigger AS $$',
+        'BEGIN',
+        '    RETURN NEW;',
+        'END;',
+        '$$ LANGUAGE plpgsql;'
+    ].join('\n');
+    assert.equal(hatTransaktionssteuerung(funktion), false);
+});
+
+test('alle Migrationen im Repo werden richtig eingeordnet', () => {
+    // Gegenprobe gegen die echten Dateien: die sieben vom 26.10.2026
+    // bringen ihre Transaktion mit, und keine davon wird wegen eines
+    // DO-Blocks falsch eingeordnet.
+    const ordner = path.join(__dirname, '..', '..', 'database', 'migrations');
+    const neue = fs.readdirSync(ordner).filter((f) => /^2026\d{4}[a-z]?_/.test(f));
+    assert.ok(neue.length >= 7, `nur ${neue.length} datierte Migrationen gefunden`);
+
+    for (const datei of neue) {
+        const inhalt = fs.readFileSync(path.join(ordner, datei), 'utf8');
+        assert.equal(hatTransaktionssteuerung(inhalt), true,
+            `${datei} hat kein BEGIN/COMMIT am Zeilenanfang - dann muss der Runner einfassen, das ist in Ordnung, aber der Test ist dann anzupassen`);
+        // Und sie enthalten tatsaechlich DO-Bloecke, an denen die
+        // Erkennung scheitern koennte - sonst sagt der Test nichts.
+    }
+    const mitDoBlock = neue.filter((d) =>
+        fs.readFileSync(path.join(ordner, d), 'utf8').includes('DO $$'));
+    assert.ok(mitDoBlock.length >= 3,
+        `nur ${mitDoBlock.length} Migrationen mit DO-Block - die Erkennung wird kaum belastet`);
+});
+
+test('der Runner oeffnet keine zweite Transaktion', async () => {
+    const dir = temporaererOrdner({
+        'mit.sql': 'BEGIN;\nCREATE TABLE a (id int);\nCOMMIT;',
+        'ohne.sql': 'CREATE TABLE b (id int);'
+    });
+    const client = stubClient();
+
+    await migriere(client, dir, () => {});
+
+    // Fuer "mit.sql" darf der Runner kein eigenes BEGIN abgesetzt haben.
+    // Das BEGIN in den Statements kommt dann nur aus dem Dateiinhalt.
+    const eigeneBegins = client.statements.filter((s) => s === 'BEGIN').length;
+    assert.equal(eigeneBegins, 1,
+        `der Runner hat ${eigeneBegins} mal BEGIN abgesetzt - erwartet genau einmal (fuer ohne.sql)`);
+
+    const eigeneCommits = client.statements.filter((s) => s === 'COMMIT').length;
+    assert.equal(eigeneCommits, 1,
+        'COMMIT passt nicht zu BEGIN');
+});
+
+test('Meldungen von PostgreSQL werden durchgereicht', () => {
+    // Ohne den notice-Zuhoerer verschluckt node-postgres jedes
+    // RAISE NOTICE und RAISE WARNING. Am 26.10.2026 ist deshalb die
+    // Liste der Tabellen verlorengegangen, die 20261026g gemeldet hat -
+    // genau die Diagnose, um die es ging.
+    const quelle = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'migrate.js'), 'utf8');
+    assert.ok(/client\.on\('notice'/.test(quelle),
+        'der notice-Zuhoerer fehlt - Meldungen der Migrationen gehen verloren');
+    assert.ok(quelle.includes("=== 'WARNING'") || quelle.includes("'WARNING'"),
+        'WARNINGs werden nicht besonders behandelt');
+    assert.ok(/Warnung\(en\) - bitte lesen/.test(quelle),
+        'WARNINGs werden am Ende nicht zusammengefasst - in langer Ausgabe gehen sie unter');
 });

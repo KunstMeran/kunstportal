@@ -139,7 +139,15 @@ Vier Zustände:
 
 - Dateiname mit `JJJJMMTT`-Präfix, damit die alphabetische Reihenfolge
   der zeitlichen entspricht. Bei mehreren am selben Tag: `b`, `c`, `d`.
-- `BEGIN;` / `COMMIT;` setzen.
+- **Kein `BEGIN;` / `COMMIT;`.** Der Runner fasst die Datei ein, und dann
+  sind Migration und Eintrag in `schema_migrations` in *einer*
+  Transaktion. Bringt die Datei ihre eigene Transaktion mit, verwaltet
+  sie sich selbst – PostgreSQL kennt keine verschachtelten
+  Transaktionen, das `COMMIT` der Datei würde sonst die äußere beenden.
+  Beides funktioniert, der Runner erkennt es; das Einfassen durch den
+  Runner ist die sauberere Variante. Die sieben Migrationen vom
+  26.10.2026 bringen ihr `BEGIN`/`COMMIT` mit und bleiben so, weil eine
+  Änderung ihre Checksumme verändern würde.
 - Wiederholbar schreiben: `IF NOT EXISTS`, `CREATE OR REPLACE`,
   `DROP TRIGGER IF EXISTS` vor `CREATE TRIGGER`, und Fremdschlüssel
   gegen `pg_constraint` prüfen. Ein zweiter Lauf soll fehlerfrei
@@ -148,3 +156,14 @@ Vier Zustände:
 - Oben hinschreiben, **warum** die Migration existiert – welches
   Fehlerbild sie behebt. Das ist in sechs Monaten mehr wert als die
   Beschreibung, was sie tut.
+- Diagnose mit `RAISE NOTICE` / `RAISE WARNING` ausgeben. Der Runner
+  reicht beides durch und wiederholt alle WARNINGs am Ende noch einmal.
+
+## Migrationen vorher trocken durchspielen
+
+Vor dem Einspielen auf dem Server lohnt ein Lauf gegen eine leere
+PostgreSQL-Instanz mit nachgebautem Schema – zweimal hintereinander,
+damit auch die Wiederholbarkeit geprüft ist. Am 26.10.2026 hat das zwei
+Fehler gefunden, die auf dem Server abgebrochen wären: eine
+Zählvariable, die mit einem Spaltenalias kollidierte, und eine fehlende
+Rechtevergabe.
