@@ -1,0 +1,101 @@
+// =====================================================================
+// Smoke-Test: keine Antwort ohne Session
+// =====================================================================
+//
+// Prueft gegen eine LAUFENDE API, dass jeder Endpunkt ohne Session mit
+// 401 antwortet - fuer alle Methoden, nicht nur GET. Genau diese Luecke
+// gab es am 26.10.2026 bei PATCH.
+//
+// Ausfuehren:
+//   # auf dem Server (gegen die lokale Instanz, nicht ueber Caddy)
+//   API_BASE_URL=http://localhost:3000/api/v1 npm run test:smoke
+//
+//   # oder gegen eine Testinstanz
+//   API_BASE_URL=https://staging.example.org/api/v1 npm run test:smoke
+//
+// Ohne API_BASE_URL wird der Test uebersprungen, damit "npm test" auch
+// ohne laufenden Server durchlaeuft.
+//
+// Der Test ist lesend und schreibt nichts: alle Anfragen werden ohne
+// Session gestellt und muessen vor der Business-Logik abgewiesen werden.
+// Sollte ein Endpunkt NICHT 401 liefern, ist der Test rot und die
+// Anfrage ist moeglicherweise durchgelaufen - dann zuerst pruefen, ob
+// Daten veraendert wurden.
+// =====================================================================
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+
+const BASE = process.env.API_BASE_URL;
+
+// Alle in server.js gemounteten Ressourcen
+const RESSOURCEN = [
+    'users', 'projects', 'invoices', 'datev', 'suppliers', 'members',
+    'budget', 'shop', 'workspaces', 'storage', 'zeiterfassung', 'kurse',
+    'anwesenheit', 'funding-sources', 'costs', 'cost-links', 'liquiditaet',
+    'shop-listen'
+];
+
+const METHODEN = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
+
+// Eine ID, die es nicht geben soll - falls ein Endpunkt doch durchlaeuft,
+// trifft er damit keinen echten Datensatz.
+const TEST_ID = '0';
+
+test('alle Endpunkte antworten ohne Session mit 401', { skip: BASE ? false : 'API_BASE_URL nicht gesetzt' }, async () => {
+    const fehler = [];
+
+    for (const ressource of RESSOURCEN) {
+        for (const methode of METHODEN) {
+            // Sammelpfad fuer GET/POST, Einzelpfad fuer die uebrigen
+            const pfad = ['GET', 'POST'].includes(methode)
+                ? `/${ressource}`
+                : `/${ressource}/${TEST_ID}`;
+
+            let res;
+            try {
+                res = await fetch(BASE + pfad, {
+                    method: methode,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: ['POST', 'PUT', 'PATCH'].includes(methode) ? '{}' : undefined
+                });
+            } catch (err) {
+                fehler.push(`${methode} ${pfad}: nicht erreichbar (${err.message})`);
+                continue;
+            }
+
+            // 401 ist das Ziel. 404 ist ebenfalls unkritisch (Route gibt es
+            // in dieser Form nicht). Alles andere ist ein Befund.
+            if (res.status !== 401 && res.status !== 404) {
+                fehler.push(`${methode} ${pfad}: ${res.status} statt 401`);
+            }
+        }
+    }
+
+    assert.deepEqual(fehler, [], 'Endpunkte ohne Autorisierung:\n' + fehler.join('\n'));
+});
+
+test('Login ohne gueltiges Token wird abgewiesen', { skip: BASE ? false : 'API_BASE_URL nicht gesetzt' }, async () => {
+    // Vor dem Fix vom 26.10.2026 genuegte eine E-Mail im Body fuer eine Session.
+    const res = await fetch(`${BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: 'admin@example.org', name: 'Test', microsoft_id: 'x' })
+    });
+
+    assert.equal(res.status, 401, 'Login ohne ID-Token muss 401 liefern');
+
+    const cookies = res.headers.getSetCookie?.() || [];
+    const sessionCookie = cookies.find((c) => c.startsWith('connect.sid'));
+    assert.equal(sessionCookie, undefined, 'es darf kein Session-Cookie gesetzt werden');
+});
+
+test('Login mit erfundenem Token wird abgewiesen', { skip: BASE ? false : 'API_BASE_URL nicht gesetzt' }, async () => {
+    const res = await fetch(`${BASE}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: 'eyJhbGciOiJub25lIn0.eyJzdWIiOiJ4In0.' })
+    });
+
+    assert.equal(res.status, 401, 'ungueltig signiertes Token muss 401 liefern');
+});
