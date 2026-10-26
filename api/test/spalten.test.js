@@ -22,13 +22,19 @@ const path = require('path');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 /** Stub-Datenbank, die ein festes Schema meldet. */
+// Eintraege koennen Strings sein (normale Spalten) oder
+// { name, generiert } fuer generierte Spalten.
 function stubDb(spalten = ['id', 'betrag', 'fornitore_name']) {
     return {
         abfragen: [],
         async query(sql, values) {
             this.abfragen.push({ sql, values });
             if (sql.includes('information_schema.columns')) {
-                return { rows: spalten.map((c) => ({ column_name: c })) };
+                return {
+                    rows: spalten.map((c) => typeof c === 'string'
+                        ? { column_name: c, is_generated: 'NEVER' }
+                        : { column_name: c.name, is_generated: c.generiert ? 'ALWAYS' : 'NEVER' })
+                };
             }
             return { rows: [] };
         }
@@ -176,4 +182,30 @@ test('jede Route, die Object.keys auf Request-Daten anwendet, prueft sie auch', 
 
     assert.deepEqual(fundstellen, [],
         'Diese Stellen uebernehmen Schluessel aus dem Request ungeprueft:\n' + fundstellen.join('\n'));
+});
+
+test('generierte Spalten werden beim Schreiben abgelehnt', async () => {
+    // datev_bookings.betrag_effektiv ist GENERATED ALWAYS AS ... STORED
+    // (siehe 20261026h_betrag-korrigiert.sql). PostgreSQL bricht ein
+    // UPDATE darauf mit "can only be updated to DEFAULT" ab - ohne
+    // diese Pruefung bekaeme der Aufrufer HTTP 500 und keine Erklaerung.
+    const db = stubDb(['id', 'betrag', { name: 'betrag_effektiv', generiert: true }]);
+    await assert.rejects(
+        () => pruefeSpalten(db, 'datev_bookings', ['betrag', 'betrag_effektiv']),
+        (err) => err.status === 400 && /[Bb]erechnete Spalte/.test(err.message)
+    );
+});
+
+test('ohne is_generated im Ergebnis gilt nichts als generiert', async () => {
+    // Testdoubles und aeltere Serverfassungen liefern die Spalte unter
+    // Umstaenden nicht mit. Dann darf die Pruefung nicht alles sperren.
+    const db = {
+        async query(sql) {
+            if (sql.includes('information_schema.columns')) {
+                return { rows: [{ column_name: 'betrag' }] };
+            }
+            return { rows: [] };
+        }
+    };
+    assert.deepEqual(await pruefeSpalten(db, 'tabelle_alt', ['betrag']), ['betrag']);
 });

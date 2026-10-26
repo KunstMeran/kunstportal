@@ -254,8 +254,14 @@ router.get('/offene-rechnungen', requireAuth, requirePermission('reporting', 're
                        db.fornitore_name, db.konto_nr, db.datum, db.linked_invoice_id,
                        COALESCE(db.workflow_status, 'neu') AS workflow_status,
                        COALESCE(db.bezahlt_am, db.paid_at) AS bezahlt_am,
+                       -- betrag_effektiv: Handkorrektur, sonst der Wert aus
+                       -- DATEV (generierte Spalte, siehe
+                       -- 20261026h_betrag-korrigiert.sql). Die offenen
+                       -- Rechnungen muessen denselben Betrag zeigen wie die
+                       -- Rechnungsliste.
                        (CASE WHEN db.dokument_typ = 'NC' OR db.ist_gutschrift = true
-                             THEN -ABS(COALESCE(db.betrag, 0)) ELSE COALESCE(db.betrag, 0) END)
+                             THEN -ABS(COALESCE(db.betrag_effektiv, db.betrag, 0))
+                             ELSE COALESCE(db.betrag_effektiv, db.betrag, 0) END)
                          * (1 + COALESCE(db.mwst_rate, 22) / 100.0) AS brutto
                 FROM datev_bookings db
                 WHERE db.deleted_at IS NULL

@@ -56,6 +56,36 @@ console.log('🔄 SupabaseService Stub geladen (leitet auf ApiClient um)');
 
 const SupabaseDataAdapter = {
     /**
+     * Netto-Betrag einer DATEV-Buchung, mit dem gerechnet und der
+     * angezeigt wird.
+     *
+     * Reihenfolge:
+     *   1. betrag_effektiv - generierte Spalte in der Datenbank
+     *      (COALESCE(betrag_korrigiert, betrag)), siehe
+     *      database/migrations/20261026h_betrag-korrigiert.sql
+     *   2. betrag_korrigiert - falls die Zeile aus einer Quelle kommt,
+     *      die betrag_effektiv nicht mitliefert
+     *   3. betrag - der unveraenderte Wert aus DATEV
+     *
+     * Stufe 2 und 3 sind der Rueckfall fuer Instanzen, auf denen die
+     * Migration noch nicht eingespielt ist. Der Betrag aus DATEV wird
+     * nie ueberschrieben, weil die Duplikat-Erkennung des Imports
+     * darauf aufbaut.
+     *
+     * @param {Object} b Zeile aus datev_bookings
+     * @returns {number} Netto-Betrag, 0 wenn nichts Brauchbares da ist
+     */
+    effektiverBetrag(b) {
+        if (!b) return 0;
+        for (const wert of [b.betrag_effektiv, b.betrag_korrigiert, b.betrag]) {
+            if (wert === null || wert === undefined || wert === '') continue;
+            const zahl = parseFloat(wert);
+            if (!isNaN(zahl)) return zahl;
+        }
+        return 0;
+    },
+
+    /**
      * DataManager mit Supabase-Funktionen erweitern
      */
     init: function() {
@@ -737,18 +767,28 @@ const SupabaseDataAdapter = {
                     dokumentNr: b.dokument_nr || '',
                     dokumentTyp: b.dokument_typ || 'F',
                     istGutschrift: b.ist_gutschrift || false,
-                    betrag: parseFloat(b.betrag) || 0,
+                    // Netto-Betrag: die Handkorrektur, sonst der Wert aus
+                    // DATEV. betrag_effektiv ist eine generierte Spalte
+                    // (siehe 20261026h_betrag-korrigiert.sql); der
+                    // Fallback greift, solange die Migration auf einer
+                    // Instanz noch nicht eingespielt ist.
+                    betrag: SupabaseDataAdapter.effektiverBetrag(b),
+                    // Unveraenderter DATEV-Wert, fuer die Anzeige daneben
+                    betragDatev: parseFloat(b.betrag) || 0,
+                    betragKorrigiert: b.betrag_korrigiert === null || b.betrag_korrigiert === undefined
+                        ? null
+                        : parseFloat(b.betrag_korrigiert),
                     // MwSt-Satz aus DB oder Default 22%
                     mwstRate: b.mwst_rate !== null && b.mwst_rate !== undefined ? parseFloat(b.mwst_rate) : 22,
-                    // Berechnung: Netto = betrag, MwSt und Brutto werden berechnet
-                    betragNetto: parseFloat(b.betrag) || 0,
+                    // Berechnung: Netto = effektiver Betrag, MwSt und Brutto werden berechnet
+                    betragNetto: SupabaseDataAdapter.effektiverBetrag(b),
                     betragMwst: (() => {
-                        const netto = parseFloat(b.betrag) || 0;
+                        const netto = SupabaseDataAdapter.effektiverBetrag(b);
                         const rate = b.mwst_rate !== null && b.mwst_rate !== undefined ? parseFloat(b.mwst_rate) : 22;
                         return netto * (rate / 100);
                     })(),
                     betragGesamt: (() => {
-                        const netto = parseFloat(b.betrag) || 0;
+                        const netto = SupabaseDataAdapter.effektiverBetrag(b);
                         const rate = b.mwst_rate !== null && b.mwst_rate !== undefined ? parseFloat(b.mwst_rate) : 22;
                         return netto * (1 + rate / 100);
                     })(),
@@ -3033,7 +3073,7 @@ const SupabaseDataAdapter = {
 
             // Beträge berechnen (Brutto = Netto + MwSt) und Konto-Namen hinzufügen
             return (buchungen || []).map(b => {
-                const netto = parseFloat(b.betrag) || 0;
+                const netto = SupabaseDataAdapter.effektiverBetrag(b);
                 const mwstRate = b.mwst_rate !== null ? parseFloat(b.mwst_rate) : 22;
                 const brutto = netto * (1 + mwstRate / 100);
 
@@ -3219,7 +3259,7 @@ const SupabaseDataAdapter = {
             };
 
             for (const buchung of buchungen || []) {
-                const betrag = Math.abs(parseFloat(buchung.betrag_gesamt || buchung.betrag) || 0);
+                const betrag = Math.abs(parseFloat(buchung.betrag_gesamt) || SupabaseDataAdapter.effektiverBetrag(buchung));
                 const kontoNr = buchung.konto_nr || '';
                 const projektId = buchung.projekt_id;
 
@@ -3379,7 +3419,7 @@ const SupabaseDataAdapter = {
             // Buchungen zuordnen
             for (const b of buchungen || []) {
                 const kontoNr = b.konto_nr || '';
-                const betrag = parseFloat(b.betrag_gesamt || b.betrag) || 0;
+                const betrag = parseFloat(b.betrag_gesamt) || SupabaseDataAdapter.effektiverBetrag(b);
 
                 // Passendes Pattern finden (spezifischstes zuerst!)
                 let matchedPattern = null;

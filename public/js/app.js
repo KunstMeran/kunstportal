@@ -6841,7 +6841,7 @@ const App = {
                 <td>${this.getDokumentNrCell(r)}${typBadge}${geteiltBadge}</td>
                 <td>${projektCell}</td>
                 <td>${kostentypLabel}</td>
-                <td style="text-align: right; ${betragStyle}">${this.formatCurrency(netto)}</td>
+                <td style="text-align: right; ${betragStyle}">${this.getNettoCell(r, netto)}</td>
                 <td style="text-align: right; ${betragStyle}">
                     <div style="display: flex; align-items: center; gap: 0.25rem; justify-content: flex-end;">
                         <select class="form-control mwst-select"
@@ -10175,6 +10175,152 @@ const App = {
             console.error('Fehler beim Aktualisieren des Lieferantennamens:', error);
             this.showToast('error', 'Fehler', 'Lieferant konnte nicht gespeichert werden');
         }
+    },
+
+    /**
+     * Netto-Zelle der Rechnungsliste - anklickbar zum Korrigieren
+     *
+     * Barbara braucht den Betrag aenderbar: Honorarnoten und Rechnungen
+     * mit teilweise nicht absetzbarer Mehrwertsteuer (Telefon 50 %,
+     * Repraesentationsspesen) stehen in DATEV netto, als Kosten faellt
+     * aber mehr an.
+     *
+     * Der Wert aus DATEV wird dabei nicht ueberschrieben, sondern steht
+     * in betrag, die Korrektur in betrag_korrigiert (siehe
+     * database/migrations/20261026h_betrag-korrigiert.sql). Ist eine
+     * Korrektur gesetzt, zeigt die Zelle ein Zeichen und im Tooltip den
+     * DATEV-Wert.
+     */
+    getNettoCell: function(r, netto) {
+        const anzeige = this.formatCurrency(netto);
+
+        // Nur DATEV-Buchungen haben eine ID zum Schreiben. PDFs ohne
+        // DATEV-Match (isSupabaseOnly) bleiben unveraendert Text.
+        if (!r.id || r.isSupabaseOnly) {
+            return anzeige;
+        }
+
+        const korrigiert = r.betragKorrigiert !== null && r.betragKorrigiert !== undefined;
+        const datevWert = this.formatCurrency(r.betragDatev !== undefined ? r.betragDatev : netto);
+        const titel = korrigiert
+            ? `Von Hand korrigiert. Wert aus DATEV: ${datevWert}. Zum Aendern klicken, leer lassen setzt auf den DATEV-Wert zurueck.`
+            : 'Zum Korrigieren klicken';
+        const marke = korrigiert
+            ? '<span style="color: #e67e22; font-weight: 600; margin-left: 0.15rem;" aria-hidden="true">*</span>'
+            : '';
+
+        const zellenId = `netto-${r.id}`.replace(/[^a-zA-Z0-9-]/g, '');
+        return `
+            <span id="${zellenId}-anzeige"
+                  style="cursor: pointer; border-bottom: 1px dotted #999;"
+                  title="${escapeHtml(titel)}"
+                  onclick="App.showNettoEdit('${zellenId}', '${r.id}', ${netto})">${anzeige}${marke}</span>`;
+    },
+
+    /**
+     * Eingabefeld fuer den korrigierten Netto-Betrag einblenden
+     */
+    showNettoEdit: function(zellenId, bookingId, aktuell) {
+        const anzeige = document.getElementById(`${zellenId}-anzeige`);
+        if (!anzeige) return;
+
+        const feldId = `${zellenId}-input`;
+        anzeige.outerHTML = `
+            <input type="text"
+                   id="${feldId}"
+                   class="form-control"
+                   style="font-size: 0.75rem; padding: 0.25rem; width: 90px; text-align: right;"
+                   value="${aktuell}"
+                   title="Leer lassen setzt auf den Wert aus DATEV zurueck"
+                   onblur="App.updateBetragKorrigiert('${bookingId}', this.value)"
+                   onkeydown="if(event.key==='Enter'){this.blur();}if(event.key==='Escape'){App.reloadRechnungenKeepState();}">`;
+        const feld = document.getElementById(feldId);
+        if (feld) {
+            feld.focus();
+            feld.select();
+        }
+    },
+
+    /**
+     * Korrigierten Netto-Betrag speichern oder zuruecknehmen
+     *
+     * Leere Eingabe = Korrektur zuruecknehmen, es gilt wieder DATEV.
+     * Komma wird als Dezimaltrennzeichen akzeptiert, Tausenderpunkte
+     * und Euro-Zeichen werden entfernt - die Eingabe kommt aus der
+     * Rechnung und wird so getippt, wie sie dort steht.
+     */
+    updateBetragKorrigiert: async function(bookingId, eingabe) {
+        if (!bookingId) {
+            console.warn('Keine bookingId fuer Betrags-Korrektur');
+            return;
+        }
+
+        const roh = String(eingabe === null || eingabe === undefined ? '' : eingabe).trim();
+        let betrag = null;
+
+        if (roh !== '') {
+            betrag = this.parseBetragEingabe(roh);
+            if (betrag === null) {
+                this.showToast('error', 'Betrag nicht erkannt',
+                    `"${roh}" ist keine Zahl. Beispiel: 43,78`);
+                await this.reloadRechnungenKeepState();
+                return;
+            }
+        }
+
+        try {
+            await ApiClient.updateDatevBooking(bookingId, {
+                betrag_korrigiert: betrag,
+                betrag_korrigiert_am: betrag === null ? null : new Date().toISOString()
+            });
+
+            await DataManager.clearCache();
+            await this.reloadRechnungenKeepState();
+
+            this.showToast('success', 'Gespeichert', betrag === null
+                ? 'Korrektur zurueckgenommen, es gilt der Betrag aus DATEV'
+                : `Betrag: ${this.formatCurrency(betrag)}`);
+        } catch (error) {
+            console.error('Fehler beim Speichern des korrigierten Betrags:', error);
+            this.showToast('error', 'Fehler',
+                `Betrag konnte nicht gespeichert werden: ${error.message}`);
+            await this.reloadRechnungenKeepState();
+        }
+    },
+
+    /**
+     * Betrags-Eingabe in eine Zahl umwandeln
+     *
+     * Erlaubt "43,78", "43.78", "1.234,56", "1,234.56", "€ 43,78" und
+     * negative Werte. Gibt null zurueck, wenn daraus keine Zahl wird -
+     * dann wird nichts gespeichert, statt still eine 0 einzutragen.
+     *
+     * @param {string} roh Eingabe aus dem Feld
+     * @returns {number|null}
+     */
+    parseBetragEingabe: function(roh) {
+        let text = String(roh).replace(/[\s\u00a0€]/g, '');
+        if (text === '') return null;
+
+        const letztesKomma = text.lastIndexOf(',');
+        const letzterPunkt = text.lastIndexOf('.');
+
+        if (letztesKomma > -1 && letzterPunkt > -1) {
+            // Beide vorhanden: das hintere Zeichen trennt die Dezimalen
+            if (letztesKomma > letzterPunkt) {
+                text = text.replace(/\./g, '').replace(',', '.');
+            } else {
+                text = text.replace(/,/g, '');
+            }
+        } else if (letztesKomma > -1) {
+            // Nur Komma: Dezimaltrennzeichen, wie in Italien und hier
+            text = text.replace(',', '.');
+        }
+
+        if (!/^-?\d+(\.\d+)?$/.test(text)) return null;
+
+        const zahl = parseFloat(text);
+        return isNaN(zahl) ? null : zahl;
     },
 
     /**

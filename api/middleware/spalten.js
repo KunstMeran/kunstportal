@@ -24,9 +24,17 @@
 //
 // Hinweis zum Cache: er gilt pro Prozess. Nach einer Migration mit neuen
 // Spalten die API neu starten (pm2 restart kunstmeran-api).
+//
+// Generierte Spalten (GENERATED ALWAYS AS ... STORED) sind im Schema
+// vorhanden, aber nicht beschreibbar - PostgreSQL bricht ein UPDATE
+// darauf mit "can only be updated to DEFAULT" ab, also mit HTTP 500.
+// Sie werden deshalb beim Schreiben wie eine unbekannte Spalte
+// behandelt, nur mit eigener Meldung. Erste davon ist
+// datev_bookings.betrag_effektiv (siehe
+// database/migrations/20261026h_betrag-korrigiert.sql).
 // =====================================================================
 
-// tabelle -> Map(kleingeschrieben -> tatsaechlicher Spaltenname)
+// tabelle -> { map: Map(kleingeschrieben -> Spaltenname), generiert: Set }
 const spaltenCache = new Map();
 
 /**
@@ -44,7 +52,7 @@ async function spaltenDerTabelle(db, tabelle) {
     }
 
     const result = await db.query(
-        `SELECT column_name
+        `SELECT column_name, is_generated
            FROM information_schema.columns
           WHERE table_schema = ANY (current_schemas(false))
             AND table_name = $1`,
@@ -55,9 +63,19 @@ async function spaltenDerTabelle(db, tabelle) {
         throw new Error(`Tabelle "${tabelle}" nicht im Schema gefunden`);
     }
 
-    const map = new Map(result.rows.map((r) => [r.column_name.toLowerCase(), r.column_name]));
-    spaltenCache.set(tabelle, map);
-    return map;
+    const eintrag = {
+        map: new Map(result.rows.map((r) => [r.column_name.toLowerCase(), r.column_name])),
+        // is_generated ist 'ALWAYS' oder 'NEVER'. Aeltere PostgreSQL-
+        // Versionen und Testdoubles liefern die Spalte unter Umstaenden
+        // nicht mit - dann gilt nichts als generiert.
+        generiert: new Set(
+            result.rows
+                .filter((r) => r.is_generated === 'ALWAYS')
+                .map((r) => r.column_name.toLowerCase())
+        )
+    };
+    spaltenCache.set(tabelle, eintrag);
+    return eintrag;
 }
 
 /**
@@ -79,22 +97,35 @@ async function pruefeSpalten(db, tabelle, namen) {
         throw err;
     }
 
-    const map = await spaltenDerTabelle(db, tabelle);
+    const { map, generiert } = await spaltenDerTabelle(db, tabelle);
     const geprueft = [];
     const unbekannt = [];
+    const berechnet = [];
 
     for (const name of namen) {
-        const treffer = map.get(String(name).toLowerCase());
-        if (treffer) {
-            geprueft.push(treffer);
-        } else {
+        const klein = String(name).toLowerCase();
+        const treffer = map.get(klein);
+        if (!treffer) {
             unbekannt.push(name);
+        } else if (generiert.has(klein)) {
+            berechnet.push(treffer);
+        } else {
+            geprueft.push(treffer);
         }
     }
 
     if (unbekannt.length > 0) {
         const err = new Error(
             `Unbekannte Spalte(n) fuer ${tabelle}: ${unbekannt.join(', ')}`
+        );
+        err.status = 400;
+        throw err;
+    }
+
+    if (berechnet.length > 0) {
+        const err = new Error(
+            `Berechnete Spalte(n) fuer ${tabelle} koennen nicht geschrieben werden: `
+            + berechnet.join(', ')
         );
         err.status = 400;
         throw err;
