@@ -615,9 +615,52 @@ const SupabaseDataAdapter = {
     },
 
     /**
+     * Loest eine rechnungId in die betroffenen Buchungs-Ids auf.
+     *
+     * In der Oberflaeche kursieren drei Formen derselben Sache:
+     *
+     *   "123"                 die Buchungs-Id (datev_bookings.id, bigserial)
+     *   "id:123"              dieselbe, ausdruecklich gekennzeichnet
+     *   "01596020212_A/1"     partitaIva_dokumentNr - so steht es in
+     *                         der Rechnungsliste und im versteckten
+     *                         Feld der Detailmaske
+     *
+     * Die dritte Form wurde bis zum 26.10.2026 unveraendert als Id an
+     * PUT /datev/:id weitergegeben. datev_bookings.id ist bigserial;
+     * PostgreSQL bricht den Vergleich mit "invalid input syntax for
+     * type bigint" ab, die API antwortet mit HTTP 500. Sichtbar war
+     * davon nichts: die Detailmaske setzte Haken und Datum sofort im
+     * Formular, der Fehler landete nur in der Konsole, und beim
+     * naechsten Laden war die Aenderung weg.
+     *
+     * @param {string} rechnungId Eine der drei Formen
+     * @returns {Promise<Array<{id: (number|string)}>>} betroffene Buchungen
+     */
+    async buchungenZuRechnungId(rechnungId) {
+        const roh = String(rechnungId === null || rechnungId === undefined ? '' : rechnungId).trim();
+        if (!roh) return [];
+
+        if (roh.startsWith('id:')) {
+            return [{ id: roh.substring(3) }];
+        }
+        if (/^\d+$/.test(roh)) {
+            return [{ id: roh }];
+        }
+
+        // partitaIva_dokumentNr. Eine Rechnung steht oft auf mehreren
+        // Konten; Status und Datum gelten fuer alle diese Buchungen.
+        const [partitaIva, ...rest] = roh.split('_');
+        const dokumentNr = rest.join('_');
+        return await ApiClient.getDatevBookings({
+            partita_iva: partitaIva,
+            dokument_nr: dokumentNr
+        }) || [];
+    },
+
+    /**
      * Setzt den Kostentyp für eine DATEV-Buchung in Supabase
-     * @param {string} rechnungId - ID der DATEV-Buchung
-     * @param {string} kostentyp - Name des Kostentyps
+     * @param {string} rechnungId - ID oder partitaIva_dokumentNr
+     * @param {string} kostentyp - ID des Kostentyps aus cost_types
      * @param {string} datum - Optionales Datum (ISO-Format)
      */
     async setKostentyp(rechnungId, kostentyp, datum = null) {
@@ -627,21 +670,29 @@ const SupabaseDataAdapter = {
 
             console.log('📝 Setze Kostentyp:', { rechnungId, kostentyp, kostentypAm });
 
-            // Verwende ApiClient statt SupabaseService
-            const data = await ApiClient.updateDatevBooking(rechnungId, {
-                kostentyp: kostentyp || null,
-                kostentyp_am: kostentypAm,
-                kostentyp_von: userId
-            });
+            const buchungen = await this.buchungenZuRechnungId(rechnungId);
+            if (buchungen.length === 0) {
+                console.warn('setKostentyp: keine Buchung zu', rechnungId);
+                return { updated: 0 };
+            }
 
-            console.log('✅ Kostentyp gespeichert:', data);
+            let letzte = null;
+            for (const buchung of buchungen) {
+                letzte = await ApiClient.updateDatevBooking(buchung.id, {
+                    kostentyp: kostentyp || null,
+                    kostentyp_am: kostentypAm,
+                    kostentyp_von: userId
+                });
+            }
+
+            console.log(`✅ Kostentyp gespeichert (${buchungen.length} Buchung(en))`);
 
             // Cache invalidieren damit Änderungen sofort sichtbar sind
             this.invalidateRechnungenCache();
             // Auch DATEV-Buchungen-Cache invalidieren
             this.datevBuchungenCache = null;
 
-            return data;
+            return { updated: buchungen.length, letzte };
         } catch (error) {
             console.error('❌ Fehler beim Setzen des Kostentyps:', error);
             throw error;
@@ -670,30 +721,55 @@ const SupabaseDataAdapter = {
             if (statusUpdate.status !== undefined) {
                 apiUpdate.workflow_status = statusUpdate.status;
             }
-            if (statusUpdate.kontrolliertVon !== undefined || statusUpdate.kontrolliertAm !== undefined) {
-                apiUpdate.kontrolliert_von = userId;
-                apiUpdate.kontrolliert_am = statusUpdate.kontrolliertAm || new Date().toISOString().split('T')[0];
+            // Spaltennamen: kontrolled_at/kontrolled_by und paid_at.
+            // Bis zum 26.10.2026 schrieb dieser Weg in kontrolliert_am,
+            // kontrolliert_von und bezahlt_am - drei Spalten, die
+            // niemand gelesen hat. Ein hier geaendertes Kontrolldatum
+            // war damit nach dem naechsten Laden verschwunden. Die
+            // Spalten sind mit
+            // 20261026i_bezahlt-spalten-zusammenfuehren.sql entfallen.
+            if (statusUpdate.kontrolliertAm !== undefined) {
+                apiUpdate.kontrolled_at = statusUpdate.kontrolliertAm;
+                apiUpdate.kontrolled_by = statusUpdate.kontrolliertAm ? userId : null;
+            } else if (statusUpdate.kontrolliertVon !== undefined) {
+                apiUpdate.kontrolled_by = statusUpdate.kontrolliertVon === null ? null : userId;
             }
             if (statusUpdate.bezahltAm !== undefined) {
-                apiUpdate.bezahlt_am = statusUpdate.bezahltAm;
+                apiUpdate.paid_at = statusUpdate.bezahltAm;
+                apiUpdate.paid_by = statusUpdate.bezahltAm ? userId : null;
             }
             if (statusUpdate.notizen !== undefined) {
                 apiUpdate.notizen = statusUpdate.notizen;
             }
 
+            if (Object.keys(apiUpdate).length === 0) {
+                // Sonst geht ein PUT ohne Spalten raus und die API
+                // antwortet mit 400 "Keine Daten uebergeben".
+                console.warn('setRechnungStatus: nichts Zuordenbares in', statusUpdate);
+                return { updated: 0 };
+            }
+
             console.log('📝 Setze Rechnungsstatus:', { rechnungId, apiUpdate });
 
-            // Verwende ApiClient statt SupabaseService
-            const data = await ApiClient.updateDatevBooking(rechnungId, apiUpdate);
+            const buchungen = await this.buchungenZuRechnungId(rechnungId);
+            if (buchungen.length === 0) {
+                console.warn('setRechnungStatus: keine Buchung zu', rechnungId);
+                return { updated: 0 };
+            }
 
-            console.log('✅ Status gespeichert:', data);
+            let letzte = null;
+            for (const buchung of buchungen) {
+                letzte = await ApiClient.updateDatevBooking(buchung.id, apiUpdate);
+            }
+
+            console.log(`✅ Status gespeichert (${buchungen.length} Buchung(en))`);
 
             // Cache invalidieren damit Änderungen sofort sichtbar sind
             this.invalidateRechnungenCache();
             // Auch DATEV-Buchungen-Cache invalidieren
             this.datevBuchungenCache = null;
 
-            return data;
+            return { updated: buchungen.length, letzte };
         } catch (error) {
             console.error('❌ Fehler beim Setzen des Status:', error);
             throw error;
@@ -802,7 +878,7 @@ const SupabaseDataAdapter = {
                     workflowStatus: b.workflow_status || 'neu',
                     kontrolliertAm: b.kontrolled_at || null,
                     kontrolliertVon: b.kontrolled_by || null,
-                    bezahltAm: b.bezahlt_am || b.paid_at || null,
+                    bezahltAm: b.paid_at || null,
                     bezahltVon: b.paid_by || null,
                     abgabestelle: b.abgabestelle || null,
                     abgabestelleAm: b.abgabestelle_am || null,

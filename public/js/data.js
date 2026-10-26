@@ -1424,7 +1424,7 @@ const DataManager = {
                 workflowStatus: b.workflow_status || 'neu',
                 kontrolliertAm: b.kontrolled_at || null,
                 kontrolliertVon: b.kontrolled_by || null,
-                bezahltAm: b.bezahlt_am || b.paid_at || null,
+                bezahltAm: b.paid_at || null,
                 bezahltVon: b.paid_by || null,
                 abgabestelle: b.abgabestelle || null,
                 abgabestelleAm: b.abgabestelle_am || null,

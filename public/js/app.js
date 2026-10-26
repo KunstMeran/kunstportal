@@ -2592,7 +2592,7 @@ const App = {
                             <input type="date"
                                    value="${k.bezahltAm}"
                                    style="font-size: 0.75rem; padding: 0.1rem; border: 1px solid #ddd; border-radius: 3px; width: 110px;"
-                                   onchange="App.updateBezahltDatum('${k.invoiceId}', this.value)">
+                                   onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">
                         </div>`;
                 } else if (k.workflowStatus === 'kontrolliert') {
                     // Kontrolliert - Button zum Bezahlt-Markieren (nur für Admin)
@@ -2750,7 +2750,7 @@ const App = {
         this.updateCostsPagination(startIndex + 1, endIndex, totalItems);
 
         // Select-All Checkbox aktualisieren
-        this.updateSelectAllCheckbox();
+        this.updateSelectAllCheckboxKosten();
     },
 
     updateCostsPagination(start, end, total) {
@@ -2836,7 +2836,7 @@ const App = {
             this.selectedCostIds.add(id);
         }
         this.updateMassEditBar();
-        this.updateSelectAllCheckbox();
+        this.updateSelectAllCheckboxKosten();
     },
 
     toggleAllCosts(checkbox) {
@@ -2854,7 +2854,17 @@ const App = {
         this.updateMassEditBar();
     },
 
-    updateSelectAllCheckbox() {
+    /**
+     * "Alle auswaehlen" in der Kostenplanung nachziehen
+     *
+     * Hiess bis zum 26.10.2026 updateSelectAllCheckbox - genauso wie
+     * die Funktion fuer die Rechnungsliste weiter unten. Im
+     * Objektliteral gewinnt die spaetere Definition, diese hier war
+     * also nie erreichbar: der Haken in der Kostenplanung wurde nie
+     * nachgezogen, und die Aufrufe arbeiteten auf den Checkboxen der
+     * Rechnungsliste.
+     */
+    updateSelectAllCheckboxKosten() {
         const selectAll = document.getElementById('fp-select-all');
         const checkboxes = document.querySelectorAll('.cost-checkbox');
         if (selectAll && checkboxes.length > 0) {
@@ -2952,12 +2962,23 @@ const App = {
     },
 
     /**
-     * Aktualisiert das Bezahlt-Datum einer Rechnung
+     * Aktualisiert das Zahldatum einer Rechnung in der Projektansicht
+     *
+     * Hiess bis zum 26.10.2026 ebenfalls updateBezahltDatum - genau wie
+     * die Funktion fuer die Detailmaske weiter unten. In einem
+     * Objektliteral gewinnt die spaetere Definition: App.updateBezahltDatum
+     * war immer die aus der Detailmaske, und die ignoriert ihre
+     * Argumente und liest das versteckte Feld rd-rechnung-id. In der
+     * Projektansicht, wo die Detailmaske nicht offen ist, war dieses
+     * Feld leer - das Datum ging ins Nichts.
      */
-    async updateBezahltDatum(invoiceId, datum) {
+    async updateBezahltDatumProjekt(invoiceId, datum) {
         try {
+            // paid_at, nicht bezahlt_am: die Tabelle invoices hat diese
+            // Spalte nie gehabt, der Aufruf waere mit HTTP 400
+            // ("Unbekannte Spalte") zurueckgekommen.
             await ApiClient.updateInvoice(invoiceId, {
-                bezahlt_am: datum || null
+                paid_at: datum || null
             });
 
             this.showToast('success', 'Gespeichert', 'Bezahlt-Datum aktualisiert');
@@ -2986,7 +3007,7 @@ const App = {
 
             await ApiClient.updateInvoice(invoiceId, {
                 status: 'bezahlt',
-                bezahlt_am: heute
+                paid_at: heute
             });
 
             this.showToast('success', 'Bezahlt', 'Rechnung als bezahlt markiert');
@@ -10027,6 +10048,22 @@ const App = {
             title = 'Klicken um als bezahlt zu markieren (nur Admin)';
         } else if (status === 'kontrolliert' && !isAdmin) {
             title = 'Nur Admins können als bezahlt markieren';
+        } else if (status === 'bezahlt' && isAdmin && (bookingId || invoiceId)) {
+            // Bezahlt -> Kontrolliert (nur Admin)
+            //
+            // Bis zum 26.10.2026 war "bezahlt" eine Einbahnstrasse: das
+            // Zeichen hatte keinen Handler mehr. Eine irrtuemlich als
+            // bezahlt markierte Rechnung liess sich in der Liste nicht
+            // mehr zuruecksetzen - gemeldet als "der Knopf nicht".
+            if (r.isSupabaseOnly && invoiceId) {
+                onClickHandler = `onclick="App.zurueckAufKontrolliert(${jsArg(String(invoiceId))}, true)"`;
+            } else if (bookingId) {
+                onClickHandler = `onclick="App.zurueckAufKontrolliert(${jsArg(String(bookingId))}, false)"`;
+            }
+            cursorStyle = 'pointer';
+            title = 'Klicken um die Zahlung zurueckzunehmen (nur Admin)';
+        } else if (status === 'bezahlt' && !isAdmin) {
+            title = 'Nur Admins können die Zahlung zurücknehmen';
         }
 
         return `<span class="status-badge"
@@ -10038,6 +10075,31 @@ const App = {
                              transition: all 0.2s ease;"
                       ${onClickHandler}
                       title="${title}">${config.label}</span>`;
+    },
+
+    /**
+     * Nimmt eine Zahlung zurueck: bezahlt -> kontrolliert
+     *
+     * Nur fuer Admins, und mit Rueckfrage: anders als die Schritte
+     * vorwaerts loescht das das Zahldatum. Ein Fehlklick auf ein
+     * gruenes Zeichen soll keine Buchhaltungsinformation verwerfen.
+     *
+     * @param {string} id Buchungs-Id oder Invoice-Id
+     * @param {boolean} istInvoice true fuer PDFs ohne DATEV-Buchung
+     */
+    zurueckAufKontrolliert: async function(id, istInvoice) {
+        if (!DataManager.isAdmin()) {
+            this.showToast('error', 'Keine Berechtigung',
+                'Nur Admins können die Zahlung zurücknehmen');
+            return;
+        }
+        if (!confirm('Zahlung zurücknehmen? Das Zahldatum wird dabei gelöscht.')) return;
+
+        if (istInvoice) {
+            await this.updateInvoiceWorkflowStatus(id, 'kontrolliert');
+        } else {
+            await this.updateWorkflowStatus(id, 'kontrolliert');
+        }
     },
 
     /**

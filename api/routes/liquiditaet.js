@@ -253,7 +253,8 @@ router.get('/offene-rechnungen', requireAuth, requirePermission('reporting', 're
                 SELECT db.id, COALESCE(db.partita_iva, '') AS partita_iva, COALESCE(db.dokument_nr, '') AS dokument_nr,
                        db.fornitore_name, db.konto_nr, db.datum, db.linked_invoice_id,
                        COALESCE(db.workflow_status, 'neu') AS workflow_status,
-                       COALESCE(db.bezahlt_am, db.paid_at) AS bezahlt_am,
+                       -- bezahlt_am ist am 26.10.2026 entfallen, es gilt paid_at
+                       db.paid_at AS bezahlt_am,
                        -- betrag_effektiv: Handkorrektur, sonst der Wert aus
                        -- DATEV (generierte Spalte, siehe
                        -- 20261026h_betrag-korrigiert.sql). Die offenen
@@ -291,7 +292,7 @@ router.get('/offene-rechnungen', requireAuth, requirePermission('reporting', 're
             x AS (
                 SELECT b.*,
                        (b.workflow_status = 'bezahlt' OR COALESCE(ia.bezahlt, false)) AS ist_bezahlt,
-                       COALESCE(b.bezahlt_am, ia.paid_at) AS zahldatum,
+                       COALESCE(b.paid_at, ia.paid_at) AS zahldatum,
                        CASE WHEN b.dokument_nr <> '' THEN b.partita_iva || '_' || b.dokument_nr
                             ELSE 'id:' || b.id END AS rechnung_key
                 FROM b LEFT JOIN inv_agg ia ON ia.booking_id = b.id
