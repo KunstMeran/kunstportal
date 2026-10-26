@@ -33,6 +33,7 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
                        fornitore_name, konto_nr, dokument_nr
                 FROM datev_bookings
                 WHERE projekt_id = $1
+                  AND deleted_at IS NULL
                 ORDER BY datum DESC
             `, [datevId]);
         }
@@ -71,7 +72,7 @@ router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read
                    ac.description as actual_description, ac.amount as actual_amount
             FROM cost_links cl
             LEFT JOIN costs c ON cl.planned_cost_id = c.id
-            LEFT JOIN datev_bookings db ON cl.datev_booking_id = db.id
+            LEFT JOIN datev_bookings db ON cl.datev_booking_id = db.id AND db.deleted_at IS NULL
             LEFT JOIN costs ac ON cl.actual_cost_id = ac.id
             WHERE c.project_id = $1
             ORDER BY cl.created_at DESC

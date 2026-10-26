@@ -10,7 +10,9 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
     try {
         let query = 'SELECT * FROM invoices';
         const values = [];
-        const conditions = [];
+        // Soft Delete: geloeschte Zeilen (deleted_at gesetzt) nie ausliefern.
+        // Siehe database/migrations/20261026_soft-delete-datev-invoices.sql
+        const conditions = ['deleted_at IS NULL'];
 
         if (project_id) {
             values.push(project_id);
@@ -53,7 +55,7 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
 router.get('/:id', requireAuth, requirePermission('rechnungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('SELECT * FROM invoices WHERE id = $1', [req.params.id]);
+        const result = await pool.query('SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Invoice not found' });
         }
@@ -95,7 +97,7 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
         values.push(req.params.id);
 
         const result = await pool.query(
-            `UPDATE invoices SET ${setClause} WHERE id = $${values.length} RETURNING *`,
+            `UPDATE invoices SET ${setClause} WHERE id = $${values.length} AND deleted_at IS NULL RETURNING *`,
             values
         );
         if (result.rows.length === 0) {
@@ -120,7 +122,7 @@ router.post('/bulk-archive', requireAuth, requirePermission('rechnungen', 'write
     try {
         const placeholders = invoiceIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
-            `UPDATE invoices SET archived = $${invoiceIds.length + 1}, archived_at = $${invoiceIds.length + 2} WHERE id IN (${placeholders}) RETURNING id`,
+            `UPDATE invoices SET archived = $${invoiceIds.length + 1}, archived_at = $${invoiceIds.length + 2} WHERE id IN (${placeholders}) AND deleted_at IS NULL RETURNING id`,
             [...invoiceIds, archived, archivedAt]
         );
 
@@ -140,10 +142,17 @@ router.post('/bulk-delete', requireAuth, requirePermission('rechnungen', 'delete
     }
 
     try {
+        // Soft Delete statt DELETE - die Zeilen bleiben erhalten und sind
+        // ueber deleted_at wiederherstellbar. Der Trigger trg_soft_delete
+        // wuerde ein echtes DELETE ohnehin abfangen; hier wird es selbst
+        // gesetzt, damit auch deleted_by gefuellt wird.
         const placeholders = invoiceIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
-            `DELETE FROM invoices WHERE id IN (${placeholders}) RETURNING id`,
-            invoiceIds
+            `UPDATE invoices
+                SET deleted_at = now(), deleted_by = $${invoiceIds.length + 1}
+              WHERE id IN (${placeholders}) AND deleted_at IS NULL
+          RETURNING id`,
+            [...invoiceIds, req.user?.id || null]
         );
 
         res.json({ success: true, deleted: result.rowCount });
@@ -156,7 +165,14 @@ router.post('/bulk-delete', requireAuth, requirePermission('rechnungen', 'delete
 router.delete('/:id', requireAuth, requirePermission('rechnungen', 'delete'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('DELETE FROM invoices WHERE id = $1 RETURNING *', [req.params.id]);
+        // Soft Delete - siehe Kommentar bei bulk-delete
+        const result = await pool.query(
+            `UPDATE invoices
+                SET deleted_at = now(), deleted_by = $2
+              WHERE id = $1 AND deleted_at IS NULL
+          RETURNING *`,
+            [req.params.id, req.user?.id || null]
+        );
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Invoice not found' });
         }

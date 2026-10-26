@@ -10,7 +10,9 @@ router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req
     try {
         let query = 'SELECT * FROM datev_bookings';
         const values = [];
-        const conditions = [];
+        // Soft Delete: geloeschte Zeilen (deleted_at gesetzt) nie ausliefern.
+        // Siehe database/migrations/20261026_soft-delete-datev-invoices.sql
+        const conditions = ['deleted_at IS NULL'];
 
         if (konto) {
             values.push(konto);
@@ -84,7 +86,7 @@ router.get('/years', requireAuth, async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const result = await pool.query(
-            'SELECT DISTINCT import_year FROM datev_bookings WHERE import_year IS NOT NULL ORDER BY import_year DESC'
+            'SELECT DISTINCT import_year FROM datev_bookings WHERE import_year IS NOT NULL AND deleted_at IS NULL ORDER BY import_year DESC'
         );
         res.json(result.rows.map(r => r.import_year));
     } catch (error) {
@@ -107,7 +109,7 @@ router.get('/aggregated', requireAuth, requirePermission('bewegungen', 'read'), 
                 COUNT(*) as count,
                 EXTRACT(MONTH FROM datum) as monat
             FROM datev_bookings
-            WHERE 1=1
+            WHERE deleted_at IS NULL
         `;
         const values = [];
 
@@ -133,7 +135,7 @@ router.get('/aggregated', requireAuth, requirePermission('bewegungen', 'read'), 
 router.get('/:id', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('SELECT * FROM datev_bookings WHERE id = $1', [req.params.id]);
+        const result = await pool.query('SELECT * FROM datev_bookings WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Booking not found' });
         }
@@ -220,7 +222,7 @@ router.put('/:id', requireAuth, requirePermission('bewegungen', 'write'), async 
         values.push(req.params.id);
 
         const result = await pool.query(
-            `UPDATE datev_bookings SET ${setClause} WHERE id = $${values.length} RETURNING *`,
+            `UPDATE datev_bookings SET ${setClause} WHERE id = $${values.length} AND deleted_at IS NULL RETURNING *`,
             values
         );
         if (result.rows.length === 0) {
@@ -265,7 +267,7 @@ router.post('/bulk-status', requireAuth, requirePermission('bewegungen', 'write'
         const values = [...bookingIds, ...Object.values(updateData)];
 
         const result = await pool.query(
-            `UPDATE datev_bookings SET ${setClause} WHERE id IN (${placeholders}) RETURNING id`,
+            `UPDATE datev_bookings SET ${setClause} WHERE id IN (${placeholders}) AND deleted_at IS NULL RETURNING id`,
             values
         );
 
@@ -327,7 +329,10 @@ router.post('/bulk-status-by-dokument', requireAuth, requirePermission('bewegung
                 values.push(...Object.values(updateFields));
 
                 const result = await client.query(
-                    `UPDATE datev_bookings SET ${setClause} WHERE ${whereClause}`,
+                    // deleted_at-Filter bewusst hier und nicht in whereClause:
+                    // so steht er dort, wo das Statement gebaut wird, und ist
+                    // beim Lesen nicht zu uebersehen.
+                    `UPDATE datev_bookings SET ${setClause} WHERE ${whereClause} AND deleted_at IS NULL`,
                     values
                 );
                 totalUpdated += result.rowCount;
@@ -359,7 +364,7 @@ router.post('/bulk-archive', requireAuth, requirePermission('bewegungen', 'write
     try {
         const placeholders = bookingIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
-            `UPDATE datev_bookings SET archived = $${bookingIds.length + 1}, archived_at = $${bookingIds.length + 2} WHERE id IN (${placeholders}) RETURNING id`,
+            `UPDATE datev_bookings SET archived = $${bookingIds.length + 1}, archived_at = $${bookingIds.length + 2} WHERE id IN (${placeholders}) AND deleted_at IS NULL RETURNING id`,
             [...bookingIds, archived, archivedAt]
         );
 
@@ -379,10 +384,17 @@ router.post('/bulk-delete', requireAuth, requirePermission('bewegungen', 'delete
     }
 
     try {
+        // Soft Delete statt DELETE - die Buchungen bleiben erhalten und sind
+        // ueber deleted_at wiederherstellbar. Der Trigger trg_soft_delete
+        // wuerde ein echtes DELETE ohnehin abfangen; hier wird es selbst
+        // gesetzt, damit auch deleted_by gefuellt wird.
         const placeholders = bookingIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
-            `DELETE FROM datev_bookings WHERE id IN (${placeholders}) RETURNING id`,
-            bookingIds
+            `UPDATE datev_bookings
+                SET deleted_at = now(), deleted_by = $${bookingIds.length + 1}
+              WHERE id IN (${placeholders}) AND deleted_at IS NULL
+          RETURNING id`,
+            [...bookingIds, req.user?.id || null]
         );
 
         res.json({ success: true, deleted: result.rowCount });
@@ -395,7 +407,14 @@ router.post('/bulk-delete', requireAuth, requirePermission('bewegungen', 'delete
 router.delete('/:id', requireAuth, requirePermission('bewegungen', 'delete'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('DELETE FROM datev_bookings WHERE id = $1 RETURNING *', [req.params.id]);
+        // Soft Delete - siehe Kommentar bei bulk-delete
+        const result = await pool.query(
+            `UPDATE datev_bookings
+                SET deleted_at = now(), deleted_by = $2
+              WHERE id = $1 AND deleted_at IS NULL
+          RETURNING *`,
+            [req.params.id, req.user?.id || null]
+        );
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Booking not found' });
         }

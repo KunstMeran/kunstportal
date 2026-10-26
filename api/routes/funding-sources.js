@@ -264,6 +264,7 @@ router.get('/:id/expenses', requireAuth, requirePermission('projekte', 'read'), 
                 COUNT(*) as count
             FROM datev_bookings
             WHERE funding_source_id = $1
+              AND deleted_at IS NULL
         `, [id]);
 
         res.json({
