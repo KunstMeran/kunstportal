@@ -157,10 +157,29 @@ const DataManager = {
      * Called on every app start to ensure old data is purged
      */
     purgeLegacyData: function() {
-        // List of legacy keys that may contain sensitive data
+        // Schluessel, die entfernt werden sollen.
+        //
+        // Ergaenzt am 26.10.2026: km_suppliers enthielt 599 echte
+        // Lieferanten mit Namen und Partita IVA - ein Abzug aus der
+        // Supabase-Zeit, der seit der Migration in jedem Browser lag und
+        // nicht mehr aktualisiert wurde. Die Dropdowns, die ihn noch
+        // gelesen haben, holen die Daten jetzt ueber die API
+        // (data-adapter.js, getAktiveLieferanten).
+        //
+        // km_projects wurde bei JEDEM Seitenaufruf mit einer fest
+        // einprogrammierten Liste neu geschrieben, obwohl getProjects
+        // laengst ueber die API laeuft.
+        //
+        // Die drei Shop-Schluessel werden von keinem Aufrufer mehr
+        // gelesen; ihre Lesefunktionen sind auf die API umgebogen.
         const legacyKeys = [
-            'km_users',           // Contains plaintext passwords (pre-SSO)
-            'km_config'           // May contain old credentials
+            'km_users',                    // Klartext-Passwoerter vor dem SSO
+            'km_config',                   // moegliche alte Zugangsdaten
+            'km_suppliers',                // echter Lieferantenbestand, veraltet
+            'km_projects',                 // fest einprogrammierte Projektliste
+            'km_shop_artikeltypen',
+            'km_shop_ausgaben',
+            'km_shop_externe_empfaenger'
         ];
 
         let purged = [];
@@ -282,7 +301,12 @@ const DataManager = {
                 createdAt: '2026-01-01'
             }
         ];
-        this.save(this.KEYS.PROJECTS, kunstMeranProjects);
+        // Bewusst NICHT mehr gespeichert (26.10.2026):
+        // getProjects() laeuft ueber die API, diese Liste wurde von
+        // niemandem gelesen - aber bei jedem Seitenaufruf geschrieben.
+        // Die Konstante bleibt vorerst stehen, falls ein Altpfad sie
+        // noch erwartet; sie landet nur nicht mehr im localStorage.
+        void kunstMeranProjects;
 
         // Budget-Positionen initialisieren
         if (!localStorage.getItem(this.KEYS.BUDGETS)) {
@@ -361,27 +385,18 @@ const DataManager = {
         };
         this.save(this.KEYS.CONFIG, defaultConfig);
 
-        // Lieferanten initialisieren (mit externer ID für Buchhaltung)
-        if (!localStorage.getItem(this.KEYS.SUPPLIERS)) {
-            const defaultSuppliers = [
-                { id: 1, externalId: 'LF-001', name: 'Dr. Maria Huber (Kuratorin)', type: 'Personal', active: true, taxId: '', address: '', notes: '' },
-                { id: 2, externalId: 'LF-002', name: 'Kunstbedarf Meran GmbH', type: 'Material', active: true, taxId: 'IT01234567890', address: 'Freiheitsstr. 45, 39012 Meran', notes: '' },
-                { id: 3, externalId: 'LF-003', name: 'TransArt Spedition', type: 'Dienstleistungen', active: true, taxId: 'IT09876543210', address: 'Industriezone 12, 39100 Bozen', notes: '' },
-                { id: 4, externalId: 'LF-004', name: 'Druckerei Alpenblick', type: 'Sonstiges', active: true, taxId: 'IT11122233344', address: 'Hauptplatz 8, 39012 Meran', notes: '' }
-            ];
-            this.save(this.KEYS.SUPPLIERS, defaultSuppliers);
-        } else {
-            // Migration: Externe ID hinzufügen falls nicht vorhanden
-            let suppliers = this.getSuppliers();
-            let needsSave = false;
-            suppliers.forEach((s, idx) => {
-                if (!s.externalId) {
-                    s.externalId = 'LF-' + String(s.id).padStart(3, '0');
-                    needsSave = true;
-                }
-            });
-            if (needsSave) this.save(this.KEYS.SUPPLIERS, suppliers);
-        }
+        // Lieferanten werden seit dem 26.10.2026 nicht mehr lokal
+        // vorgehalten - getActiveSuppliers() und getSupplierById() holen
+        // sie ueber die API (data-adapter.js). Der Block bleibt
+        // deaktiviert stehen, damit nachvollziehbar ist, was hier war.
+        // Hier standen bis zum 26.10.2026 zwei Bloecke: vier
+        // Beispiel-Lieferanten, falls der Schluessel leer war, und
+        // andernfalls eine Migration, die eine externe ID ergaenzte und
+        // den Bestand ZURUECKSCHRIEB. Beide sind entfallen.
+        //
+        // Haette man nur den ersten Block deaktiviert, waere der zweite
+        // immer gelaufen und haette km_suppliers sofort neu angelegt -
+        // der Purge in purgeLegacyData waere wirkungslos geblieben.
 
         // Zeiterfassung initialisieren
         if (!localStorage.getItem(this.KEYS.TIMETRACKING)) {
@@ -393,16 +408,11 @@ const DataManager = {
             this.save(this.KEYS.TIMETRACKING, sampleTimeEntries);
         }
 
-        // Migration: hourlyRate zu Benutzern hinzufügen falls nicht vorhanden
-        let users = this.getUsers();
-        let usersNeedSave = false;
-        users.forEach(u => {
-            if (u.hourlyRate === undefined) {
-                u.hourlyRate = u.role === 'admin' ? 0 : 25;
-                usersNeedSave = true;
-            }
-        });
-        if (usersNeedSave) this.save(this.KEYS.USERS, users);
+        // Hier stand eine Migration, die den Benutzern einen Stundensatz
+        // ergaenzte und km_users zurueckschrieb. Seit der Umstellung auf
+        // Microsoft-SSO wird km_users gleich zu Beginn von init()
+        // geloescht - die Migration lief also auf einer leeren Liste und
+        // haette den Schluessel im ungluecklichen Fall neu angelegt.
 
         // Beispiel-Einnahmen für 2026 initialisieren (basierend auf Monatsbilanz)
         if (!localStorage.getItem(this.KEYS.EINNAHMEN)) {

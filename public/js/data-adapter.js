@@ -119,6 +119,22 @@ const SupabaseDataAdapter = {
         // Lieferanten-Funktionen überschreiben
         DataManager._getDatevLieferantenOriginal = DataManager.getDatevLieferanten;
         DataManager.getDatevLieferanten = this.getSuppliers.bind(this);
+
+        // Lieferanten-Dropdowns auf die API umstellen (26.10.2026)
+        //
+        // getActiveSuppliers() und getSupplierById() lasen bis dahin aus
+        // localStorage (km_suppliers) - einem Abzug aus der Supabase-Zeit mit
+        // 599 Eintraegen, der seit der Migration nicht mehr aktualisiert
+        // wurde. Die Dropdowns in den Projekt- und Kostenfiltern zeigten
+        // damit einen Monate alten Stand; seither angelegte Lieferanten
+        // fehlten.
+        //
+        // Beide Funktionen sind synchron und werden beim Aufbau der
+        // Oberflaeche aufgerufen - deshalb der Zwischenspeicher, der beim
+        // Start einmal gefuellt wird.
+        DataManager.getActiveSuppliers = this.getAktiveLieferanten.bind(this);
+        DataManager.getSupplierById = this.getLieferantNachId.bind(this);
+        this.ladeLieferantenVor();
         DataManager.updateSupplier = this.updateSupplier.bind(this);
         DataManager.addSupplier = this.addSupplier.bind(this);
 
@@ -1568,6 +1584,52 @@ const SupabaseDataAdapter = {
         }
 
         return { partitaIva: null, invoiceNumber: null, valid: false };
+    },
+
+    /**
+     * Fuellt den Lieferanten-Zwischenspeicher beim Start.
+     *
+     * Fehler werden bewusst nur geloggt: ohne Lieferanten bleiben die
+     * Dropdowns leer, aber die Anwendung laeuft weiter.
+     */
+    async ladeLieferantenVor() {
+        try {
+            if (this.suppliersCache && this.isCacheValid(this.suppliersCacheTime)) return;
+            this.suppliersCache = await ApiClient.getSuppliers();
+            this.suppliersCacheTime = Date.now();
+        } catch (fehler) {
+            console.warn('Lieferanten konnten nicht vorgeladen werden:', fehler);
+        }
+    },
+
+    /**
+     * Lieferanten aus dem Zwischenspeicher im alten Format.
+     *
+     * Die Aufrufstellen in app.js erwarten id, name und active. Die API
+     * kennt davon nur den Namen; als id dient die Partita IVA, denn das
+     * ist dort der Schluessel. "active" gibt es serverseitig nicht - alle
+     * gelieferten Lieferanten gelten als aktiv.
+     */
+    lieferantenAusCache() {
+        return (this.suppliersCache || []).map((s) => ({
+            id: s.partita_iva,
+            partitaIva: s.partita_iva,
+            name: s.fornitore_name,
+            fornitoreNr: s.fornitore_nr,
+            active: true
+        }));
+    },
+
+    getAktiveLieferanten() {
+        return this.lieferantenAusCache();
+    },
+
+    getLieferantNachId(id) {
+        if (!id) return undefined;
+        const gesucht = String(id);
+        return this.lieferantenAusCache().find(
+            (s) => String(s.id) === gesucht || String(s.partitaIva) === gesucht
+        );
     },
 
     /**
