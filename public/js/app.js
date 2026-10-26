@@ -15281,26 +15281,8 @@ const App = {
         setVal('einnahme-name', '');
         setVal('einnahme-quelle', '');
 
-        // Jahr-Dropdown aktualisieren und aktuelles Jahr setzen
-        const jahrSelect = document.getElementById('einnahme-jahr');
-        if (jahrSelect) {
-            const currentYear = new Date().getFullYear();
-            // Prüfen ob aktuelles Jahr als Option existiert, sonst hinzufügen
-            let hasCurrentYear = false;
-            for (let opt of jahrSelect.options) {
-                if (parseInt(opt.value) === currentYear) {
-                    hasCurrentYear = true;
-                    break;
-                }
-            }
-            if (!hasCurrentYear) {
-                const newOpt = document.createElement('option');
-                newOpt.value = currentYear.toString();
-                newOpt.textContent = currentYear.toString();
-                jahrSelect.insertBefore(newOpt, jahrSelect.firstChild);
-            }
-            jahrSelect.value = currentYear.toString();
-        }
+        // Jahr-Dropdown aufbauen und aktuelles Jahr setzen
+        this.befuelleEinnahmeJahrDropdown(new Date().getFullYear());
 
         setVal('einnahme-betrag', '');
         setVal('einnahme-status', 'offen');
@@ -15316,6 +15298,43 @@ const App = {
         this.generateNextEinnahmeCode();
 
         this.showModal('einnahme-form-modal');
+    },
+
+    /**
+     * Befuellt das Jahr-Dropdown im Einnahme-Formular.
+     *
+     * Im HTML standen 2026, 2025 und 2024 fest drin. Eine Einnahme
+     * fuer 2027 liess sich damit nicht anlegen - und genau das wollte
+     * Barbara am 26.10.2026: die Beitraege fuer das naechste Jahr
+     * stehen schon an ("da kommen jetzt da 6 2027"). Ausserdem waere
+     * die Liste jedes Jahr von Hand nachzuziehen gewesen.
+     *
+     * Angeboten wird das kommende Jahr bis drei Jahre zurueck. Ein
+     * davon abweichendes Jahr eines bestehenden Eintrags wird
+     * zusaetzlich aufgenommen, sonst stuende beim Bearbeiten ein
+     * anderes Jahr im Feld als in den Daten - und das Speichern
+     * wuerde es stillschweigend umdatieren.
+     *
+     * @param {number|string} auswahl Jahr, das gewaehlt sein soll
+     */
+    befuelleEinnahmeJahrDropdown: function(auswahl) {
+        const select = document.getElementById('einnahme-jahr');
+        if (!select) return;
+
+        const jetzt = new Date().getFullYear();
+        const jahre = [];
+        for (let jahr = jetzt + 1; jahr >= jetzt - 3; jahr--) jahre.push(jahr);
+
+        const gewaehlt = parseInt(auswahl, 10);
+        if (!Number.isNaN(gewaehlt) && !jahre.includes(gewaehlt)) {
+            jahre.push(gewaehlt);
+            jahre.sort((a, b) => b - a);
+        }
+
+        select.innerHTML = jahre
+            .map((jahr) => `<option value="${jahr}">${jahr}</option>`)
+            .join('');
+        select.value = String(Number.isNaN(gewaehlt) ? jetzt : gewaehlt);
     },
 
     /**
@@ -15393,7 +15412,11 @@ const App = {
             document.getElementById('einnahme-code').value = fs.code || '';
             document.getElementById('einnahme-name').value = fs.name || '';
             document.getElementById('einnahme-quelle').value = fs.source || '';
-            document.getElementById('einnahme-jahr').value = fs.year || new Date().getFullYear();
+            // Dropdown erst aufbauen, dann setzen: ein Eintrag aus
+            // einem Jahr ausserhalb der angebotenen Spanne wuerde sonst
+            // auf den ersten Eintrag fallen und beim Speichern
+            // umdatiert.
+            this.befuelleEinnahmeJahrDropdown(fs.year || new Date().getFullYear());
             document.getElementById('einnahme-betrag').value = fs.amount || '';
             document.getElementById('einnahme-status').value = fs.status || 'offen';
             document.getElementById('einnahme-abgabestelle').checked = fs.isAbgabestelle || false;
@@ -15448,6 +15471,23 @@ const App = {
             projectId: document.getElementById('einnahme-projekt')?.value || null
         };
 
+        // Code muss pro Jahr eindeutig sein (UNIQUE(code, fiscal_year)).
+        // Vorher pruefen, statt in den Datenbankfehler zu laufen: der
+        // sagt nur "duplicate key value violates unique constraint
+        // funding_sources_code_fiscal_year_key", und am 26.10.2026
+        // stand Barbara genau davor - "wieso kann ich das nicht tun?
+        // weil ich da Zeichen drinnen habe: Fiskaliere, Relation,
+        // Founding and Sources". Es waren keine Zeichen, es war der
+        // Code.
+        const kollision = this.findeEinnahmeMitCode(fundingSource.code, year, id);
+        if (kollision) {
+            this.showToast('error', 'Code gibt es schon',
+                `${fundingSource.code} ist in ${year} schon vergeben: "${kollision.name}". `
+                + 'Bitte einen anderen Code wählen.');
+            document.getElementById('einnahme-code')?.focus();
+            return;
+        }
+
         try {
             let saved;
             if (id) {
@@ -15468,10 +15508,58 @@ const App = {
 
             this.hideModal('einnahme-form-modal');
             await this.loadEinnahmen();
+            this.showToast('success', 'Gespeichert',
+                id ? 'Einnahme aktualisiert' : 'Einnahme angelegt');
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            alert('Fehler beim Speichern: ' + error.message);
+            // Die Maske bleibt offen, damit die Eingaben nicht verloren
+            // sind. Vorher hiess es im alert nur "Fehler beim
+            // Speichern" plus die rohe Datenbankmeldung.
+            this.showToast('error', 'Nicht gespeichert', this.einnahmeFehlertext(error));
         }
+    },
+
+    /**
+     * Sucht eine Einnahme mit demselben Code im selben Jahr.
+     *
+     * @param {string} code Der eingegebene Code
+     * @param {number} jahr Geschaeftsjahr
+     * @param {string} eigeneId Beim Bearbeiten: die eigene Id, die
+     *        natuerlich nicht als Kollision gilt
+     * @returns {Object|null} die kollidierende Einnahme
+     */
+    findeEinnahmeMitCode: function(code, jahr, eigeneId) {
+        const gesucht = String(code || '').trim().toLowerCase();
+        if (!gesucht) return null;
+
+        return (this.allEinnahmen || []).find((e) => {
+            if (eigeneId && String(e.id) === String(eigeneId)) return false;
+            const jahrGleich = parseInt(e.year, 10) === parseInt(jahr, 10);
+            return jahrGleich && String(e.code || '').trim().toLowerCase() === gesucht;
+        }) || null;
+    },
+
+    /**
+     * Macht aus einem Fehler beim Speichern einer Einnahme einen Satz,
+     * mit dem man etwas anfangen kann.
+     */
+    einnahmeFehlertext: function(error) {
+        const text = (error && error.message) || '';
+
+        // Rohe PostgreSQL-Meldungen, falls die API sie durchlaesst
+        if (/funding_sources_code_fiscal_year_key|duplicate key|23505/i.test(text)) {
+            return 'Diesen Code gibt es in dem Jahr schon. Bitte einen anderen wählen.';
+        }
+        if (/Code existiert bereits/i.test(text)) {
+            return text + '. Bitte einen anderen Code wählen.';
+        }
+        if (/Projekt existiert nicht/i.test(text)) {
+            return 'Das gewählte Projekt gibt es nicht mehr. Bitte die Liste neu laden.';
+        }
+        if (/Pflichtfeld fehlt/i.test(text)) {
+            return text;
+        }
+        return text || 'Unbekannter Fehler - bitte in der Konsole nachsehen.';
     },
 
     deleteEinnahme: async function(id) {

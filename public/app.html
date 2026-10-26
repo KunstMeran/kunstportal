@@ -4919,11 +4919,9 @@
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.year">Jahr *</label>
-                            <select id="einnahme-jahr" class="form-control" required>
-                                <option value="2026">2026</option>
-                                <option value="2025">2025</option>
-                                <option value="2024">2024</option>
-                            </select>
+                            <!-- Wird von App.befuelleEinnahmeJahrDropdown() gefuellt:
+                                 feste Jahre im HTML veralten, und 2027 fehlte -->
+                            <select id="einnahme-jahr" class="form-control" required></select>
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.budget">Budget (EUR) *</label>
@@ -7331,6 +7329,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261026g"></script>
+    <script src="js/app.js?v=20261026h"></script>
 </body>
 </html>
