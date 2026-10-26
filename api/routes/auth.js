@@ -1,53 +1,114 @@
-const express = require('express');
-const router = express.Router();
-const { requireAuth } = require('../middleware/auth');
+// =====================================================================
+// Authentifizierung - Microsoft Entra ID (SSO)
+// =====================================================================
+//
+// Aenderung 26.10.2026 (kritisch)
+// -------------------------------
+// Vorher nahm POST /login die Identitaet unveraendert aus dem Body
+// (email, name, microsoft_id) und legte dafuer eine Session an. Das
+// MSAL-ID-Token wurde nie geprueft, der SSO-Login also faktisch nur
+// Dekoration: ein POST mit einer bekannten Admin-E-Mail reichte fuer eine
+// Admin-Session.
+//
+// Jetzt gilt:
+//   - Das Frontend sendet das ID-Token (public/js/auth.js -> ApiClient.login).
+//   - Das Token wird serverseitig gegen Microsofts JWKS verifiziert
+//     (middleware/entra-token.js).
+//   - E-Mail, Name und Microsoft-ID stammen ausschliesslich aus den
+//     verifizierten Claims. Felder im Body werden ignoriert.
+//   - Zusaetzliches, strengeres Rate-Limit auf /login.
+//   - Nach erfolgreichem Login wird die Session-ID erneuert
+//     (Schutz gegen Session Fixation).
+//
+// WICHTIG beim Deployment: Frontend und Backend muessen gemeinsam
+// aktualisiert werden. Ein altes Frontend sendet kein Token und bekommt
+// hier 401. Siehe docs/SECURITY.md.
+// =====================================================================
 
-// Login (Microsoft SSO callback wird hier ankommen)
-router.post('/login', async (req, res) => {
+const express = require('express');
+const rateLimit = require('express-rate-limit');
+const router = express.Router();
+const { verifyIdToken, identityFromClaims } = require('../middleware/entra-token');
+
+// Strengeres Limit als der globale Limiter in server.js:
+// 20 Login-Versuche pro IP und 15 Minuten. Erfolgreiche Logins zaehlen
+// nicht mit, damit normales Arbeiten (mehrere Tabs, Reload) nicht blockt.
+const loginLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    skipSuccessfulRequests: true,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Zu viele Anmeldeversuche, bitte spaeter erneut versuchen' }
+});
+
+/**
+ * POST /api/v1/auth/login
+ * Body: { id_token: "<JWT aus dem MSAL-Login>" }
+ */
+router.post('/login', loginLimiter, async (req, res) => {
     const pool = req.app.locals.pool;
-    const { email, name, microsoft_id } = req.body;
+
+    // 1) Token pruefen - ohne gueltiges Token kein Login
+    let identity;
+    try {
+        const claims = await verifyIdToken(req.body?.id_token);
+        identity = identityFromClaims(claims);
+    } catch (err) {
+        // Grund nur ins Log, dem Client gegenueber bewusst unspezifisch
+        console.warn('Login abgelehnt (Token ungueltig):', err.message);
+        return res.status(401).json({ error: 'Anmeldung fehlgeschlagen' });
+    }
+
+    const { email, microsoftId, name } = identity;
 
     try {
-        // Find or create user
-        let result = await pool.query(
-            'SELECT * FROM users WHERE email = $1',
+        // 2) Benutzer suchen oder anlegen
+        // Gross-/Kleinschreibung egal; bei Duplikaten Admin-Rolle bevorzugt
+        const result = await pool.query(
+            "SELECT * FROM users WHERE LOWER(email) = $1 ORDER BY (role = 'admin') DESC, created_at ASC LIMIT 1",
             [email]
         );
 
         let user;
         if (result.rows.length === 0) {
-            // User doesn't exist - create new
-            // Generate username from email (part before @)
+            // Erstanmeldung: Benutzer mit minimalen Rechten anlegen.
+            // Zugriff auf Module wird separat ueber user_permissions vergeben.
             const username = email.split('@')[0];
             const insertResult = await pool.query(
-                'INSERT INTO users (email, username, role, microsoft_id, user_type) VALUES ($1, $2, $3, $4, $5) RETURNING *',
-                [email, username, 'user', microsoft_id, 'internal']
+                `INSERT INTO users (email, username, role, microsoft_id, user_type)
+                 VALUES ($1, $2, $3, $4, $5)
+                 RETURNING *`,
+                [email, username, 'user', microsoftId, 'internal']
             );
             user = insertResult.rows[0];
+            console.log(`Neuer Benutzer bei Erstanmeldung angelegt: ${email}`);
         } else {
             user = result.rows[0];
-            // Update microsoft_id if not set
-            if (!user.microsoft_id && microsoft_id) {
+            // microsoft_id nachtragen, falls noch nicht gesetzt
+            if (!user.microsoft_id && microsoftId) {
                 await pool.query(
                     'UPDATE users SET microsoft_id = $1 WHERE id = $2',
-                    [microsoft_id, user.id]
+                    [microsoftId, user.id]
                 );
             }
         }
 
-        // Get permissions
+        // 3) Berechtigungen laden
         const permResult = await pool.query(
             'SELECT * FROM user_permissions WHERE user_id = $1',
             [user.id]
         );
 
-        req.session.user = {
+        // Admins bekommen in der Oberflaeche Vollzugriff.
+        // Der Server prueft das unabhaengig davon erneut
+        // (middleware/auth.js liest die Rolle frisch aus der DB).
+        const sessionUser = {
             id: user.id,
             email: user.email,
-            name: user.name,
+            name: name || user.name,
             role: user.role,
             user_type: user.user_type,
-            // Admins bekommen in der Oberfläche immer Vollzugriff (Server prüft das ebenso)
             permissions: user.role === 'admin'
                 ? {
                     ...(permResult.rows[0] || {}),
@@ -59,17 +120,30 @@ router.post('/login', async (req, res) => {
                 : (permResult.rows[0] || null)
         };
 
-        res.json({
-            success: true,
-            user: req.session.user
+        // 4) Session-ID erneuern (Session Fixation), dann Benutzer setzen
+        req.session.regenerate((regenErr) => {
+            if (regenErr) {
+                console.error('Session regenerate error:', regenErr);
+                return res.status(500).json({ error: 'Anmeldung fehlgeschlagen' });
+            }
+            req.session.user = sessionUser;
+            req.session.save((saveErr) => {
+                if (saveErr) {
+                    console.error('Session save error:', saveErr);
+                    return res.status(500).json({ error: 'Anmeldung fehlgeschlagen' });
+                }
+                res.json({ success: true, user: sessionUser });
+            });
         });
     } catch (err) {
         console.error('Login error:', err);
-        res.status(500).json({ error: 'Login failed' });
+        res.status(500).json({ error: 'Anmeldung fehlgeschlagen' });
     }
 });
 
-// Get current session
+/**
+ * GET /api/v1/auth/session - aktuelle Session
+ */
 router.get('/session', (req, res) => {
     if (req.session && req.session.user) {
         res.json({ user: req.session.user });
@@ -78,12 +152,16 @@ router.get('/session', (req, res) => {
     }
 });
 
-// Logout
+/**
+ * POST /api/v1/auth/logout
+ */
 router.post('/logout', (req, res) => {
     req.session.destroy((err) => {
         if (err) {
+            console.error('Logout error:', err);
             return res.status(500).json({ error: 'Logout failed' });
         }
+        res.clearCookie('connect.sid');
         res.json({ success: true });
     });
 });

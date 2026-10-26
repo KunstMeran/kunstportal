@@ -87,14 +87,17 @@ const Auth = {
      */
     createBackendSession: async function(msalResponse) {
         try {
-            const account = msalResponse.account;
+            // Aenderung 26.10.2026: Das Backend erhaelt nur das ID-Token und
+            // prueft es selbst gegen Microsofts JWKS. Vorher wurden E-Mail,
+            // Name und localAccountId im Body uebergeben und ungeprueft
+            // uebernommen - damit war eine Anmeldung mit beliebiger E-Mail
+            // ohne Microsoft-Login moeglich.
+            const idToken = msalResponse.idToken;
+            if (!idToken) {
+                throw new Error('Kein ID-Token von Microsoft erhalten');
+            }
 
-            // Login an Backend senden
-            const result = await ApiClient.login(
-                account.username, // E-Mail
-                account.name,
-                account.localAccountId // Microsoft ID
-            );
+            const result = await ApiClient.login(idToken);
 
             if (result.success) {
                 // Session lokal speichern

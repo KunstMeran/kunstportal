@@ -61,10 +61,21 @@ const ApiClient = {
 
     // ========== AUTH ==========
 
-    async login(email, name, microsoftId) {
+    /**
+     * Anmeldung am Backend.
+     *
+     * Aenderung 26.10.2026: Es wird nur noch das ID-Token aus dem
+     * MSAL-Login uebergeben. E-Mail, Name und Microsoft-ID ermittelt das
+     * Backend selbst aus den verifizierten Token-Claims - vorher wurden
+     * sie hier im Body mitgeschickt und serverseitig ungeprueft
+     * uebernommen (Anmeldung mit beliebiger E-Mail war moeglich).
+     *
+     * @param {string} idToken Rohes ID-Token (msalResponse.idToken)
+     */
+    async login(idToken) {
         const data = await this.request('/auth/login', {
             method: 'POST',
-            body: JSON.stringify({ email, name, microsoft_id: microsoftId }),
+            body: JSON.stringify({ id_token: idToken }),
         });
         this.session = data.user;
         return data;
