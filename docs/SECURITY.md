@@ -19,6 +19,7 @@
 10. [Empfohlene Verbesserungen](#10-empfohlene-verbesserungen)
 11. [Notfall-Kontakte](#11-notfall-kontakte)
 12. [Quellen](#12-quellen)
+13. [Behobene Befunde 26.10.2026](#13-behobene-befunde-26102026)
 
 ---
 
@@ -109,7 +110,7 @@ sudo grep "listen_addresses" /etc/postgresql/*/main/postgresql.conf
 |-------------|--------|------------|
 | CORS | ✅ Konfiguriert | Nur eigene Domain erlauben |
 | Helmet.js | ✅ Aktiv | Security-Headers |
-| Rate-Limiting | ❌ Fehlt | Gegen DDoS/Brute-Force |
+| Rate-Limiting | ✅ Aktiv | Global 1000/15min, Login 20/15min (26.10.2026) |
 | Session-Secret | ✅ | Starkes Secret verwenden |
 | HTTPS-Only Cookies | ⏳ | `secure: true` nach HTTPS |
 | X-Powered-By | ❓ Pruefen | Sollte deaktiviert sein |
@@ -134,7 +135,7 @@ Strict-Transport-Security: max-age=31536000 (nach HTTPS)
 ### 3.3 Authentifizierung
 | Einstellung | Status | Empfehlung |
 |-------------|--------|------------|
-| Microsoft SSO | ⏳ Warte auf Ruben | Azure AD mit MFA |
+| Microsoft SSO | ✅ Aktiv, Token serverseitig geprueft | ID-Token-Validierung seit 26.10.2026, siehe Abschnitt 13 |
 | Session-Timeout | ❓ Pruefen | Max 24h empfohlen |
 | Session in DB | ✅ connect-pg-simple | Sicherer als Memory |
 
@@ -211,10 +212,10 @@ sudo pm2 logs kunstmeran-api --lines 50
 | Rang | Schwachstelle | Unser Status | Vorbeugung |
 |------|---------------|--------------|------------|
 | 1 | **Broken Object Level Authorization** | ⚠️ Pruefen | Zugriffsrechte pro Datensatz pruefen |
-| 2 | **Broken Authentication** | ✅ Microsoft SSO | MFA aktiviert, starke Sessions |
+| 2 | **Broken Authentication** | ✅ behoben 26.10.2026 | ID-Token wird serverseitig verifiziert (vorher nicht) |
 | 3 | **Broken Object Property Level Authorization** | ⚠️ Pruefen | Nur erlaubte Felder zurueckgeben |
-| 4 | **Unrestricted Resource Consumption** | ❌ Fehlt | Rate-Limiting implementieren |
-| 5 | **Broken Function Level Authorization** | ⚠️ Pruefen | Admin-Routen absichern |
+| 4 | **Unrestricted Resource Consumption** | ✅ Rate-Limiting aktiv | Global + strenger auf /login |
+| 5 | **Broken Function Level Authorization** | ✅ behoben 26.10.2026 | PATCH lief ohne Auth, siehe Abschnitt 13 |
 | 6 | **Server Side Request Forgery (SSRF)** | ✅ | Keine externen URL-Aufrufe |
 | 7 | **Security Misconfiguration** | ✅ Helmet.js | Security-Headers gesetzt |
 | 8 | **Lack of Protection from Automated Threats** | ❌ Fehlt | Rate-Limiting, CAPTCHA |
@@ -450,4 +451,44 @@ Diese Dokumentation basiert auf aktuellen Security Best Practices:
 
 ---
 
-**Zuletzt aktualisiert:** 2026-08-17 17:30
+## 13. Behobene Befunde 26.10.2026
+
+Vollständige Beschreibung inkl. Deployment: `docs/AENDERUNGEN_20261026.md`
+
+| # | Befund | Schwere | Status |
+|---|--------|---------|--------|
+| 1 | `POST /auth/login` übernahm die Identität ungeprüft aus dem Request-Body; das MSAL-ID-Token wurde nie validiert. Eine Admin-Session war mit einem einzelnen `curl` ohne Login möglich. | Kritisch | ✅ behoben – Token wird gegen das JWKS des Tenants verifiziert (`api/middleware/entra-token.js`) |
+| 2 | `PATCH /:id` im generischen CRUD-Router lief ohne `requireAuth` und ohne `requirePermission` (Handler wurde aus dem PUT-Stack gezogen). Betraf `users`, `members`, `projects`, `suppliers`. | Kritisch | ✅ behoben – PATCH regulär registriert |
+| 3 | Spalten- und Filternamen aus Query und Body gingen roh ins SQL (Injection in der Identifier-Position). | Hoch | ✅ behoben – Prüfung gegen `information_schema`, Identifier gequotet |
+| 4 | Kein Brute-Force-Schutz am Login. | Mittel | ✅ behoben – 20 Versuche/IP/15min |
+| 5 | Keine Session-Regeneration nach Login (Session Fixation). | Niedrig | ✅ behoben |
+| 6 | `RETURNING *` lieferte bei POST/PUT/DELETE auch gefilterte Spalten (z. B. `password_hash`) zurück. | Mittel | ✅ behoben – `RETURNING <selectColumns>` |
+| 7 | Keine automatischen Datenbank-Backups. | Hoch | ✅ `scripts/server/backup.sh`, Anleitung in `docs/BACKUP_ANLEITUNG.md` – **Cron muss noch eingerichtet werden** |
+| 8 | Keine Tests. | – | ✅ 13 Tests ohne DB + Smoke-Test gegen laufende API (`cd api && npm test`) |
+
+### Weiterhin offen
+
+| Befund | Schwere | Hinweis |
+|--------|---------|---------|
+| CSP/Security-Header auf dem Server | Mittel | `server/Caddyfile.security` ist nur eine Vorlage im Repo – prüfen, ob sie im Caddyfile importiert ist. `script-src` enthält `'unsafe-inline'`. |
+| 407 `innerHTML`-Stellen ohne DOMPurify | Hoch | aus der Prüfung vom 21.08.2026, unverändert |
+| Kompletter Datenspiegel im localStorage | Mittel | aus der Prüfung vom 21.08.2026, unverändert |
+| `multer@1.4.5-lts.1` deprecated | Mittel | Update auf 2.x braucht einen Test der Uploads |
+| Root-Login deaktivieren | Mittel | aus `TODO_MIGRATION.md` |
+
+### Regressionstests
+
+```bash
+cd api
+npm test                                                       # ohne Datenbank
+API_BASE_URL=http://localhost:3000/api/v1 npm run test:smoke   # auf dem Server
+```
+
+Der Smoke-Test prüft jeden Endpunkt mit jeder Methode ohne Session gegen
+401 und hätte Befund 2 sofort gefunden. Nach Änderungen an
+`middleware/crud.js`, `middleware/auth.js` oder `routes/auth.js` bitte
+beides laufen lassen.
+
+---
+
+**Zuletzt aktualisiert:** 2026-10-26

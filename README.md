@@ -125,6 +125,63 @@ Detaillierter Migrationsplan: [docs/HETZNER_MIGRATION_PLAN.md](docs/HETZNER_MIGR
 
 ---
 
+## Tests
+
+Ohne Datenbank und ohne laufenden Server lauffaehig (`node:test`, keine
+zusaetzlichen Abhaengigkeiten):
+
+```bash
+cd api
+npm test
+```
+
+Zusaetzlich ein Smoke-Test gegen eine laufende Instanz, der jeden
+Endpunkt mit jeder Methode ohne Session gegen HTTP 401 prueft:
+
+```bash
+API_BASE_URL=http://localhost:3000/api/v1 npm run test:smoke
+```
+
+Nach Aenderungen an `api/middleware/crud.js`, `api/middleware/auth.js`
+oder `api/routes/auth.js` bitte beides laufen lassen.
+
+---
+
+## Migrationen
+
+Eingespielte Migrationen stehen in der Tabelle `schema_migrations`:
+
+```bash
+cd api
+npm run migrate:status     # Was ist eingespielt, was offen?
+npm run migrate            # offene Dateien einspielen
+```
+
+Neue Migrationsdateien mit Praefix `YYYYMMDD_` benennen, damit die
+alphabetische Reihenfolge der zeitlichen entspricht. Vor dem Einspielen
+immer ein Backup ziehen.
+
+---
+
+## Backups
+
+`scripts/server/backup.sh` sichert Datenbank und Storage auf dem Server.
+Einrichtung inkl. Cron, Offsite-Uebertragung und Wiederherstellung:
+[docs/BACKUP_ANLEITUNG.md](docs/BACKUP_ANLEITUNG.md)
+
+---
+
+## Sicherheit
+
+- [docs/SECURITY.md](docs/SECURITY.md) - Haertung von Server, Datenbank und Anwendung
+- [docs/AENDERUNGEN_20261026.md](docs/AENDERUNGEN_20261026.md) - Sicherheitskorrekturen vom 26.10.2026 inkl. Deployment-Reihenfolge
+
+Die API benoetigt `AZURE_TENANT_ID` und `AZURE_CLIENT_ID` in der `.env`,
+um die SSO-Tokens zu pruefen, und startet ohne diese Werte bewusst nicht.
+Siehe `.env.example`.
+
+---
+
 ## Kontakt
 
 Controlling Solutions
