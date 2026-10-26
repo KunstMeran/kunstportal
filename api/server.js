@@ -4,6 +4,9 @@ const cors = require('cors');
 const helmet = require('helmet');
 const session = require('express-session');
 const pgSession = require('connect-pg-simple')(session);
+// Muss vor dem ersten Pool/Query geladen werden: liefert date-Spalten
+// als "YYYY-MM-DD" statt als UTC-Zeitstempel (siehe Datei fuer den Grund).
+require('./pg-datumstypen');
 const { Pool } = require('pg');
 const path = require('path');
 const rateLimit = require('express-rate-limit');

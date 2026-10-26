@@ -193,6 +193,8 @@ const translations_en = {
         projectList: "Project List",
         projectName: "Project Name",
         location: "Location",
+        startDate: "Start",
+        endDate: "End",
         budget: "Budget",
         actualCosts: "Actual Costs",
         available: "Available",

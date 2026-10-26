@@ -563,13 +563,15 @@
                         <table>
                             <thead>
                                 <tr>
-                                    <th data-i18n="projects.projectName">Projektname</th>
-                                    <th data-i18n="projects.location">Standort</th>
-                                    <th data-i18n="forms.status">Status</th>
-                                    <th data-i18n="projects.budget">Budget</th>
-                                    <th data-i18n="projects.actualCosts">IST-Kosten</th>
-                                    <th data-i18n="projects.available">Verfügbar</th>
-                                    <th data-i18n="projects.modified">Geändert</th>
+                                    <th class="sortable" data-sort="name" onclick="App.sortProjects('name')"><span data-i18n="projects.projectName">Projektname</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="location" onclick="App.sortProjects('location')"><span data-i18n="projects.location">Standort</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="status" onclick="App.sortProjects('status')"><span data-i18n="forms.status">Status</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="startDate" onclick="App.sortProjects('startDate')"><span data-i18n="projects.startDate">Start</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="endDate" onclick="App.sortProjects('endDate')"><span data-i18n="projects.endDate">Ende</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="budget" onclick="App.sortProjects('budget')"><span data-i18n="projects.budget">Budget</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="istKosten" onclick="App.sortProjects('istKosten')"><span data-i18n="projects.actualCosts">IST-Kosten</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="verfuegbar" onclick="App.sortProjects('verfuegbar')"><span data-i18n="projects.available">Verfügbar</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="updated" onclick="App.sortProjects('updated')"><span data-i18n="projects.modified">Geändert</span> <span class="sort-arrow">⇅</span></th>
                                     <th data-i18n="table.actions">Aktionen</th>
                                 </tr>
                             </thead>
@@ -723,15 +725,12 @@
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="costTypes.title">Kostentyp/Konto</label>
+                            <!-- Wird aus cost_types gefuellt (App.befuelleKostentypDropdowns).
+                                 Vorher standen hier sieben feste Werte, die in den
+                                 Daten nicht vorkommen - der Filter lieferte deshalb
+                                 immer ein leeres Ergebnis. -->
                             <select id="rechnung-filter-kostentyp" class="form-control" onchange="App.filterRechnungen()">
                                 <option value="" data-i18n="costTypes.allAccounts">Alle Konten</option>
-                                <option value="kuration" data-i18n="costTypes.curation">Kuration</option>
-                                <option value="kuenstlerausgabe" data-i18n="costTypes.artistExpense">Künstlerausgabe</option>
-                                <option value="transport" data-i18n="costTypes.transport">Transport</option>
-                                <option value="produktion" data-i18n="costTypes.production">Produktion</option>
-                                <option value="vermittlung" data-i18n="costTypes.mediation">Vermittlung</option>
-                                <option value="dokumentation" data-i18n="costTypes.documentation">Dokumentation</option>
-                                <option value="kommunikation" data-i18n="costTypes.communication">Kommunikation</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -4461,15 +4460,9 @@
                 <div class="form-group">
                     <label class="form-label" data-i18n="invoices.costType">Kostentyp</label>
                     <div style="display: flex; gap: 0.5rem;">
+                        <!-- Wird aus cost_types gefuellt (App.befuelleKostentypDropdowns) -->
                         <select id="rd-kostentyp" class="form-control" style="flex: 2;" onchange="App.updateRechnungKostentyp()">
                             <option value="" data-i18n="status.notAssigned">-- Nicht zugeordnet --</option>
-                            <option value="kuration" data-i18n="costTypes.curation">Kuration</option>
-                            <option value="kuenstlerausgabe" data-i18n="costTypes.artistExpense">Künstlerausgabe</option>
-                            <option value="transport" data-i18n="costTypes.transport">Transport</option>
-                            <option value="produktion" data-i18n="costTypes.production">Produktion</option>
-                            <option value="vermittlung" data-i18n="costTypes.mediation">Vermittlung</option>
-                            <option value="dokumentation" data-i18n="costTypes.documentation">Dokumentation</option>
-                            <option value="kommunikation" data-i18n="costTypes.communication">Kommunikation</option>
                         </select>
                         <input type="date" id="rd-kostentyp-datum" class="form-control" style="flex: 1;" onchange="App.updateKostentypDatum()" data-i18n-title="modals.assignmentDate" title="Datum der Zuordnung">
                     </div>
@@ -7223,30 +7216,30 @@
          cdn.sheetjs.com. Bei einer Kompromittierung des CDN waere dessen
          Code mit allen Rechten der angemeldeten Person gelaufen. Die
          Datei ist unveraendert die des CDN; Version im Dateikopf. -->
-    <script src="vendor/xlsx.full.min.js?v=20261026"></script>
+    <script src="vendor/xlsx.full.min.js?v=20261026b"></script>
 
     <!-- MSAL for Microsoft SSO -->
     <!-- Note: Microsoft recommends loading MSAL dynamically; SRI may break on CDN updates -->
     <!-- MSAL 2.38.0 - selbst ausgeliefert, siehe Hinweis oben -->
-    <script src="vendor/msal-browser.min.js?v=20261026"></script>
+    <script src="vendor/msal-browser.min.js?v=20261026b"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261026"></script>
-    <script src="js/translations/en.js?v=20261026"></script>
-    <script src="js/translations/it.js?v=20261026"></script>
+    <script src="js/translations/de.js?v=20261026b"></script>
+    <script src="js/translations/en.js?v=20261026b"></script>
+    <script src="js/translations/it.js?v=20261026b"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261026"></script>
+    <script src="js/api-client.js?v=20261026b"></script>
     <script src="js/storage-service.js?v=20260820"></script>
-    <script src="js/excel-import-service.js?v=20261026"></script>
-    <script src="js/data.js?v=20261026"></script>
-    <script src="js/data-adapter.js?v=20261026"></script>
-    <script src="js/auth.js?v=20261026"></script>
+    <script src="js/excel-import-service.js?v=20261026b"></script>
+    <script src="js/data.js?v=20261026b"></script>
+    <script src="js/data-adapter.js?v=20261026b"></script>
+    <script src="js/auth.js?v=20261026b"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
-    <script src="js/papierkorb.js?v=20261026"></script>
-    <script src="js/app.js?v=20261026"></script>
+    <script src="js/papierkorb.js?v=20261026b"></script>
+    <script src="js/app.js?v=20261026b"></script>
 </body>
 </html>

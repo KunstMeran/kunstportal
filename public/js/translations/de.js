@@ -193,6 +193,8 @@ const translations_de = {
         projectList: "Projektliste",
         projectName: "Projektname",
         location: "Standort",
+        startDate: "Start",
+        endDate: "Ende",
         budget: "Budget",
         actualCosts: "IST-Kosten",
         available: "Verfügbar",

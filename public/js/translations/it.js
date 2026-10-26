@@ -193,6 +193,8 @@ const translations_it = {
         projectList: "Elenco Progetti",
         projectName: "Nome Progetto",
         location: "Sede",
+        startDate: "Inizio",
+        endDate: "Fine",
         budget: "Budget",
         actualCosts: "Costi Effettivi",
         available: "Disponibile",

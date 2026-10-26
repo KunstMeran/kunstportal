@@ -1079,9 +1079,95 @@ const App = {
         }
     },
 
+    // Sortier-Status der Projektliste. Leer = Reihenfolge der API
+    // (created_at DESC), also neueste Projekte zuerst.
+    projectsSortColumn: '',
+    projectsSortDirection: 'asc',
+
+    /**
+     * Sortiert die Projektliste nach einer Spalte.
+     * Erneuter Klick auf dieselbe Spalte dreht die Richtung.
+     *
+     * Sortiert wird auf this.allProjects, also VOR der Seitenaufteilung -
+     * sonst wuerde nur die gerade sichtbare Seite sortiert.
+     *
+     * @param {string} column Spaltenschluessel aus data-sort im <th>
+     */
+    sortProjects: function(column) {
+        if (this.projectsSortColumn === column) {
+            this.projectsSortDirection = this.projectsSortDirection === 'asc' ? 'desc' : 'asc';
+        } else {
+            this.projectsSortColumn = column;
+            // Text aufsteigend (A-Z), Zahlen und Daten absteigend
+            // (groesstes/neuestes zuerst) - das ist beim ersten Klick
+            // meistens das Gesuchte.
+            this.projectsSortDirection = ['name', 'location', 'status'].includes(column) ? 'asc' : 'desc';
+        }
+        this.currentProjectsPage = 1;
+        this.displayProjects();
+    },
+
+    /**
+     * Liefert den Wert, nach dem eine Spalte sortiert wird.
+     * null bedeutet "kein Wert" und landet immer am Ende der Liste.
+     */
+    projektSortierwert: function(project, column) {
+        switch (column) {
+            case 'name':
+            case 'location':
+            case 'status':
+                return (project[column] || '').toLowerCase() || null;
+            case 'startDate':
+            case 'endDate':
+                // "YYYY-MM-DD" laesst sich direkt als Text vergleichen.
+                return this.datumFuerFeld(project[column]) || null;
+            case 'budget':
+            case 'istKosten':
+            case 'verfuegbar':
+                return Number(project[column]) || 0;
+            case 'updated': {
+                const wert = project.updated_at || project.created_at;
+                if (!wert) return null;
+                const zeit = new Date(wert).getTime();
+                return isNaN(zeit) ? null : zeit;
+            }
+            default:
+                return null;
+        }
+    },
+
+    sortiereProjekte: function() {
+        const column = this.projectsSortColumn;
+
+        // Sortier-Pfeile im Tabellenkopf nachziehen
+        document.querySelectorAll('#view-projekte th.sortable').forEach(th => {
+            th.classList.remove('sort-asc', 'sort-desc');
+            if (th.dataset.sort === column) {
+                th.classList.add(this.projectsSortDirection === 'asc' ? 'sort-asc' : 'sort-desc');
+            }
+        });
+
+        if (!column) return;
+
+        const richtung = this.projectsSortDirection === 'asc' ? 1 : -1;
+        this.allProjects.sort((a, b) => {
+            const wertA = this.projektSortierwert(a, column);
+            const wertB = this.projektSortierwert(b, column);
+            // Leere Werte unabhaengig von der Richtung ans Ende
+            if (wertA === null && wertB === null) return 0;
+            if (wertA === null) return 1;
+            if (wertB === null) return -1;
+            if (wertA < wertB) return -1 * richtung;
+            if (wertA > wertB) return 1 * richtung;
+            return 0;
+        });
+    },
+
     displayProjects: function() {
         const container = document.getElementById('projects-table-body');
         container.innerHTML = '';
+
+        this.sortiereProjekte();
 
         const totalProjects = this.allProjects.length;
         const totalPages = Math.ceil(totalProjects / this.projectsPerPage);
@@ -1118,8 +1204,10 @@ const App = {
 
             row.innerHTML = `
                 <td><strong>${escapeHtml(project.name)}</strong></td>
-                <td>${project.location || '-'}</td>
+                <td>${escapeHtml(project.location || '-')}</td>
                 <td>${statusBadge}</td>
+                <td>${this.formatDate(project.startDate)}</td>
+                <td>${this.formatDate(project.endDate)}</td>
                 <td>${budget > 0 ? this.formatCurrency(budget) : '-'}</td>
                 <td>${istKosten > 0 ? this.formatCurrency(istKosten) : '-'}</td>
                 <td style="${verfuegbarStyle}">${budget > 0 ? this.formatCurrency(verfuegbar) : '-'}</td>
@@ -1947,40 +2035,106 @@ const App = {
     },
 
     /**
-     * Filtert Projekt-Kosten mit Suchfunktion
+     * Wendet alle vier Filter der Projekt-Kostenliste an und rendert
+     * die Tabelle neu: Suche, Kategorie, Lieferant und Typ.
+     *
+     * Das war bis zum 26.10.2026 auf zwei Funktionen verteilt, die in
+     * dieselbe Tabelle geschrieben haben:
+     *
+     *   - filterProjectCostsWithSearch() (Suchfeld) rief
+     *     displayProjectCosts() auf - die Tabelle mit 14 Spalten,
+     *     Auswahlkästchen, Sortierung und Seiten.
+     *   - filterProjectCosts() (die drei Dropdowns) baute die Zeilen
+     *     selbst, mit 8 Spalten und ohne Sortierung.
+     *
+     * Wer ein Dropdown benutzte, bekam deshalb eine Tabelle, deren
+     * Zellen unter den falschen Überschriften standen, und beim
+     * nächsten Sortieren oder Neuladen war der Filter wieder weg.
+     * Ausserdem verglich der Lieferanten-Filter
+     * `c.supplierId === parseInt(wert)` - manuelle Kosten haben gar
+     * kein supplierId, und seit der Umstellung auf die DATEV-
+     * Lieferanten ist der Wert eine Partita IVA, keine Zahl. Der
+     * Filter hat also nie etwas getan.
+     *
+     * Jetzt gibt es nur noch diesen Weg. filterProjectCosts() und
+     * filterProjectCostsWithSearch() zeigen beide hierher.
      */
-    filterProjectCostsWithSearch() {
-        const searchTerm = (document.getElementById('fp-search')?.value || '').toLowerCase().trim();
+    wendeProjektKostenFilterAn() {
+        const suche = (document.getElementById('fp-search')?.value || '').toLowerCase().trim();
+        const kategorie = document.getElementById('fp-filter-category')?.value || '';
+        const lieferantWert = document.getElementById('fp-filter-supplier')?.value || '';
+        const typ = document.getElementById('fp-filter-type')?.value || '';
 
-        let filteredRechnungen = this.currentProjectRechnungen || [];
+        let rechnungen = this.currentProjectRechnungen || [];
         const alleManuellen = this.currentProjectManuelleKosten || [];
-        let filteredManuelle = alleManuellen.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
-        let filteredManuelleIst = alleManuellen.filter(k => k.type === 'ist' || k.type === 'effektiv');
+        let geplante = alleManuellen.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
+        let manuelleIst = alleManuellen.filter(k => k.type === 'ist' || k.type === 'effektiv');
 
-        // Suche anwenden
-        if (searchTerm) {
-            filteredRechnungen = filteredRechnungen.filter(r => {
-                const beschreibung = (r.beschreibung || '').toLowerCase();
-                const lieferant = (r.fornitoreName || '').toLowerCase();
-                const dokumentNr = (r.dokumentNr || '').toLowerCase();
-                return beschreibung.includes(searchTerm) ||
-                       lieferant.includes(searchTerm) ||
-                       dokumentNr.includes(searchTerm);
+        // ---- Suche -------------------------------------------------
+        if (suche) {
+            rechnungen = rechnungen.filter(r => {
+                const felder = [r.beschreibung, r.fornitoreName, r.dokumentNr];
+                return felder.some(f => (f || '').toLowerCase().includes(suche));
             });
 
             const passt = (k) => {
-                const beschreibung = (k.description || '').toLowerCase();
-                const lieferant = (k.supplierName || k.supplier || '').toLowerCase();
-                const costType = (k.costTypeName || k.category || '').toLowerCase();
-                return beschreibung.includes(searchTerm) ||
-                       lieferant.includes(searchTerm) ||
-                       costType.includes(searchTerm);
+                const felder = [k.description, k.supplierName, k.supplier, k.costTypeName, k.category];
+                return felder.some(f => (f || '').toLowerCase().includes(suche));
             };
-            filteredManuelle = filteredManuelle.filter(passt);
-            filteredManuelleIst = filteredManuelleIst.filter(passt);
+            geplante = geplante.filter(passt);
+            manuelleIst = manuelleIst.filter(passt);
         }
 
-        this.displayProjectCosts(filteredRechnungen, filteredManuelle, filteredManuelleIst);
+        // ---- Kategorie (Kostentyp) ---------------------------------
+        // Die Dropdown-Werte sind Kostentyp-NAMEN (so befüllt
+        // populateProjectCostFilters die Liste). Bei DATEV-Buchungen
+        // steht in kostentyp die ID, deshalb über getKostentypName.
+        if (kategorie) {
+            rechnungen = rechnungen.filter(r =>
+                DataManager.getKostentypName(r.kostentyp) === kategorie);
+            const passtKategorie = (k) => (k.costTypeName || k.category) === kategorie;
+            geplante = geplante.filter(passtKategorie);
+            manuelleIst = manuelleIst.filter(passtKategorie);
+        }
+
+        // ---- Lieferant ---------------------------------------------
+        // Der Wert ist die Partita IVA. DATEV-Buchungen haben sie
+        // direkt, manuelle Kosten nur den Namen als Freitext - deshalb
+        // wird dort über den Namen verglichen.
+        if (lieferantWert) {
+            const lieferant = DataManager.getSupplierById(lieferantWert);
+            const name = (lieferant?.name || '').toLowerCase();
+
+            rechnungen = rechnungen.filter(r =>
+                String(r.partitaIva || '') === String(lieferantWert) ||
+                (name && (r.fornitoreName || '').toLowerCase() === name));
+
+            const passtLieferant = (k) => {
+                const eigener = (k.supplierName || k.supplier || '').toLowerCase();
+                return name ? eigener === name : false;
+            };
+            geplante = geplante.filter(passtLieferant);
+            manuelleIst = manuelleIst.filter(passtLieferant);
+        }
+
+        // ---- Typ ---------------------------------------------------
+        // IST = DATEV-Buchungen und manuelle IST-Kosten.
+        // Provisorisch = geplante Kosten.
+        if (typ === 'ist') {
+            geplante = [];
+        } else if (typ === 'provisorisch') {
+            rechnungen = [];
+            manuelleIst = [];
+        }
+
+        this.projectCostsPage = 1;
+        this.displayProjectCosts(rechnungen, geplante, manuelleIst);
+    },
+
+    // Beide alten Namen zeigen auf denselben Weg. filterProjectCosts
+    // war frueher ein zweiter, eigener Renderer - siehe oben.
+    filterProjectCostsWithSearch() {
+        this.wendeProjektKostenFilterAn();
     },
 
     // Sortier-State für Projektkosten
@@ -2387,7 +2541,7 @@ const App = {
                 const istRow = document.createElement('tr');
                 istRow.style.background = '#fef3f3';
                 istRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
+                    <td colspan="11" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
                     <td style="text-align: right; font-weight: 600; color: #e74c3c;">${this.formatCurrency(istSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2399,7 +2553,7 @@ const App = {
                 const geplantRow = document.createElement('tr');
                 geplantRow.style.background = '#fffbf0';
                 geplantRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
+                    <td colspan="11" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
                     <td style="text-align: right; font-weight: 600; color: #f57f17;">${this.formatCurrency(geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2412,7 +2566,7 @@ const App = {
                 sumRow.style.background = '#f8f9fa';
                 sumRow.style.fontWeight = '600';
                 sumRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">Gesamt (IST + Geplant):</td>
+                    <td colspan="11" style="text-align: right;">Gesamt (IST + Geplant):</td>
                     <td style="text-align: right;">${this.formatCurrency(istSumme + geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2494,10 +2648,12 @@ const App = {
         const select = document.getElementById('fp-mass-kostentyp');
         if (!select) return;
 
+        // Wert ist immer die ID aus cost_types - nie der Name.
+        // Gespeichert wird genau dieser Wert (siehe applyMassKostentyp).
         const costTypes = DataManager.getActiveCostTypes();
         select.innerHTML = '<option value="">Kostentyp zuweisen...</option>';
         costTypes.forEach(ct => {
-            select.innerHTML += `<option value="${escapeHtml(ct.id || ct.name)}">${escapeHtml(ct.name)}</option>`;
+            select.innerHTML += `<option value="${escapeHtml(String(ct.id))}">${escapeHtml(ct.name)}</option>`;
         });
     },
 
@@ -2575,7 +2731,8 @@ const App = {
         }
 
         const costTypes = DataManager.getActiveCostTypes();
-        const selectedType = costTypes.find(ct => (ct.id || ct.name) === kostentypValue);
+        const selectedType = costTypes.find(ct => String(ct.id) === kostentypValue);
+        // Nur fuer Meldung und Anzeige. Gespeichert wird die ID.
         const kostentypName = selectedType ? selectedType.name : kostentypValue;
 
         try {
@@ -2588,21 +2745,26 @@ const App = {
                 // String/Number Vergleich: IDs können verschiedene Typen haben
                 const cost = this.allProjectCosts.find(c => String(c.id) === String(id));
                 if (cost) {
+                    // Gespeichert wird die ID aus cost_types, nicht der
+                    // Name. Vorher wurde hier kostentypName geschrieben -
+                    // damit stand in der Datenbank ein Wert, den kein
+                    // Dropdown und kein Filter kannte. Siehe
+                    // database/migrations/20261026c_kostentyp-vereinheitlichen.sql
                     if (cost.isDatev && cost.invoiceId) {
                         // DATEV-Buchung mit Supabase-Invoice: Kostentyp in invoices-Tabelle speichern
-                        await DataManager.updateInvoiceKostentyp(cost.invoiceId, kostentypName);
+                        await DataManager.updateInvoiceKostentyp(cost.invoiceId, kostentypValue);
                         updatedCount++;
                     } else if (cost.isDatev && !cost.invoiceId) {
-                        // DATEV-Buchung ohne Invoice: Kostentyp lokal speichern (localStorage fallback)
-                        DataManager.setKostentyp(cost.rechnungId || cost.id, kostentypName);
+                        // DATEV-Buchung ohne Invoice
+                        await DataManager.setKostentyp(cost.rechnungId || cost.id, kostentypValue);
                         updatedCount++;
                     } else if (!cost.isDatev && cost.costId) {
-                        // Manuelle Kosten: costTypeName aktualisieren
-                        await DataManager.updateCost(cost.costId, { costTypeName: kostentypName });
+                        // Manuelle Kosten
+                        await DataManager.updateCost(cost.costId, { costTypeName: kostentypValue });
                         updatedCount++;
                     }
                     // Lokales Update
-                    cost.kostentyp = kostentypName;
+                    cost.kostentyp = kostentypValue;
                 }
             }
 
@@ -2697,135 +2859,15 @@ const App = {
         });
     },
 
-    filterProjectCosts: async function() {
+    /**
+     * Alter Name der Filter-Funktion. Bis zum 26.10.2026 lag hier ein
+     * zweiter, eigener Renderer, der 8 Spalten in die 14-spaltige
+     * Kostentabelle schrieb. Die drei Dropdowns in app.html rufen
+     * weiterhin diesen Namen auf, deshalb bleibt er bestehen.
+     */
+    filterProjectCosts: function() {
         if (!this.currentProjectId) return;
-
-        const categoryFilter = document.getElementById('fp-filter-category').value;
-        const supplierFilter = document.getElementById('fp-filter-supplier').value;
-        const typeFilter = document.getElementById('fp-filter-type').value;
-
-        // Manuelle Kosten
-        let costs = DataManager.getCostsByProject(this.currentProjectId);
-
-        // DATEV-Buchungen für dieses Projekt holen (mit Status inkl. Kostentyp)
-        const alleRechnungen = await DataManager.getRechnungenMitStatus();
-        const datevBuchungen = (alleRechnungen || []).filter(b =>
-            String(b.projektId) === String(this.currentProjectId)
-        );
-
-        // DATEV-Buchungen in einheitliches Format konvertieren
-        const datevCosts = datevBuchungen.map(b => {
-            // Kostentyp-Name ermitteln
-            const kostentypName = b.kostentyp ? DataManager.getKostentypName(b.kostentyp) : null;
-            return {
-                id: 'datev_' + b.id,
-                datevId: b.id, // Original DATEV-Buchungs-ID für Updates
-                date: b.datum,
-                category: kostentypName || 'Nicht zugeordnet',
-                categoryId: b.kostentyp,
-                description: b.beschreibung || b.dokumentNr,
-                amount: b.betrag,
-                type: 'ist',
-                isDatev: true,
-                lieferant: b.fornitoreName || b.partitaIva || '-',
-                dokumentNr: b.dokumentNr,
-                rechnungId: b.rechnungId,
-                plCategory: b.plCategory || null // PL-Kategorie für DATEV-Buchungen
-            };
-        });
-
-        // Beide Listen zusammenführen
-        let allCosts = [...costs, ...datevCosts];
-
-        // Filter anwenden
-        if (categoryFilter) {
-            allCosts = allCosts.filter(c => c.category === categoryFilter);
-        }
-        if (supplierFilter && supplierFilter !== '') {
-            // Nur manuelle Kosten filtern (DATEV haben keinen supplierId)
-            allCosts = allCosts.filter(c => c.isDatev || c.supplierId === parseInt(supplierFilter));
-        }
-        if (typeFilter) {
-            allCosts = allCosts.filter(c => c.type === typeFilter);
-        }
-
-        // Sortieren nach Datum
-        allCosts.sort((a, b) => new Date(b.date) - new Date(a.date));
-
-        // Tabelle befüllen
-        const tbody = document.getElementById('fp-costs-table');
-        tbody.innerHTML = '';
-
-        allCosts.forEach(cost => {
-            const row = document.createElement('tr');
-
-            if (cost.isDatev) {
-                // DATEV-Buchung - Kostentyp oder "Nicht zugeordnet" anzeigen
-                const categoryStyle = cost.categoryId
-                    ? ''
-                    : 'background: #fff3e0; color: #e65100;';
-                const plValue = cost.plCategory || '';
-                row.innerHTML = `
-                    <td>${this.formatDate(cost.date)}</td>
-                    <td>
-                        <select class="form-control" style="padding: 0.25rem; font-size: 0.85rem; min-width: 70px;"
-                                onchange="App.updateDatevPlCategory(${cost.datevId}, this.value)">
-                            <option value="" ${!plValue ? 'selected' : ''}>-</option>
-                            <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''}>PL1</option>
-                            <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''}>PL2</option>
-                            <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''}>PL3</option>
-                        </select>
-                    </td>
-                    <td>
-                        <span class="badge" style="${categoryStyle || 'background: #e8f5e9; color: #2e7d32;'}">${cost.category}</span>
-                    </td>
-                    <td>${escapeHtml(cost.lieferant)}</td>
-                    <td>${escapeHtml(cost.description)} <small style="color: #666;">(${escapeHtml(cost.dokumentNr)})</small></td>
-                    <td>
-                        <span class="badge badge-danger">IST</span>
-                    </td>
-                    <td style="text-align: right; ${cost.amount < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(cost.amount)}</td>
-                    <td>
-                        <button class="btn btn-sm btn-outline" onclick="App.showDatevRechnungDetail('${cost.dokumentNr}')">Details</button>
-                    </td>
-                `;
-            } else {
-                // Manuelle Kosten
-                const supplier = cost.supplierId ? DataManager.getSupplierById(cost.supplierId) : null;
-                const manualPlValue = cost.plCategory || '';
-                row.innerHTML = `
-                    <td>${this.formatDate(cost.date)}</td>
-                    <td>
-                        <span class="badge" style="background: #e3f2fd; color: #1976d2;">${manualPlValue || '-'}</span>
-                    </td>
-                    <td>${cost.category}</td>
-                    <td>${supplier ? escapeHtml(supplier.name) : '-'}</td>
-                    <td>${escapeHtml(cost.description)}</td>
-                    <td>
-                        <span class="badge badge-${(cost.type === 'ist' || cost.type === 'effektiv') ? 'danger' : 'warning'}">
-                            ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : 'Geplant'}
-                        </span>
-                    </td>
-                    <td style="text-align: right;">${this.formatCurrency(cost.amount)}</td>
-                    <td>
-                        ${cost.type === 'provisorisch' ? `
-                            <button class="btn btn-sm btn-convert" onclick="App.showConvertModal(${cost.id})">In IST</button>
-                        ` : ''}
-                        ${DataManager.hasWriteAccess('access_projekte') ? `
-                            <button class="btn btn-sm btn-primary" onclick="App.editCost('${cost.id}')">Edit</button>
-                        ` : ''}
-                        ${DataManager.hasDeleteAccess('access_projekte') ? `
-                            <button class="btn btn-sm btn-danger" onclick="App.deleteCostFromProject('${cost.id}')">X</button>
-                        ` : ''}
-                    </td>
-                `;
-            }
-            tbody.appendChild(row);
-        });
-
-        if (allCosts.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666;">Keine Kosten gefunden</td></tr>';
-        }
+        this.wendeProjektKostenFilterAn();
     },
 
     /**
@@ -2864,15 +2906,6 @@ const App = {
         } catch (error) {
             console.error('Fehler beim Aktualisieren des PL:', error);
             this.showToast('Fehler beim Speichern', 'error');
-        }
-    },
-
-    showDatevRechnungDetail: function(dokumentNr) {
-        // Finde die Rechnung und zeige Details
-        const rechnungen = DataManager.getRechnungenMitStatus();
-        const rechnung = rechnungen.find(r => r.dokumentNr === dokumentNr);
-        if (rechnung) {
-            this.showRechnungDetail(rechnung.rechnungId);
         }
     },
 
@@ -2916,20 +2949,6 @@ const App = {
 
     showNewCostFormForProject: function() {
         this.showNewCostForm(this.currentProjectId);
-    },
-
-    deleteCostFromProject: function(costId) {
-        if (confirm('Kosten wirklich löschen?')) {
-            DataManager.deleteCost(costId);
-            this.filterProjectCosts();
-
-            // Budget-Übersicht aktualisieren
-            const summary = DataManager.getProjectSummary(this.currentProjectId);
-            document.getElementById('fp-ist-total').textContent = this.formatCurrency(summary.ist);
-            document.getElementById('fp-prov-total').textContent = this.formatCurrency(summary.provisorisch);
-            document.getElementById('fp-available').textContent = this.formatCurrency(summary.verfuegbar);
-            this.loadCategoryBreakdown(this.currentProjectId);
-        }
     },
 
     // ==========================================
@@ -3000,8 +3019,8 @@ const App = {
         document.getElementById('project-location').value = project.location;
         document.getElementById('project-datev-id').value = project.datevId || '';
         document.getElementById('project-description').value = project.description || '';
-        document.getElementById('project-start').value = project.startDate;
-        document.getElementById('project-end').value = project.endDate;
+        document.getElementById('project-start').value = this.datumFuerFeld(project.startDate);
+        document.getElementById('project-end').value = this.datumFuerFeld(project.endDate);
         document.getElementById('project-status').value = project.status;
         // Budget-Werte formatiert anzeigen
         document.getElementById('project-budget').value = this.formatBudgetValue(project.budget || 0);
@@ -6137,8 +6156,67 @@ const App = {
             abgabestelleSelect.innerHTML = html;
         }
 
+        // Kostentyp-Filter aus cost_types befüllen
+        await this.befuelleKostentypDropdowns();
+
         // Massenaktions-Buttons für Abgabestellen befüllen
         this.populateMassAbgabestelleButtons();
+    },
+
+    /**
+     * Befüllt alle Kostentyp-Dropdowns aus der Tabelle cost_types.
+     *
+     * Vorher standen in public/app.html sieben Werte fest im Markup
+     * (kuration, kuenstlerausgabe, transport, produktion, vermittlung,
+     * dokumentation, kommunikation). In den Buchungen kommt keiner
+     * dieser Werte vor - dort stehen die IDs aus cost_types
+     * (5101 ... 5204). Der Filter "Kostentyp/Konto" verglich also
+     * Werte, die sich nie treffen konnten, und lieferte immer ein
+     * leeres Ergebnis.
+     *
+     * Zusätzlich zu den aktiven Kostentypen werden Werte ergänzt, die
+     * in den Daten vorkommen, aber nicht (mehr) in cost_types stehen.
+     * Sonst wäre eine so gekennzeichnete Buchung über den Filter nicht
+     * mehr erreichbar.
+     */
+    befuelleKostentypDropdowns: async function() {
+        // Rohwerte aus den Buchungen sammeln, damit auch gelöschte oder
+        // unbekannte Kostentypen auswählbar bleiben.
+        let vorhandene = [];
+        try {
+            const rechnungen = await DataManager.getRechnungenMitStatus();
+            vorhandene = [...new Set((rechnungen || []).map(r => r.kostentyp).filter(Boolean))];
+        } catch (error) {
+            console.warn('Kostentypen aus den Buchungen nicht lesbar:', error);
+        }
+
+        const optionen = DataManager.getKostentypOptionen(vorhandene);
+
+        // Filter in der Rechnungsliste
+        const filter = document.getElementById('rechnung-filter-kostentyp');
+        if (filter) {
+            const vorher = filter.value;
+            filter.innerHTML = '<option value="">Alle Konten</option>';
+            optionen.forEach(o => {
+                filter.innerHTML += `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)}</option>`;
+            });
+            // Auswahl erhalten, sonst springt der Filter beim Neuladen
+            // der Liste auf "Alle Konten" zurück.
+            if (vorher) filter.value = vorher;
+        }
+
+        // Zuweisung im Rechnungs-Detail
+        const detail = document.getElementById('rd-kostentyp');
+        if (detail) {
+            const vorher = detail.value;
+            detail.innerHTML = '<option value="">-- Nicht zugeordnet --</option>';
+            optionen.forEach(o => {
+                detail.innerHTML += `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)}</option>`;
+            });
+            if (vorher) detail.value = vorher;
+        }
+
+        this.kostentypOptionen = optionen;
     },
 
     // Erstellt die Massenaktions-Buttons für Abgabestellen (nur aus Einnahmenplanung)
@@ -8002,8 +8080,19 @@ const App = {
         }
 
         // Kostentyp mit Datum
-        document.getElementById('rd-kostentyp').value = rechnung.kostentyp || '';
-        document.getElementById('rd-kostentyp-datum').value = rechnung.kostentypAm || '';
+        const kostentypSelect = document.getElementById('rd-kostentyp');
+        // Ein gespeicherter Wert, für den es keine Option gibt, würde
+        // beim Setzen still zu "" - das Feld zeigte "nicht zugeordnet"
+        // und ein Speichern würde den Kostentyp loeschen. Deshalb hier
+        // nachtragen, bevor der Wert gesetzt wird.
+        if (rechnung.kostentyp && !kostentypSelect.querySelector(`option[value="${CSS.escape(rechnung.kostentyp)}"]`)) {
+            const option = document.createElement('option');
+            option.value = rechnung.kostentyp;
+            option.textContent = DataManager.getKostentypName(rechnung.kostentyp) || rechnung.kostentyp;
+            kostentypSelect.appendChild(option);
+        }
+        kostentypSelect.value = rechnung.kostentyp || '';
+        document.getElementById('rd-kostentyp-datum').value = this.datumFuerFeld(rechnung.kostentypAm);
 
         // Abgabestelle-Dropdown mit aktiven Abgabestellen befüllen
         this.populateAbgabestelleDropdown('rd-abgabestelle');
@@ -9228,12 +9317,49 @@ const App = {
 
     formatDate: function(dateString) {
         if (!dateString) return '-';
+        // Reine Datumswerte ("YYYY-MM-DD") ohne Zeitzonen-Umrechnung
+        // formatieren. Ginge der Wert durch new Date(), wuerde er als
+        // UTC-Mitternacht gelesen und koennte je nach Zeitzone des
+        // Browsers auf den Vortag fallen.
+        const nurDatum = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateString));
+        if (nurDatum) {
+            return `${nurDatum[3]}.${nurDatum[2]}.${nurDatum[1]}`;
+        }
         const date = new Date(dateString);
+        if (isNaN(date.getTime())) return '-';
         // Mit führenden Nullen: 01.02.2027 statt 1.2.2027
         const day = String(date.getDate()).padStart(2, '0');
         const month = String(date.getMonth() + 1).padStart(2, '0');
         const year = date.getFullYear();
         return `${day}.${month}.${year}`;
+    },
+
+    /**
+     * Liefert einen Wert, den <input type="date"> akzeptiert.
+     *
+     * Das Feld nimmt ausschliesslich "YYYY-MM-DD" an und verwirft jeden
+     * anderen Wert still - das Feld bleibt dann leer, obwohl ein Datum
+     * gespeichert ist. Alte Datensaetze und externe Quellen koennen noch
+     * volle Zeitstempel liefern, deshalb wird hier beides abgefangen.
+     *
+     * @param {string|Date|null} wert
+     * @returns {string} "YYYY-MM-DD" oder "" wenn kein Datum erkennbar
+     */
+    datumFuerFeld: function(wert) {
+        if (!wert) return '';
+        if (wert instanceof Date) {
+            return isNaN(wert.getTime()) ? '' : wert.toISOString().substring(0, 10);
+        }
+        const text = String(wert).trim();
+        if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text;
+        // Zeitstempel: ueber Date gehen, damit die Zeitzone korrekt
+        // aufgeloest wird (substring(0, 10) wuerde einen Tag verlieren).
+        const date = new Date(text);
+        if (isNaN(date.getTime())) return '';
+        const jahr = date.getFullYear();
+        const monat = String(date.getMonth() + 1).padStart(2, '0');
+        const tag = String(date.getDate()).padStart(2, '0');
+        return `${jahr}-${monat}-${tag}`;
     },
 
     formatDateTime: function(dateTimeString) {

@@ -1818,11 +1818,80 @@ const DataManager = {
     },
 
     /**
-     * Holt den Kostentyp-Namen für Anzeige
+     * Holt den Kostentyp-Namen für die Anzeige.
+     *
+     * Gespeichert wird seit 26.10.2026 durchgängig die ID aus der
+     * Tabelle cost_types (5101 ... 5204). Davor war die Lage unklar:
+     * das Massen-Zuweisen schrieb den NAMEN, zwei Dropdowns in
+     * app.html boten sieben Werte an, die nirgends vorkamen
+     * (kuration, transport, ...). Siehe
+     * database/migrations/20261026c_kostentyp-vereinheitlichen.sql.
+     *
+     * Deshalb wird hier in dieser Reihenfolge aufgelöst:
+     *   1. ID aus cost_types            - der Normalfall
+     *   2. Name aus cost_types          - Altdaten, die der Migration
+     *                                     entgangen sind
+     *   3. die alte feste Liste         - Altdaten aus der Zeit davor
+     *   4. der Rohwert selbst           - damit nichts unsichtbar wird
+     *
+     * Punkt 4 ist wichtig: ein unbekannter Wert soll in der Tabelle
+     * stehen bleiben und auffallen, nicht stillschweigend als leer
+     * erscheinen.
+     *
+     * @param {string} kostentypId Gespeicherter Wert
+     * @returns {string|null} Anzeigename oder null, wenn nichts gesetzt
      */
     getKostentypName: function(kostentypId) {
-        const typ = KOSTENTYPEN_LISTE.find(k => k.id === kostentypId);
-        return typ ? typ.name : null;
+        if (!kostentypId) return null;
+        const wert = String(kostentypId).trim();
+        if (!wert) return null;
+
+        const ausDb = (typeof this.getCostTypes === 'function' ? this.getCostTypes() : []) || [];
+        const nachId = ausDb.find(ct => String(ct.id) === wert);
+        if (nachId) return nachId.name;
+
+        const nachName = ausDb.find(ct => String(ct.name).trim().toLowerCase() === wert.toLowerCase());
+        if (nachName) return nachName.name;
+
+        const alt = KOSTENTYPEN_LISTE.find(k => k.id === wert);
+        if (alt) return alt.name;
+
+        return wert;
+    },
+
+    /**
+     * Liefert die Werte, die als Kostentyp vorkommen können - für
+     * Filter- und Zuweisungs-Dropdowns.
+     *
+     * Quelle ist cost_types. Zusätzlich werden Werte ergänzt, die in
+     * den Daten stehen, aber in cost_types fehlen (z. B. ein
+     * gelöschter Kostentyp). Sonst wäre eine Buchung über den Filter
+     * nicht mehr erreichbar - genau der Fehler, der am 26.10.2026
+     * gemeldet wurde.
+     *
+     * @param {Array} vorhandeneWerte Rohwerte aus den Buchungen
+     * @returns {Array<{id: string, name: string}>} nach Name sortiert
+     */
+    getKostentypOptionen: function(vorhandeneWerte = []) {
+        const ausDb = (typeof this.getActiveCostTypes === 'function' ? this.getActiveCostTypes() : []) || [];
+        const optionen = new Map();
+
+        ausDb.forEach(ct => {
+            if (ct && ct.id) optionen.set(String(ct.id), { id: String(ct.id), name: ct.name || String(ct.id) });
+        });
+
+        vorhandeneWerte.forEach(wert => {
+            if (!wert) return;
+            const schluessel = String(wert).trim();
+            if (!schluessel || optionen.has(schluessel)) return;
+            // Nur ergänzen, wenn der Wert nicht über den Namen schon
+            // abgedeckt ist - sonst stünde derselbe Kostentyp zweimal da.
+            const name = this.getKostentypName(schluessel);
+            const schonDa = [...optionen.values()].some(o => o.name === name);
+            if (!schonDa) optionen.set(schluessel, { id: schluessel, name: name || schluessel });
+        });
+
+        return [...optionen.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
     },
 
     /**
