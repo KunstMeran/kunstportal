@@ -94,8 +94,15 @@ permission denied for table <name>
 ```
 
 Deshalb gehört in jede Migration, die eine Tabelle oder eine Sequenz
-anlegt, ein ausdrücklicher GRANT – siehe
-`20261026g_rechte-nachziehen.sql` als Vorlage.
+anlegt, ein ausdrücklicher GRANT – siehe `20261026b_import-laeufe.sql`
+als Vorlage.
+
+Auf diesem Server heißt die Anwendungsrolle **`kunstmeran_app`**, die
+Tabellen gehören **`postgres`**, und die Rechte sind pro Tabelle erteilt.
+Stand 26.10.2026 gab es keine Default-Privilegien – das hat
+`20261026g_rechte-nachziehen.sql` nachgeholt. Die Migration meldet dabei
+als WARNING, welche Tabellen vorher nicht lesbar waren; diese Liste ist
+die eigentliche Diagnose.
 
 Dauerhaft lösen lässt sich das mit Default-Privilegien:
 

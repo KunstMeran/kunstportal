@@ -111,4 +111,32 @@ BEGIN
     RAISE NOTICE 'Budget-Protokoll aktiv. Bestehende Budgets sind nicht rueckwirkend erfasst - die Historie beginnt mit der naechsten Aenderung.';
 END $$;
 
+-- ---------------------------------------------------------------------
+-- Rechte fuer den Anwendungsbenutzer
+-- ---------------------------------------------------------------------
+-- Die Tabellen gehoeren postgres; der Anwendungsbenutzer
+-- (kunstmeran_app) hat seine Rechte PRO TABELLE per GRANT. Ein frueher
+-- einmal erteiltes "GRANT ALL ON ALL TABLES IN SCHEMA public" gilt nur
+-- fuer die damals vorhandenen Tabellen - eine neu angelegte Tabelle
+-- bekommt davon nichts.
+--
+-- Ohne diesen Block waere project_budget_changes fuer die Anwendung unsichtbar, und
+-- der Fehler ("permission denied for table project_budget_changes") zeigte sich erst,
+-- wenn jemand die Funktion benutzt.
+--
+-- Der Rollenname laesst sich ueberschreiben, falls er auf einem anderen
+-- System anders heisst:
+--     SELECT set_config('app.db_role', 'andere_rolle', false);
+DO $$
+DECLARE
+    rolle text := coalesce(nullif(current_setting('app.db_role', true), ''), 'kunstmeran_app');
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rolle) THEN
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE project_budget_changes TO %I', rolle);
+        RAISE NOTICE 'Rechte auf project_budget_changes an % erteilt', rolle;
+    ELSE
+        RAISE WARNING 'Rolle % existiert nicht - keine Rechte auf project_budget_changes erteilt. Die Anwendung kann die Tabelle dann nicht benutzen.', rolle;
+    END IF;
+END $$;
+
 COMMIT;

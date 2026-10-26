@@ -85,6 +85,34 @@ CREATE INDEX IF NOT EXISTS idx_datev_bookings_import
     ON datev_bookings (import_id)
     WHERE import_id IS NOT NULL;
 
+-- ---------------------------------------------------------------------
+-- Rechte fuer den Anwendungsbenutzer
+-- ---------------------------------------------------------------------
+-- Die Tabellen gehoeren postgres; der Anwendungsbenutzer
+-- (kunstmeran_app) hat seine Rechte PRO TABELLE per GRANT. Ein frueher
+-- einmal erteiltes "GRANT ALL ON ALL TABLES IN SCHEMA public" gilt nur
+-- fuer die damals vorhandenen Tabellen - eine neu angelegte Tabelle
+-- bekommt davon nichts.
+--
+-- Ohne diesen Block waere imports fuer die Anwendung unsichtbar, und
+-- der Fehler ("permission denied for table imports") zeigte sich erst,
+-- wenn jemand die Funktion benutzt.
+--
+-- Der Rollenname laesst sich ueberschreiben, falls er auf einem anderen
+-- System anders heisst:
+--     SELECT set_config('app.db_role', 'andere_rolle', false);
+DO $$
+DECLARE
+    rolle text := coalesce(nullif(current_setting('app.db_role', true), ''), 'kunstmeran_app');
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = rolle) THEN
+        EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE imports TO %I', rolle);
+        RAISE NOTICE 'Rechte auf imports an % erteilt', rolle;
+    ELSE
+        RAISE WARNING 'Rolle % existiert nicht - keine Rechte auf imports erteilt. Die Anwendung kann die Tabelle dann nicht benutzen.', rolle;
+    END IF;
+END $$;
+
 COMMIT;
 
 -- =====================================================================
