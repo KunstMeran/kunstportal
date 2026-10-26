@@ -1,3 +1,34 @@
+// =====================================================================
+// Storage - Dateien ausliefern, hochladen, loeschen
+// =====================================================================
+//
+// SICHERHEIT (behoben am 26.10.2026)
+// ----------------------------------
+// Die Routen setzten "folder" und "filename" ungeprueft in einen Pfad:
+//
+//     path.join(STORAGE_PATH, req.params.folder, req.params.filename)
+//
+// Express trennt die Pfadsegmente VOR dem Dekodieren. Ein prozentkodierter
+// Schraegstrich bleibt deshalb beim Routing in einem Segment und wird erst
+// danach zu "/". Damit war Folgendes moeglich:
+//
+//     GET /api/v1/storage/invoices/..%2F..%2Fapi%2F.env
+//         -> /var/www/kunstmeran/api/.env
+//
+// Die GET-Route verlangte nur requireAuth, keine Modulberechtigung - jeder
+// angemeldete Benutzer konnte damit SESSION_SECRET und DB-Passwort lesen
+// und anschliessend Sitzungen faelschen. Der Upload hatte dasselbe Problem
+// beim Schreiben (Zielordner aus params, Dateiname aus der Query).
+//
+// Jetzt gilt fuer jeden Pfad, der aus einem Request stammt:
+//   1. Jedes Segment muss dem Muster ERLAUBTES_SEGMENT entsprechen -
+//      damit sind "..", "/" und "\" ausgeschlossen.
+//   2. Der oberste Ordner muss in ERLAUBTE_ORDNER stehen.
+//   3. Der fertige Pfad muss nach path.resolve() unterhalb von
+//      STORAGE_PATH liegen. Diese dritte Pruefung ist bewusst redundant:
+//      sie faengt auch Faelle ab, an die bei 1 und 2 niemand gedacht hat.
+// =====================================================================
+
 const express = require("express");
 const router = express.Router();
 const path = require("path");
@@ -7,166 +38,239 @@ const { requireAuth, requirePermission } = require("../middleware/auth");
 
 const STORAGE_PATH = process.env.STORAGE_PATH || "/var/www/kunstmeran/storage";
 
-// Configure multer for file uploads
+// Oberste Ordner, die es geben darf. Neue Ordner hier eintragen - das ist
+// Absicht: ein Tippfehler im Frontend soll keinen neuen Ordner anlegen.
+const ERLAUBTE_ORDNER = new Set([
+    "invoices",   // Rechnungs-PDFs
+    "costs",      // Belege zu Kosten
+    "inventar",   // Inventar
+    "documents"   // documents/inventar/<id>/...
+]);
+
+// Ein Segment: Buchstaben, Ziffern, Punkt, Unterstrich, Minus, Leerzeichen.
+// Kein Schraegstrich, kein Backslash, kein Doppelpunkt.
+const ERLAUBTES_SEGMENT = /^[\w .-]+$/;
+
+/**
+ * Prueft ein einzelnes Pfadsegment.
+ * @throws {Error} mit status 400
+ */
+function pruefeSegment(segment, bezeichnung) {
+    const wert = String(segment ?? "");
+
+    if (!wert || wert === "." || wert === ".." || !ERLAUBTES_SEGMENT.test(wert)) {
+        const err = new Error(`Ungueltiger ${bezeichnung}`);
+        err.status = 400;
+        throw err;
+    }
+    return wert;
+}
+
+/**
+ * Baut einen Pfad unterhalb von STORAGE_PATH aus geprueften Segmenten.
+ *
+ * @param {string} ordner   oberster Ordner (muss in ERLAUBTE_ORDNER stehen)
+ * @param {string[]} weitere weitere Segmente (Unterordner, Dateiname)
+ * @returns {string} absoluter Pfad
+ * @throws {Error} mit status 400
+ */
+function sichererPfad(ordner, ...weitere) {
+    const ersterTeil = pruefeSegment(ordner, "Ordner");
+
+    if (!ERLAUBTE_ORDNER.has(ersterTeil)) {
+        const err = new Error(`Unbekannter Ordner: ${ersterTeil}`);
+        err.status = 400;
+        throw err;
+    }
+
+    const segmente = weitere
+        .filter((s) => s !== undefined && s !== null)
+        .map((s) => pruefeSegment(s, "Pfad"));
+
+    const ziel = path.resolve(STORAGE_PATH, ersterTeil, ...segmente);
+    const wurzel = path.resolve(STORAGE_PATH);
+
+    // Dritte Pruefung: liegt der fertige Pfad wirklich unterhalb?
+    if (ziel !== wurzel && !ziel.startsWith(wurzel + path.sep)) {
+        const err = new Error("Pfad ausserhalb des Speicherorts");
+        err.status = 400;
+        throw err;
+    }
+
+    return ziel;
+}
+
+/** Einheitliche Fehlerantwort. */
+function antworte(res, err, kontext) {
+    if (err && err.status === 400) {
+        return res.status(400).json({ error: err.message });
+    }
+    console.error(`${kontext} error:`, err);
+    return res.status(500).json({
+        error: process.env.NODE_ENV === "production" ? "Interner Serverfehler" : err.message
+    });
+}
+
+const CONTENT_TYPES = {
+    ".pdf": "application/pdf",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".gif": "image/gif"
+};
+
+/** Datei ausliefern - gemeinsam fuer beide GET-Routen. */
+function liefereDatei(res, dateiPfad, dateiName) {
+    if (!fs.existsSync(dateiPfad) || !fs.statSync(dateiPfad).isFile()) {
+        return res.status(404).json({ error: "File not found" });
+    }
+
+    const ext = path.extname(dateiName).toLowerCase();
+    res.setHeader("Content-Type", CONTENT_TYPES[ext] || "application/octet-stream");
+
+    // dateiName ist geprueft und enthaelt weder Anfuehrungszeichen noch
+    // Zeilenumbrueche - der Header kann damit nicht manipuliert werden.
+    res.setHeader("Content-Disposition", `inline; filename="${dateiName}"`);
+
+    fs.createReadStream(dateiPfad).pipe(res);
+}
+
+// ---------------------------------------------------------------------
+// Upload-Konfiguration
+// ---------------------------------------------------------------------
 const storage = multer.diskStorage({
     destination: (req, file, cb) => {
-        const folder = req.params.folder || "invoices";
-        const uploadPath = path.join(STORAGE_PATH, folder);
-
-        // Create directory if not exists
-        fs.mkdirSync(uploadPath, { recursive: true });
-        cb(null, uploadPath);
+        try {
+            const ziel = sichererPfad(req.params.folder || "invoices");
+            fs.mkdirSync(ziel, { recursive: true });
+            cb(null, ziel);
+        } catch (err) {
+            cb(err);
+        }
     },
     filename: (req, file, cb) => {
-        // WICHTIG: Bei multipart/form-data ist req.body.filename hier noch nicht verfügbar!
-        // Daher verwenden wir query parameter (?filename=...) oder generieren einen eindeutigen Namen
-        const filename = req.query.filename || `${Date.now()}_${file.originalname}`;
-        cb(null, filename);
+        try {
+            // Bei multipart/form-data ist req.body hier noch nicht gefuellt,
+            // deshalb kommt ein gewuenschter Name aus der Query.
+            const gewuenscht = req.query.filename;
+            const name = gewuenscht
+                ? pruefeSegment(gewuenscht, "Dateiname")
+                : `${Date.now()}_${path.basename(String(file.originalname || "datei"))}`;
+
+            // Auch den erzeugten Namen pruefen: originalname kommt vom Client.
+            cb(null, pruefeSegment(name, "Dateiname"));
+        } catch (err) {
+            cb(err);
+        }
     }
 });
 
 const upload = multer({
     storage: storage,
-    limits: { fileSize: 50 * 1024 * 1024 }, // 50MB limit
+    limits: { fileSize: 50 * 1024 * 1024 }, // 50 MB
     fileFilter: (req, file, cb) => {
-        // Only allow PDFs and images
-        const allowedTypes = ["application/pdf", "image/jpeg", "image/png", "image/gif"];
-        if (allowedTypes.includes(file.mimetype)) {
+        const erlaubt = ["application/pdf", "image/jpeg", "image/png", "image/gif"];
+        if (erlaubt.includes(file.mimetype)) {
             cb(null, true);
         } else {
-            cb(new Error("Invalid file type. Only PDF and images allowed."));
+            const err = new Error("Invalid file type. Only PDF and images allowed.");
+            err.status = 400;
+            cb(err);
         }
     }
 });
 
-// GET file - serve PDF or image
+// ---------------------------------------------------------------------
+// GET /:folder - Dateien eines Ordners auflisten
+// ---------------------------------------------------------------------
+router.get("/:folder", requireAuth, async (req, res) => {
+    try {
+        const ordnerPfad = sichererPfad(req.params.folder);
+
+        if (!fs.existsSync(ordnerPfad)) {
+            return res.json([]);
+        }
+
+        const eintraege = fs.readdirSync(ordnerPfad, { withFileTypes: true });
+        res.json(
+            eintraege
+                .filter((e) => e.isFile())
+                .map((e) => ({
+                    name: e.name,
+                    path: `${req.params.folder}/${e.name}`,
+                    size: fs.statSync(path.join(ordnerPfad, e.name)).size
+                }))
+        );
+    } catch (err) {
+        antworte(res, err, "GET storage/:folder");
+    }
+});
+
+// ---------------------------------------------------------------------
+// GET /:folder/:filename
+// ---------------------------------------------------------------------
 router.get("/:folder/:filename", requireAuth, async (req, res) => {
-    const { folder, filename } = req.params;
-    const filePath = path.join(STORAGE_PATH, folder, filename);
-
     try {
-        // Check if file exists
-        if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ error: "File not found" });
-        }
-
-        // Determine content type
-        const ext = path.extname(filename).toLowerCase();
-        const contentTypes = {
-            ".pdf": "application/pdf",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-            ".gif": "image/gif"
-        };
-
-        const contentType = contentTypes[ext] || "application/octet-stream";
-        res.setHeader("Content-Type", contentType);
-        res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
-
-        const fileStream = fs.createReadStream(filePath);
-        fileStream.pipe(res);
+        const name = pruefeSegment(req.params.filename, "Dateiname");
+        liefereDatei(res, sichererPfad(req.params.folder, name), name);
     } catch (err) {
-        console.error("File serve error:", err);
-        res.status(500).json({ error: err.message });
+        antworte(res, err, "GET storage/:folder/:filename");
     }
 });
 
-// GET file with subfolder support
+// ---------------------------------------------------------------------
+// GET /:folder/:subfolder/:filename
+// ---------------------------------------------------------------------
 router.get("/:folder/:subfolder/:filename", requireAuth, async (req, res) => {
-    const { folder, subfolder, filename } = req.params;
-    const filePath = path.join(STORAGE_PATH, folder, subfolder, filename);
-
     try {
-        if (!fs.existsSync(filePath)) {
-            return res.status(404).json({ error: "File not found" });
-        }
-
-        const ext = path.extname(filename).toLowerCase();
-        const contentTypes = {
-            ".pdf": "application/pdf",
-            ".jpg": "image/jpeg",
-            ".jpeg": "image/jpeg",
-            ".png": "image/png",
-            ".gif": "image/gif"
-        };
-
-        const contentType = contentTypes[ext] || "application/octet-stream";
-        res.setHeader("Content-Type", contentType);
-        res.setHeader("Content-Disposition", `inline; filename="${filename}"`);
-
-        const fileStream = fs.createReadStream(filePath);
-        fileStream.pipe(res);
+        const name = pruefeSegment(req.params.filename, "Dateiname");
+        liefereDatei(res, sichererPfad(req.params.folder, req.params.subfolder, name), name);
     } catch (err) {
-        console.error("File serve error:", err);
-        res.status(500).json({ error: err.message });
+        antworte(res, err, "GET storage/:folder/:subfolder/:filename");
     }
 });
 
-// POST upload file
-router.post("/:folder", requireAuth, requirePermission("rechnungen", "write"), upload.single("file"), async (req, res) => {
-    try {
+// ---------------------------------------------------------------------
+// POST /:folder - Datei hochladen
+// ---------------------------------------------------------------------
+router.post("/:folder", requireAuth, requirePermission("rechnungen", "write"), (req, res) => {
+    upload.single("file")(req, res, (err) => {
+        if (err) {
+            return antworte(res, err, "POST storage/:folder");
+        }
         if (!req.file) {
             return res.status(400).json({ error: "No file uploaded" });
         }
 
-        const folder = req.params.folder;
-        const relativePath = `${folder}/${req.file.filename}`;
-
         res.json({
             success: true,
             filename: req.file.filename,
-            path: relativePath,
+            path: `${req.params.folder}/${req.file.filename}`,
             size: req.file.size
         });
-    } catch (err) {
-        console.error("Upload error:", err);
-        res.status(500).json({ error: err.message });
-    }
+    });
 });
 
-// DELETE file
+// ---------------------------------------------------------------------
+// DELETE /:folder/:filename
+// ---------------------------------------------------------------------
 router.delete("/:folder/:filename", requireAuth, requirePermission("rechnungen", "delete"), async (req, res) => {
-    const { folder, filename } = req.params;
-    const filePath = path.join(STORAGE_PATH, folder, filename);
-
     try {
-        if (!fs.existsSync(filePath)) {
+        const name = pruefeSegment(req.params.filename, "Dateiname");
+        const dateiPfad = sichererPfad(req.params.folder, name);
+
+        if (!fs.existsSync(dateiPfad) || !fs.statSync(dateiPfad).isFile()) {
             return res.status(404).json({ error: "File not found" });
         }
 
-        fs.unlinkSync(filePath);
-        res.json({ success: true, deleted: filename });
+        fs.unlinkSync(dateiPfad);
+        console.log(`Datei geloescht: ${req.params.folder}/${name} von ${req.user?.email || "unbekannt"}`);
+        res.json({ success: true, deleted: name });
     } catch (err) {
-        console.error("Delete error:", err);
-        res.status(500).json({ error: err.message });
-    }
-});
-
-// GET list files in folder
-router.get("/:folder", requireAuth, async (req, res) => {
-    const { folder } = req.params;
-    const folderPath = path.join(STORAGE_PATH, folder);
-
-    try {
-        if (!fs.existsSync(folderPath)) {
-            return res.json([]);
-        }
-
-        const files = fs.readdirSync(folderPath, { withFileTypes: true });
-        const fileList = files
-            .filter(f => f.isFile())
-            .map(f => ({
-                name: f.name,
-                path: `${folder}/${f.name}`,
-                size: fs.statSync(path.join(folderPath, f.name)).size
-            }));
-
-        res.json(fileList);
-    } catch (err) {
-        console.error("List files error:", err);
-        res.status(500).json({ error: err.message });
+        antworte(res, err, "DELETE storage/:folder/:filename");
     }
 });
 
 module.exports = router;
+module.exports.sichererPfad = sichererPfad;
+module.exports.pruefeSegment = pruefeSegment;
