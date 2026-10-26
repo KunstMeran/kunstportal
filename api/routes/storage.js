@@ -34,7 +34,7 @@ const router = express.Router();
 const path = require("path");
 const fs = require("fs");
 const multer = require("multer");
-const { requireAuth, requirePermission, nurZugewieseneRechnungen } = require("../middleware/auth");
+const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql } = require("../middleware/auth");
 
 const STORAGE_PATH = process.env.STORAGE_PATH || "/var/www/kunstmeran/storage";
 
@@ -154,7 +154,7 @@ async function rechnungsdateiFreigegeben(pool, ordner, dateiname) {
         `SELECT 1
            FROM invoices
           WHERE deleted_at IS NULL
-            AND project_id IS NOT NULL
+            AND ${rechnungZugewiesenSql()}
             AND (file_name = $1 OR file_path = $2 OR file_path LIKE '%/' || $1)
           LIMIT 1`,
         [dateiname, `${ordner}/${dateiname}`]
@@ -167,7 +167,7 @@ async function freigegebeneRechnungsdateien(pool) {
     const result = await pool.query(
         `SELECT file_name, file_path
            FROM invoices
-          WHERE deleted_at IS NULL AND project_id IS NOT NULL`
+          WHERE deleted_at IS NULL AND ${rechnungZugewiesenSql()}`
     );
 
     const namen = new Set();

@@ -91,4 +91,41 @@ const requirePermission = (module, level = 'read') => {
 const nurZugewieseneRechnungen = (req) =>
     Boolean(req.permissions && req.permissions.rechnungen_nur_zugewiesene);
 
-module.exports = { requireAuth, requirePermission, nurZugewieseneRechnungen };
+/**
+ * SQL-Bedingung: ist diese Rechnung einem Projekt zugeordnet?
+ *
+ * Die Zuordnung haengt in der Praxis NICHT an der Rechnung, sondern an
+ * der DATEV-Buchung. Stand 26.10.2026: von 340 Rechnungen hat keine
+ * einzige ein project_id, aber 335 verweisen ueber linked_booking_id auf
+ * eine Buchung, und dort steht projekt_id.
+ *
+ * Beruecksichtigt werden linked_booking_id und linked_datev_id - beide
+ * haben einen Fremdschluessel auf datev_bookings(id). Die dritte Spalte
+ * datev_buchung_id (integer, ohne Fremdschluessel) bleibt bewusst
+ * aussen vor: ohne Fremdschluessel ist nicht gesichert, dass sie
+ * dieselbe Nummerierung meint, und eine falsche Verknuepfung wuerde hier
+ * Rechnungen freigeben, die verborgen bleiben sollen.
+ *
+ * projekt_id ist ein Textfeld und enthaelt DATEV-Projektnummern wie
+ * "2601" - deshalb der Vergleich auch gegen den Leerstring.
+ *
+ * @param {string} prefix Tabellenpraefix inkl. Punkt, z. B. "i." -
+ *                        leer, wenn die Spalten unqualifiziert stehen.
+ */
+const rechnungZugewiesenSql = (prefix = '') => `(
+        ${prefix}project_id IS NOT NULL
+        OR EXISTS (
+            SELECT 1 FROM datev_bookings b
+             WHERE b.id IN (${prefix}linked_booking_id, ${prefix}linked_datev_id)
+               AND b.deleted_at IS NULL
+               AND b.projekt_id IS NOT NULL
+               AND b.projekt_id <> ''
+        )
+    )`;
+
+module.exports = {
+    requireAuth,
+    requirePermission,
+    nurZugewieseneRechnungen,
+    rechnungZugewiesenSql
+};

@@ -10,6 +10,11 @@
 // Festgelegte Bedeutung (26.10.2026): der Benutzer sieht nur Rechnungen,
 // die einem Projekt zugeordnet sind.
 //
+// Die Zuordnung haengt an der DATEV-Buchung, nicht an der Rechnung: von
+// 340 Rechnungen hat keine ein project_id, aber 335 verweisen ueber
+// linked_booking_id auf eine Buchung mit projekt_id. Die Tests pruefen
+// deshalb auf projekt_id (Buchung), nicht project_id (Rechnung).
+//
 // Geprueft wird an BEIDEN Stellen: in der Rechnungsliste und bei der
 // Auslieferung der PDFs. Nur die Liste zu filtern waere wirkungslos -
 // der Ordner listet die Dateinamen, und das PDF enthaelt mehr als die
@@ -89,7 +94,7 @@ test('eingeschraenkter Benutzer sieht nur Rechnungen mit Projekt', async () => {
         await fetch(`${url}/invoices/r1`);
 
         for (const sql of nutz(statements)) {
-            assert.match(sql, /project_id IS NOT NULL/, `Statement ohne Filter:\n${sql}`);
+            assert.match(sql, /projekt_id IS NOT NULL/, `Statement ohne Projektfilter:\n${sql}`);
         }
     } finally { await stop(); }
 });
@@ -100,7 +105,7 @@ test('ohne Einschraenkung bleibt alles sichtbar', async () => {
     try {
         await fetch(`${url}/invoices`);
         for (const sql of nutz(statements)) {
-            assert.ok(!/project_id IS NOT NULL/.test(sql), 'ohne Einstellung darf nicht gefiltert werden');
+            assert.ok(!/projekt_id IS NOT NULL/.test(sql), 'ohne Einstellung darf nicht gefiltert werden');
         }
     } finally { await stop(); }
 });
@@ -114,7 +119,7 @@ test('Admins sind ausgenommen, auch wenn der Workspace es setzt', async () => {
     try {
         await fetch(`${url}/invoices`);
         for (const sql of nutz(statements)) {
-            assert.ok(!/project_id IS NOT NULL/.test(sql), 'Admins duerfen nicht eingeschraenkt werden');
+            assert.ok(!/projekt_id IS NOT NULL/.test(sql), 'Admins duerfen nicht eingeschraenkt werden');
         }
     } finally { await stop(); }
 });
@@ -147,8 +152,8 @@ test('eingeschraenkter Benutzer kann Rechnungen ohne Projekt nicht aendern oder 
         assert.ok(schreibend.length >= 4, `nur ${schreibend.length} schreibende Statements gefunden`);
 
         for (const sql of schreibend) {
-            assert.match(sql, /project_id IS NOT NULL/,
-                `schreibendes Statement ohne Filter:\n${sql}`);
+            assert.match(sql, /projekt_id IS NOT NULL/,
+                `schreibendes Statement ohne Projektfilter:\n${sql}`);
         }
     } finally { await stop(); }
 });
@@ -181,7 +186,7 @@ test('jedes Statement in invoices.js beruecksichtigt die Einschraenkung', () => 
         const umgebung = zeilen.slice(anfang, ende).join('\n');
 
         if (/nurZugewieseneRechnungen\(req\)/.test(umgebung)) return;
-        if (/conditions\.push\('project_id IS NOT NULL'\)/.test(umgebung)) return;
+        if (/rechnungZugewiesenSql\(\)/.test(umgebung)) return;
 
         fundstellen.push(`invoices.js:${i + 1}: ${zeile.trim()}`);
     });

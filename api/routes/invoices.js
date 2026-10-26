@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, nurZugewieseneRechnungen } = require('../middleware/auth');
+const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all invoices
@@ -20,7 +20,7 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
         // Frontend - eine Einschraenkung, die nur die Oberflaeche kennt,
         // ist keine.
         if (nurZugewieseneRechnungen(req)) {
-            conditions.push('project_id IS NOT NULL');
+            conditions.push(rechnungZugewiesenSql());
         }
 
         if (project_id) {
@@ -64,7 +64,7 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
 router.get('/:id', requireAuth, requirePermission('rechnungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const nurMitProjekt = nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '';
+        const nurMitProjekt = nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '';
         const result = await pool.query(
             `SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL${nurMitProjekt}`,
             [req.params.id]
@@ -117,7 +117,7 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
 
         const result = await pool.query(
             `UPDATE invoices SET ${setClause} WHERE id = $${values.length} AND deleted_at IS NULL`
-            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + (nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '')
             + ' RETURNING *',
             values
         );
@@ -144,7 +144,7 @@ router.post('/bulk-archive', requireAuth, requirePermission('rechnungen', 'write
         const placeholders = invoiceIds.map((_, i) => `$${i + 1}`).join(',');
         const result = await pool.query(
             `UPDATE invoices SET archived = $${invoiceIds.length + 1}, archived_at = $${invoiceIds.length + 2} WHERE id IN (${placeholders}) AND deleted_at IS NULL`
-            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + (nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '')
             + ' RETURNING id',
             [...invoiceIds, archived, archivedAt]
         );
@@ -174,7 +174,7 @@ router.post('/bulk-delete', requireAuth, requirePermission('rechnungen', 'delete
             `UPDATE invoices
                 SET deleted_at = now(), deleted_by = $${invoiceIds.length + 1}
               WHERE id IN (${placeholders}) AND deleted_at IS NULL`
-            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + (nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '')
             + ' RETURNING id',
             [...invoiceIds, req.user?.id || null]
         );
@@ -194,7 +194,7 @@ router.delete('/:id', requireAuth, requirePermission('rechnungen', 'delete'), as
             `UPDATE invoices
                 SET deleted_at = now(), deleted_by = $2
               WHERE id = $1 AND deleted_at IS NULL`
-            + (nurZugewieseneRechnungen(req) ? ' AND project_id IS NOT NULL' : '')
+            + (nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '')
             + ' RETURNING *',
             [req.params.id, req.user?.id || null]
         );
