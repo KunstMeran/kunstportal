@@ -276,6 +276,7 @@ const SupabaseDataAdapter = {
 
         // Cache-Invalidierung Funktion global verfügbar machen
         DataManager.invalidateRechnungenCache = this.invalidateRechnungenCache.bind(this);
+        DataManager.invalidateLieferantenCache = this.invalidateLieferantenCache.bind(this);
 
         // Kompletten Daten-Cache leeren (wird von app.js nach Änderungen an DATEV-Buchungen aufgerufen)
         DataManager.clearCache = this.clearCache.bind(this);
@@ -416,6 +417,19 @@ const SupabaseDataAdapter = {
         this.rechnungenCacheTime = null;
         this.invoicesCache = null;
         this.invoicesCacheTime = null;
+    },
+
+    /**
+     * Cache für Lieferanten invalidieren.
+     * Aufrufen nach jeder Änderung an einem Lieferanten.
+     */
+    invalidateLieferantenCache: function() {
+        console.log('🗑️ Lieferanten-Cache invalidiert');
+        this.suppliersCache = null;
+        this.suppliersCacheTime = null;
+        // Die Rechnungsliste zeigt Lieferantennamen und die
+        // Ansprechperson aus dem Lieferanten - die muss mit.
+        this.invalidateRechnungenCache();
     },
 
     /**
@@ -1195,6 +1209,9 @@ const SupabaseDataAdapter = {
 
             // Verwende ApiClient statt SupabaseService
             const data = await ApiClient.createInvoice(invoicePayload);
+            // Ohne das zeigt die Liste bis zu 30 Sekunden den alten Stand
+            // (CACHE_DURATION_MS) - oder bis jemand die Seite neu laedt.
+            this.invalidateRechnungenCache();
             return data;
         } catch (error) {
             console.error('Fehler beim Erstellen der Rechnung:', error);
@@ -1223,6 +1240,7 @@ const SupabaseDataAdapter = {
 
             // Verwende ApiClient statt SupabaseService
             const data = await ApiClient.updateInvoice(invoiceId, updates);
+            this.invalidateRechnungenCache();
             return data;
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Rechnungsstatus:', error);
@@ -1238,6 +1256,7 @@ const SupabaseDataAdapter = {
 
             // Verwende ApiClient statt SupabaseService
             const data = await ApiClient.updateInvoice(invoiceId, updates);
+            this.invalidateRechnungenCache();
             return data;
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Kostentyps:', error);
@@ -1691,6 +1710,7 @@ const SupabaseDataAdapter = {
 
             // Verwende ApiClient statt SupabaseService
             const data = await ApiClient.updateSupplier(partitaIva, supabaseUpdates);
+            this.invalidateLieferantenCache();
 
             return {
                 partitaIva: data.partita_iva,
@@ -1735,6 +1755,7 @@ const SupabaseDataAdapter = {
             // Verwende ApiClient statt SupabaseService
             try {
                 const data = await ApiClient.createSupplier(insertData);
+                this.invalidateLieferantenCache();
 
                 return {
                     partitaIva: data.partita_iva,
@@ -2380,6 +2401,7 @@ const SupabaseDataAdapter = {
     async updateInvoiceFundingSource(invoiceId, fundingSourceId) {
         try {
             const result = await ApiClient.updateInvoiceFundingSource(invoiceId, fundingSourceId);
+            this.invalidateRechnungenCache();
             return result;
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Abgabestelle:', error);
