@@ -1117,7 +1117,7 @@ const App = {
             const updatedAtFormatted = project.updated_at ? this.formatDateTime(project.updated_at) : (project.created_at ? this.formatDateTime(project.created_at) : '-');
 
             row.innerHTML = `
-                <td><strong>${project.name}</strong></td>
+                <td><strong>${escapeHtml(project.name)}</strong></td>
                 <td>${project.location || '-'}</td>
                 <td>${statusBadge}</td>
                 <td>${budget > 0 ? this.formatCurrency(budget) : '-'}</td>
@@ -1247,9 +1247,9 @@ const App = {
 
                 const row = document.createElement('tr');
                 row.innerHTML = `
-                    <td>${user ? user.username : 'Unbekannt'}</td>
+                    <td>${escapeHtml(user ? user.username : 'Unbekannt')}</td>
                     <td>${this.formatDate(entry.date)}</td>
-                    <td>${entry.description || '-'}</td>
+                    <td>${escapeHtml(entry.description || '-')}</td>
                     <td style="text-align: right;">${entry.hours || 0} Std.</td>
                     <td style="text-align: right;">${this.formatCurrency(entryCost)}</td>
                 `;
@@ -3243,15 +3243,15 @@ const App = {
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>${this.formatDate(cost.date)}</td>
-                <td>${project ? project.name : '-'}</td>
+                <td>${escapeHtml(project ? project.name : '-')}</td>
                 <td>
                     <span class="badge badge-${(cost.type === 'ist' || cost.type === 'effektiv') ? 'danger' : 'warning'}">
                         ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : 'Prov.'}
                     </span>
                 </td>
                 <td>${cost.category}</td>
-                <td>${supplier ? supplier.name : '-'}</td>
-                <td>${cost.description}</td>
+                <td>${escapeHtml(supplier ? supplier.name : '-')}</td>
+                <td>${escapeHtml(cost.description)}</td>
                 <td>${cost.invoice || '-'}</td>
                 <td style="text-align: right;">${this.formatCurrency(cost.amount)}</td>
                 <td>
@@ -3773,7 +3773,7 @@ const App = {
                 <div class="modal-body">
                     <p>Möchtest du diese Kosten wirklich löschen?</p>
                     <p style="background: #f5f5f5; padding: 0.75rem; border-radius: 4px; margin-top: 0.5rem;">
-                        <strong>${beschreibung}</strong>
+                        <strong>${escapeHtml(beschreibung)}</strong>
                     </p>
                     <p style="color: #e74c3c; font-size: 0.85rem; margin-top: 0.75rem;">
                         Diese Aktion kann nicht rückgängig gemacht werden.
@@ -4595,7 +4595,7 @@ const App = {
                 tbody.innerHTML += `
                     <tr>
                         <td>${escapeHtml(personName)}${row.isSupplier ? ' <span style="color:#666;font-size:0.8em">(Lieferant)</span>' : ''}</td>
-                        <td>${project?.name || 'Unbekannt'}</td>
+                        <td>${escapeHtml(project?.name || 'Unbekannt')}</td>
                         <td style="text-align: right;">${row.hours.toFixed(1)}</td>
                         <td style="text-align: right;">${hourlyRate ? this.formatCurrency(hourlyRate) : '-'}</td>
                         <td style="text-align: right; font-weight: 600;">${hourlyRate ? this.formatCurrency(costs) : '-'}</td>
@@ -5236,7 +5236,7 @@ const App = {
                 <div class="config-item" title="${auditInfo}">
                     <div class="config-item-info">
                         <span class="badge" style="background: #e3f2fd; color: #1565c0; margin-right: 0.5rem;">${ct.code || ct.id}</span>
-                        <span>${ct.name}</span>
+                        <span>${escapeHtml(ct.name)}</span>
                         ${!ct.active ? '<span class="badge badge-warning" style="margin-left: 0.5rem;">Inaktiv</span>' : ''}
                         <span style="margin-left: auto; font-size: 11px; color: #666;">
                             ${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
@@ -5572,16 +5572,29 @@ const App = {
                 container.innerHTML += `
                     <div class="config-item">
                         <div class="config-item-info">
-                            <span style="font-weight: 500;">${s.name || s.fornitore_name || '-'}</span>
-                            <span style="color: #666; font-size: 0.75rem; margin-left: 0.5rem;">${s.partitaIva || s.partita_iva || ''}</span>
+                            <span style="font-weight: 500;">${escapeHtml(s.name || s.fornitore_name || '-')}</span>
+                            <span style="color: #666; font-size: 0.75rem; margin-left: 0.5rem;">${escapeHtml(s.partitaIva || s.partita_iva || '')}</span>
                             ${s.isKursanbieter || s.is_kursanbieter ? '<span class="badge badge-primary" style="margin-left: 0.5rem;">Kursanbieter</span>' : ''}
                         </div>
                         <div class="config-item-actions">
-                            <button class="btn btn-sm btn-outline" onclick="App.editLieferant('${s.partitaIva || s.partita_iva}')">Bearbeiten</button>
+                            <button class="btn btn-sm btn-outline" data-aktion="lieferant-bearbeiten"
+                                    data-piva="${escapeHtml(s.partitaIva || s.partita_iva || '')}">Bearbeiten</button>
                         </div>
                     </div>
                 `;
             });
+
+            // Ein Handler fuer die ganze Liste statt eines onclick je Zeile.
+            // Die Partita IVA steht damit in einem data-Attribut (escaped)
+            // statt in einem JavaScript-String im HTML - vorher haette ein
+            // Wert mit Anfuehrungszeichen aus dem Attribut ausbrechen
+            // koennen, und die Werte kommen aus dem Excel-Import.
+            // Zuweisung statt addEventListener, damit sie bei erneutem
+            // Laden nicht doppelt haengt.
+            container.onclick = (ereignis) => {
+                const knopf = ereignis.target.closest('[data-aktion="lieferant-bearbeiten"]');
+                if (knopf) this.editLieferant(knopf.dataset.piva);
+            };
         } catch (error) {
             console.error('Fehler beim Laden der Lieferanten:', error);
             container.innerHTML = '<p style="color: #e74c3c; text-align: center; padding: 2rem;">Fehler beim Laden der Lieferanten</p>';
@@ -5764,8 +5777,8 @@ const App = {
             container.innerHTML += `
                 <div class="config-item" title="${auditInfo}">
                     <div class="config-item-info">
-                        <span style="font-weight: 500;">${u.name}</span>
-                        <span style="color: #888; font-size: 0.75rem; margin-left: 0.5rem;">${u.email || ''}</span>
+                        <span style="font-weight: 500;">${escapeHtml(u.name)}</span>
+                        <span style="color: #888; font-size: 0.75rem; margin-left: 0.5rem;">${escapeHtml(u.email || '')}</span>
                         <span class="badge badge-${u.role === 'admin' ? 'primary' : 'success'}" style="margin-left: 0.5rem;">
                             ${u.role === 'admin' ? 'Admin' : 'Mitarbeiter'}
                         </span>
@@ -9959,7 +9972,7 @@ const App = {
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>${this.formatDate(s.datum)}</td>
-                <td><strong>${s.titel}</strong></td>
+                <td><strong>${escapeHtml(s.titel)}</strong></td>
                 <td><span class="badge">${typLabels[s.typ] || s.typ}</span></td>
                 <td>${s.teilnehmer || '-'}</td>
                 <td>${offeneTasks > 0 ? `<span class="badge" style="background: #e74c3c;">${offeneTasks}</span>` : '-'}</td>
@@ -10169,7 +10182,7 @@ const App = {
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>${this.formatDate(s.datum)}</td>
-                <td><strong>${s.titel}</strong></td>
+                <td><strong>${escapeHtml(s.titel)}</strong></td>
                 <td><span class="badge">${typLabels[s.typ] || s.typ}</span></td>
                 <td>${s.teilnehmer || '-'}</td>
                 <td>${offeneTasks > 0 ? `<span class="badge" style="background: #e74c3c;">${offeneTasks}</span>` : '-'}</td>
@@ -10200,7 +10213,7 @@ const App = {
             const projekte = (k.projekte || []).map(p => KUNST_MERAN_PROJEKTE[p]?.name || p).join(', ');
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><strong>${k.name}</strong></td>
+                <td><strong>${escapeHtml(k.name)}</strong></td>
                 <td>${k.land || '-'}</td>
                 <td>${k.technik || '-'}</td>
                 <td>${projekte || '-'}</td>
@@ -10299,7 +10312,7 @@ const App = {
             const projekte = (k.projekte || []).map(p => KUNST_MERAN_PROJEKTE[p]?.name || p).join(', ');
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><strong>${k.name}</strong></td>
+                <td><strong>${escapeHtml(k.name)}</strong></td>
                 <td>${k.land || '-'}</td>
                 <td>${k.technik || '-'}</td>
                 <td>${projekte || '-'}</td>
@@ -10340,7 +10353,7 @@ const App = {
 
             row.innerHTML = `
                 <td><strong>${i.inventarNr}</strong></td>
-                <td>${i.bezeichnung}</td>
+                <td>${escapeHtml(i.bezeichnung)}</td>
                 <td>${kategorieLabels[i.kategorie] || i.kategorie}</td>
                 <td>${standortLabels[i.standort] || i.standort}</td>
                 <td><span class="badge">${zustandLabels[i.zustand] || i.zustand}</span></td>
@@ -10515,7 +10528,7 @@ const App = {
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td><strong>${i.inventarNr}</strong></td>
-                <td>${i.bezeichnung}</td>
+                <td>${escapeHtml(i.bezeichnung)}</td>
                 <td>${kategorieLabels[i.kategorie] || i.kategorie}</td>
                 <td>${standortLabels[i.standort] || i.standort}</td>
                 <td><span class="badge">${zustandLabels[i.zustand] || i.zustand}</span></td>
@@ -10566,7 +10579,7 @@ const App = {
             const ort = [a.stadt, a.land].filter(x => x).join(', ');
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><strong>${a.name}</strong></td>
+                <td><strong>${escapeHtml(a.name)}</strong></td>
                 <td>${a.organisation || '-'}</td>
                 <td><span class="badge">${kategorieLabels[a.kategorie] || a.kategorie}</span></td>
                 <td>${a.email ? `<a href="mailto:${a.email}">${a.email}</a>` : '-'}</td>
@@ -10669,7 +10682,7 @@ const App = {
             const ort = [a.stadt, a.land].filter(x => x).join(', ');
             const row = document.createElement('tr');
             row.innerHTML = `
-                <td><strong>${a.name}</strong></td>
+                <td><strong>${escapeHtml(a.name)}</strong></td>
                 <td>${a.organisation || '-'}</td>
                 <td><span class="badge">${kategorieLabels[a.kategorie] || a.kategorie}</span></td>
                 <td>${a.email ? `<a href="mailto:${a.email}">${a.email}</a>` : '-'}</td>
@@ -11656,7 +11669,7 @@ const App = {
 
                 const row = document.createElement('tr');
                 row.innerHTML = `
-                    <td><strong>${p.projekt.name}</strong></td>
+                    <td><strong>${escapeHtml(p.projekt.name)}</strong></td>
                     <td style="text-align: center;">${p.tage}</td>
                     <td style="text-align: center;">${(p.anteil * 100).toFixed(1)}%</td>
                     <td style="text-align: right; cursor: help;" ${umsatzTooltip}>${this.formatCurrency(p.umsatz)}</td>
@@ -11835,8 +11848,8 @@ const App = {
                 const row = document.createElement('tr');
                 row.innerHTML = `
                     <td><strong>${konto}</strong></td>
-                    <td>${bezeichnung.de || '-'}</td>
-                    <td style="color: #666; font-style: italic;">${bezeichnung.it || '-'}</td>
+                    <td>${escapeHtml(bezeichnung.de || '-')}</td>
+                    <td style="color: #666; font-style: italic;">${escapeHtml(bezeichnung.it || '-')}</td>
                     <td style="text-align: right;">${this.formatCurrency(aktuell.summe)}</td>
                     <td style="text-align: right; color: #666;">${this.formatCurrency(vorjahrData.summe)}</td>
                     <td style="text-align: right; color: ${differenz >= 0 ? '#e74c3c' : '#27ae60'};">
@@ -13175,7 +13188,7 @@ const App = {
                     <td style="text-align: center; width: 30px;">
                         <span id="project-expand-${projectId}" style="font-weight: bold; color: #666;">+</span>
                     </td>
-                    <td><strong>${project.name}</strong></td>
+                    <td><strong>${escapeHtml(project.name)}</strong></td>
                     <td>${project.datev_kostenstelle || '-'}</td>
                     <td style="text-align: right;">${this.formatCurrency(budget)}</td>
                     <td style="text-align: right;">${this.formatCurrency(ist)}</td>
@@ -14154,7 +14167,7 @@ const App = {
         sorted.forEach(data => {
             const tr = document.createElement('tr');
             tr.innerHTML = `
-                <td>${data.name}</td>
+                <td>${escapeHtml(data.name)}</td>
                 <td style="color: #666;">${data.bereich}</td>
                 <td style="text-align: right;">${this.formatCurrency(data.betrag)}</td>
                 <td style="text-align: right;">${data.anteil.toFixed(1)}%</td>
@@ -14367,7 +14380,7 @@ const App = {
             tr.innerHTML = `
                 <td><strong>${e.code}</strong></td>
                 <td>
-                    <div>${e.name}</div>
+                    <div>${escapeHtml(e.name)}</div>
                     ${e.source ? `<small style="color: #666;">${e.source}</small>` : ''}
                 </td>
                 <td style="text-align: right;">${this.formatCurrency(e.amount)}</td>
@@ -15407,16 +15420,38 @@ const App = {
                 const tr = document.createElement('tr');
                 tr.innerHTML = `
                     <td>${this.formatDate(b.buchungsdatum || b.belegdatum)}</td>
-                    <td>${b.buchungstext || b.beschreibung || '-'}</td>
+                    <td>${escapeHtml(b.buchungstext || b.beschreibung || '-')}</td>
                     <td style="text-align: right;">${this.formatCurrency(Math.abs(b.betrag || 0))}</td>
                     <td>
-                        <button class="btn btn-sm btn-primary" onclick="App.assignPaymentToMember('${b.rechnungId}', '${(b.buchungstext || '').replace(/'/g, "\\'")}', ${Math.abs(b.betrag || 0)}, '${b.buchungsdatum || b.belegdatum || ''}')">
+                        <button class="btn btn-sm btn-primary" data-aktion="zahlung-zuweisen"
+                                data-rechnung-id="${escapeHtml(b.rechnungId || '')}"
+                                data-text="${escapeHtml(b.buchungstext || '')}"
+                                data-betrag="${Math.abs(b.betrag || 0)}"
+                                data-datum="${escapeHtml(b.buchungsdatum || b.belegdatum || '')}">
                             Zuweisen
                         </button>
                     </td>
                 `;
                 tbody.appendChild(tr);
             });
+
+            // Ein Handler fuer die ganze Tabelle statt eines onclick je
+            // Zeile. Der Buchungstext stand vorher in einem
+            // JavaScript-String innerhalb des onclick-Attributs, nur mit
+            // .replace(/'/g, "\\'") geschuetzt - ein Text mit
+            // Anfuehrungszeichen oder einem Tag haette daraus ausbrechen
+            // koennen. Zuweisung statt addEventListener, damit sie bei
+            // erneutem Oeffnen nicht doppelt haengt.
+            tbody.onclick = (ereignis) => {
+                const knopf = ereignis.target.closest('[data-aktion="zahlung-zuweisen"]');
+                if (!knopf) return;
+                this.assignPaymentToMember(
+                    knopf.dataset.rechnungId,
+                    knopf.dataset.text,
+                    parseFloat(knopf.dataset.betrag) || 0,
+                    knopf.dataset.datum
+                );
+            };
         }
 
         this.showModal('unmatched-payments-modal');
@@ -18532,8 +18567,8 @@ const App = {
         toast.innerHTML = `
             <span class="toast-icon">${toastIcons[type] || toastIcons.info}</span>
             <div class="toast-content">
-                <div class="toast-title">${title}</div>
-                ${message ? `<div class="toast-message">${message}</div>` : ''}
+                <div class="toast-title">${escapeHtml(title)}</div>
+                ${message ? `<div class="toast-message">${escapeHtml(message)}</div>` : ''}
             </div>
         `;
 
@@ -20649,7 +20684,7 @@ const App = {
                 <div class="details-grid" style="display: grid; gap: 1rem;">
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Lieferant</span>
-                        <strong>${rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt'}</strong>
+                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt')}</strong>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Partita IVA</span>
@@ -20673,7 +20708,7 @@ const App = {
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Beschreibung</span>
-                        <span>${rechnung.beschreibung || '-'}</span>
+                        <span>${escapeHtml(rechnung.beschreibung || '-')}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Status</span>
@@ -20730,8 +20765,8 @@ const App = {
             rechnungInfo.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <strong>${rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt'}</strong>
-                        <br><small style="color: var(--text-secondary);">${rechnung.dokumentNr || rechnung.dokument_nr || ''} - ${this.formatDate(rechnung.datum)}</small>
+                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt')}</strong>
+                        <br><small style="color: var(--text-secondary);">${escapeHtml(rechnung.dokumentNr || rechnung.dokument_nr || '')} - ${this.formatDate(rechnung.datum)}</small>
                     </div>
                     <div style="text-align: right;">
                         <strong style="${betrag < 0 ? 'color: var(--error-color);' : ''}">${this.formatCurrency(Math.abs(betrag))}</strong>
