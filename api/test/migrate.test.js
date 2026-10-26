@@ -308,20 +308,31 @@ test('ein BEGIN im DO-Block gilt nicht als Transaktion', () => {
 });
 
 test('alle Migrationen im Repo werden richtig eingeordnet', () => {
-    // Gegenprobe gegen die echten Dateien: die sieben vom 26.10.2026
-    // bringen ihre Transaktion mit, und keine davon wird wegen eines
-    // DO-Blocks falsch eingeordnet.
+    // Gegenprobe gegen die echten Dateien. Beide Formen kommen vor:
+    // die sieben vom 26.10.2026 bringen ihre Transaktion mit und
+    // bleiben so, weil eine Aenderung ihre Checksumme veraendern
+    // wuerde; neuere werden ohne geschrieben und vom Runner
+    // eingefasst (siehe scripts/server/README-migrationen.md).
+    //
+    // Geprueft wird deshalb nicht, welche Form eine Datei hat, sondern
+    // dass die Erkennung sie trifft - daran haengt, ob der Runner ein
+    // eigenes BEGIN absetzt.
     const ordner = path.join(__dirname, '..', '..', 'database', 'migrations');
     const neue = fs.readdirSync(ordner).filter((f) => /^2026\d{4}[a-z]?_/.test(f));
-    assert.ok(neue.length >= 7, `nur ${neue.length} datierte Migrationen gefunden`);
+    assert.ok(neue.length >= 8, `nur ${neue.length} datierte Migrationen gefunden`);
 
+    let mitEigener = 0;
     for (const datei of neue) {
         const inhalt = fs.readFileSync(path.join(ordner, datei), 'utf8');
-        assert.equal(hatTransaktionssteuerung(inhalt), true,
-            `${datei} hat kein BEGIN/COMMIT am Zeilenanfang - dann muss der Runner einfassen, das ist in Ordnung, aber der Test ist dann anzupassen`);
-        // Und sie enthalten tatsaechlich DO-Bloecke, an denen die
-        // Erkennung scheitern koennte - sonst sagt der Test nichts.
+        const bringtMit = /^\s*BEGIN;\s*$/m.test(inhalt) && /^\s*COMMIT;\s*$/m.test(inhalt);
+        assert.equal(hatTransaktionssteuerung(inhalt), bringtMit,
+            `${datei} wird falsch eingeordnet - der Runner setzt dann ein BEGIN zu viel oder zu wenig ab`);
+        if (bringtMit) mitEigener++;
     }
+    assert.ok(mitEigener >= 7,
+        `nur ${mitEigener} Migrationen mit eigener Transaktion - die vom 26.10.2026 muessen unveraendert bleiben, sonst aendert sich ihre Checksumme`);
+    // Und sie enthalten tatsaechlich DO-Bloecke, an denen die
+    // Erkennung scheitern koennte - sonst sagt der Test nichts.
     const mitDoBlock = neue.filter((d) =>
         fs.readFileSync(path.join(ordner, d), 'utf8').includes('DO $$'));
     assert.ok(mitDoBlock.length >= 3,

@@ -85,6 +85,40 @@ function escapeHtml(text) {
 }
 
 /**
+ * Escaped einen Wert fuer ein HTML-ATTRIBUT.
+ *
+ * escapeHtml allein genuegt dort nicht: es laeuft ueber
+ * div.textContent/innerHTML und laesst Anfuehrungszeichen stehen. In
+ * value="..." oder title="..." beendet ein " den Wert und alles
+ * Folgende wird zu Markup.
+ *
+ * @param {any} text Wert, der in ein Attribut soll
+ * @returns {string}
+ */
+function escapeAttr(text) {
+    return escapeHtml(text)
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+/**
+ * Baut ein Argument fuer einen Inline-Handler, z. B.
+ * onclick="App.tuWas(${jsArg(wert)})".
+ *
+ * JSON.stringify allein geht nicht: dessen Anfuehrungszeichen beenden
+ * das Attribut. Der Browser loest Entities im Attribut auf, bevor der
+ * JavaScript-Teil gelesen wird - &quot; kommt also als " im Code an.
+ *
+ * @param {any} wert String, Zahl, null
+ * @returns {string} fertiges Literal fuer den Handler
+ */
+function jsArg(wert) {
+    return JSON.stringify(wert === undefined ? null : wert)
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;');
+}
+
+/**
  * Escaped ein Objekt rekursiv (für JSON-Daten die in HTML angezeigt werden)
  * @param {any} obj - Zu escapendes Objekt
  * @returns {any} - Objekt mit escaped Strings
@@ -10213,7 +10247,7 @@ const App = {
         return `
             <span id="${zellenId}-anzeige"
                   style="cursor: pointer; border-bottom: 1px dotted #999;"
-                  title="${escapeHtml(titel)}"
+                  title="${escapeAttr(titel)}"
                   onclick="App.showNettoEdit('${zellenId}', '${r.id}', ${netto})">${anzeige}${marke}</span>`;
     },
 
@@ -10324,16 +10358,37 @@ const App = {
     },
 
     /**
+     * Eindeutige HTML-Id fuer eine Zeile der Rechnungsliste
+     *
+     * Nicht aus rechnungId bauen: das ist partitaIva_dokumentNr und
+     * damit fuer alle Buchungen derselben Rechnung gleich - und bei
+     * Buchungen ohne Partita IVA sogar fuer verschiedene Lieferanten
+     * mit derselben Nummer ("_13"). Zwei Elemente mit derselben Id
+     * sind kein Schoenheitsfehler: getElementById liefert das ERSTE,
+     * und damit oeffnet der Stift in Zeile 7 das Eingabefeld von
+     * Zeile 2. Genau das war am 26.10.2026 gemeldet als "die koennt
+     * eine aendern, aber net allem".
+     *
+     * Die Buchungs-Id ist eindeutig; nur PDFs ohne DATEV-Zuordnung
+     * haben keine, dort traegt die Invoice-Id.
+     */
+    getZeilenId: function(r) {
+        const roh = r.id || r.invoiceId || r.rechnungId || '';
+        return String(roh).replace(/[^a-zA-Z0-9-]/g, '');
+    },
+
+    /**
      * Generiert Rechnungsnummer-Zelle mit Bearbeitungsmöglichkeit
      */
     getDokumentNrCell: function(r) {
         const dokumentNr = r.dokumentNr || '';
         // Verwende DB-ID falls vorhanden, sonst rechnungId
         const updateId = r.id ? `id:${r.id}` : r.rechnungId;
+        const zeilenId = this.getZeilenId(r);
 
         if (!dokumentNr || dokumentNr.trim() === '') {
             // Leere Rechnungsnummer: Eingabefeld anzeigen
-            const inputId = `docnr-input-${r.id || r.rechnungId}`.replace(/[^a-zA-Z0-9-]/g, '');
+            const inputId = `docnr-input-${zeilenId}`;
             return `
                 <input type="text"
                        id="${inputId}"
@@ -10344,13 +10399,20 @@ const App = {
                        onchange="App.updateDokumentNr('${updateId}', this.value)">`;
         } else {
             // Vorhandene Nummer mit Bearbeitungs-Icon
-            const inputId = `docnr-edit-${r.rechnungId}`.replace(/[^a-zA-Z0-9-]/g, '');
+            //
+            // Geaendert wird die Rechnung, nicht die einzelne Buchung:
+            // eine Rechnung steht oft auf mehreren Konten und damit in
+            // mehreren Zeilen. Wuerde nur die angeklickte Zeile
+            // umbenannt, zerfiele die Rechnung in zwei. Darum geht der
+            // Schreibweg weiter ueber partitaIva_dokumentNr - nur die
+            // Element-Id haengt jetzt an der Zeile.
+            const inputId = `docnr-edit-${zeilenId}`;
             return `
                 <div style="display: flex; align-items: center; gap: 0.25rem;">
-                    <span id="${inputId}-display">${dokumentNr}</span>
+                    <span id="${inputId}-display">${escapeHtml(dokumentNr)}</span>
                     <button class="btn btn-sm"
                             style="padding: 0.1rem 0.2rem; font-size: 0.6rem; background: transparent; border: none; cursor: pointer;"
-                            onclick="App.showDokumentNrEdit('${inputId}', '${r.rechnungId}', '${dokumentNr.replace(/'/g, "\\'")}')"
+                            onclick="App.showDokumentNrEdit('${inputId}', ${jsArg(r.rechnungId || '')}, ${jsArg(dokumentNr)})"
                             title="Rechnungsnummer bearbeiten">
                         ${Icons.edit}
                     </button>
@@ -10366,48 +10428,112 @@ const App = {
         if (!displayEl) return;
 
         const parentDiv = displayEl.parentElement;
-        parentDiv.innerHTML = `
+        // Nur die Anzeige ersetzen, nicht den ganzen Zelleninhalt:
+        // parentDiv.innerHTML = ... hat auch den Stift mit entfernt, und
+        // nach Abbruch mit Escape war die Zelle leer.
+        displayEl.outerHTML = `
             <input type="text"
                    id="${inputId}"
                    class="form-control"
                    style="font-size: 0.75rem; padding: 0.25rem; min-width: 80px;"
-                   value="${currentNr}"
-                   onblur="App.updateDokumentNr('${rechnungId}', this.value)"
-                   onkeydown="if(event.key==='Enter'){this.blur();}">
+                   value="${escapeAttr(currentNr)}"
+                   onblur="App.updateDokumentNr(${jsArg(rechnungId)}, this.value)"
+                   onkeydown="if(event.key==='Enter'){this.blur();}if(event.key==='Escape'){App.reloadRechnungenKeepState();}">
         `;
-        document.getElementById(inputId).focus();
+        const feld = document.getElementById(inputId);
+        if (feld) {
+            feld.focus();
+            feld.select();
+        }
     },
 
     /**
      * Aktualisiert Rechnungsnummer in Supabase
      */
     updateDokumentNr: async function(rechnungId, newNr) {
-        if (!newNr || !newNr.trim()) return;
+        const neueNr = (newNr || '').trim();
+        if (!neueNr) return;
 
         try {
+            let geaendert = 0;
+            let partitaIva = null;
+
             // Prüfe ob ID-Format (id:123) oder altes Format (partitaIva_dokumentNr)
             if (rechnungId.startsWith('id:')) {
                 const dbId = rechnungId.substring(3);
-                await ApiClient.updateDatevBooking(dbId, { dokument_nr: newNr.trim() });
+                await ApiClient.updateDatevBooking(dbId, { dokument_nr: neueNr });
+                geaendert = 1;
             } else {
-                // Altes Format: partitaIva_dokumentNr - Buchungen suchen und aktualisieren
-                const [partitaIva, ...dokumentNrParts] = rechnungId.split('_');
+                // Altes Format: partitaIva_dokumentNr - Buchungen suchen und aktualisieren.
+                // Eine Rechnung steht oft auf mehreren Konten, also in
+                // mehreren Zeilen; sie bekommen alle die neue Nummer,
+                // sonst zerfaellt die Rechnung in zwei.
+                const [piva, ...dokumentNrParts] = rechnungId.split('_');
                 const oldDokumentNr = dokumentNrParts.join('_');
+                partitaIva = piva;
 
-                const bookings = await ApiClient.getDatevBookings({ partita_iva: partitaIva, dokument_nr: oldDokumentNr || '' });
+                const bookings = await ApiClient.getDatevBookings({ partita_iva: piva, dokument_nr: oldDokumentNr || '' });
                 for (const booking of bookings) {
-                    await ApiClient.updateDatevBooking(booking.id, { dokument_nr: newNr.trim() });
+                    await ApiClient.updateDatevBooking(booking.id, { dokument_nr: neueNr });
                 }
+                geaendert = bookings.length;
             }
-
-            this.showToast('success', 'Gespeichert', `Rechnungsnr: ${newNr.trim()}`);
 
             // Cache leeren und neu laden (Seite und Filter bleiben erhalten)
             await DataManager.clearCache();
-            this.reloadRechnungenKeepState();
+            await this.reloadRechnungenKeepState();
+
+            if (geaendert === 0) {
+                // Vorher stand hier trotzdem "Gespeichert". Wer eine
+                // Nummer aenderte, die ueber diesen Weg nicht gefunden
+                // wurde, bekam eine Erfolgsmeldung und einen
+                // unveraenderten Wert - und suchte den Fehler bei sich.
+                console.warn('updateDokumentNr: keine Buchung getroffen', { rechnungId, neueNr });
+                this.showToast('warning', 'Nicht gespeichert',
+                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                return;
+            }
+
+            const hinweis = geaendert > 1 ? ` (${geaendert} Buchungen derselben Rechnung)` : '';
+            this.showToast('success', 'Gespeichert', `Rechnungsnr: ${neueNr}${hinweis}`);
+
+            // Doppelte Nummerierung melden - Barbara hatte am 26.10.2026
+            // drei Rechnungen mit derselben Nummer und hat es erst beim
+            // Durchsehen bemerkt. Die Nummer wird nicht abgelehnt: eine
+            // Nummer kann berechtigt mehrfach vorkommen, nur auffallen
+            // soll es.
+            await this.pruefeDoppelteRechnungsnummer(partitaIva, neueNr, geaendert);
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Rechnungsnummer:', error);
-            this.showToast('error', 'Fehler', 'Rechnungsnummer konnte nicht gespeichert werden');
+            this.showToast('error', 'Fehler',
+                `Rechnungsnummer konnte nicht gespeichert werden: ${error.message}`);
+        }
+    },
+
+    /**
+     * Meldet, wenn eine Rechnungsnummer beim selben Lieferanten
+     * mehrfach vorkommt.
+     *
+     * @param {string|null} partitaIva Lieferant, null bei Schreibweg ueber die Buchungs-Id
+     * @param {string} nummer Die gerade gesetzte Nummer
+     * @param {number} erwartet Anzahl der eben geaenderten Buchungen
+     */
+    pruefeDoppelteRechnungsnummer: async function(partitaIva, nummer, erwartet) {
+        if (partitaIva === null || partitaIva === undefined) return;
+
+        try {
+            const treffer = await ApiClient.getDatevBookings({
+                partita_iva: partitaIva,
+                dokument_nr: nummer
+            });
+            if (treffer.length > erwartet) {
+                this.showToast('warning', 'Nummer kommt mehrfach vor',
+                    `"${nummer}" steht bei diesem Lieferanten jetzt in ${treffer.length} Buchungen.`);
+            }
+        } catch (error) {
+            // Nur ein Hinweis - ein Fehler hier darf das Speichern nicht
+            // im Nachhinein als gescheitert aussehen lassen.
+            console.warn('Pruefung auf doppelte Rechnungsnummer fehlgeschlagen:', error);
         }
     },
 
