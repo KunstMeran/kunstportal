@@ -9,7 +9,8 @@
 // dass die Routen die richtigen Statements bauen:
 //
 //   - kein DELETE mehr auf diesen beiden Tabellen
-//   - jedes lesende Statement filtert deleted_at IS NULL
+//   - jedes Statement aeussert sich explizit zu deleted_at:
+//     IS NULL im Normalfall, IS NOT NULL im Papierkorb
 //   - schreibende Statements fassen geloeschte Zeilen nicht an
 //
 // Der typische Fehler bei diesem Umbau ist ein vergessener Lesefilter -
@@ -162,7 +163,13 @@ test('kein Statement in api/routes greift ungefiltert auf die Tabellen zu', () =
             // Umgebung betrachten: das Statement reicht ueber mehrere Zeilen
             const umgebung = zeilen.slice(Math.max(0, i - 6), i + 12).join('\n');
             if (erlaubt.test(zeile)) return;
-            if (/deleted_at IS NULL/.test(umgebung)) return;
+
+            // Die Regel lautet: jedes Statement muss sich explizit zu
+            // deleted_at aeussern. "IS NULL" fuer den Normalfall,
+            // "IS NOT NULL" fuer den Papierkorb, der bewusst auf den
+            // geloeschten Zeilen arbeitet. Was gar nichts dazu sagt, hat
+            // den Filter vergessen - und darum geht es hier.
+            if (/deleted_at IS (NOT )?NULL/.test(umgebung)) return;
             if (/conditions = \['deleted_at IS NULL'\]/.test(umgebung)) return;
 
             fundstellen.push(`${datei}:${i + 1}: ${zeile.trim()}`);

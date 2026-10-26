@@ -450,6 +450,10 @@
                     <img src="assets/icons/20-settings.svg" alt="" class="icon">
                     <span data-i18n="nav.config">Konfiguration</span>
                 </a>
+                <a href="#" class="nav-item" data-view="papierkorb">
+                    <img src="assets/icons/12-delete.svg" alt="" class="icon">
+                    <span data-i18n="nav.trash">Papierkorb</span>
+                </a>
             </nav>
 
             <div class="sidebar-footer">
@@ -3439,6 +3443,30 @@
     </div>
 
     <!-- ==================== FULLPAGE PROJECT VIEW ==================== -->
+            <!-- Papierkorb: geloeschte Buchungen und Rechnungen -->
+            <div id="view-papierkorb" class="view-content hidden">
+                <div class="page-header">
+                    <h1 class="page-title" data-i18n="trash.title">Papierkorb</h1>
+                </div>
+
+                <div class="card">
+                    <p data-i18n="trash.intro">
+                        Geloeschte Buchungen und Rechnungen werden nicht entfernt, sondern nur
+                        ausgeblendet. Hier kannst du sie wieder zurueckholen.
+                    </p>
+                </div>
+
+                <div id="papierkorb-abschnitt-datev" class="card">
+                    <h2 data-i18n="trash.bookings">Buchungen</h2>
+                    <div id="papierkorb-datev"></div>
+                </div>
+
+                <div id="papierkorb-abschnitt-rechnungen" class="card">
+                    <h2 data-i18n="trash.invoices">Rechnungen</h2>
+                    <div id="papierkorb-rechnungen"></div>
+                </div>
+            </div>
+
     <div id="project-fullpage" class="fullpage-view">
         <div class="fullpage-header">
             <h1 id="fullpage-project-name" data-i18n="modals.projectDetails">Projektdetails</h1>
@@ -7207,6 +7235,7 @@
     <script src="js/migration.js?v=20260820"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
+    <script src="js/papierkorb.js?v=20261026"></script>
     <script src="js/app.js?v=20261006b"></script>
 </body>
 </html>

@@ -826,6 +826,10 @@ const App = {
             case 'projekte':
                 await this.loadProjects();
                 break;
+            case 'papierkorb':
+                // Eigenes Modul, siehe public/js/papierkorb.js
+                await Papierkorb.laden();
+                break;
             case 'rechnungen':
                 await this.loadRechnungen();
                 break;

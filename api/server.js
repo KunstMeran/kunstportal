@@ -94,6 +94,8 @@ app.use('/api/v1/costs', require('./routes/costs'));
 app.use('/api/v1/cost-links', require('./routes/cost-links'));
 app.use('/api/v1/liquiditaet', require('./routes/liquiditaet'));
 app.use('/api/v1/shop-listen', require('./routes/shop-listen'));
+// Papierkorb: geloeschte Buchungen/Rechnungen ansehen und zurueckholen
+app.use('/api/v1/papierkorb', require('./routes/papierkorb'));
 
 // Health check
 app.get('/api/v1/health', async (req, res) => {

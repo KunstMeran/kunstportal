@@ -286,6 +286,31 @@ const ApiClient = {
         return await this.request(`/suppliers/${id}`, { method: 'DELETE' });
     },
 
+    // ========== PAPIERKORB ==========
+    // Geloeschte Buchungen/Rechnungen ansehen und zurueckholen.
+    // Seit 26.10.2026 wird nichts mehr wirklich geloescht, nur deleted_at
+    // gesetzt - siehe database/migrations/20261026_soft-delete-datev-invoices.sql
+
+    async getPapierkorbDatev(limit = 200) {
+        return await this.request(`/papierkorb/datev?limit=${encodeURIComponent(limit)}`);
+    },
+
+    async getPapierkorbRechnungen(limit = 200) {
+        return await this.request(`/papierkorb/rechnungen?limit=${encodeURIComponent(limit)}`);
+    },
+
+    async papierkorbDatevWiederherstellen(id) {
+        return await this.request(`/papierkorb/datev/${encodeURIComponent(id)}/wiederherstellen`, {
+            method: 'POST',
+        });
+    },
+
+    async papierkorbRechnungWiederherstellen(id) {
+        return await this.request(`/papierkorb/rechnungen/${encodeURIComponent(id)}/wiederherstellen`, {
+            method: 'POST',
+        });
+    },
+
     // ========== MEMBERS ==========
 
     async getMembers(params = {}) {

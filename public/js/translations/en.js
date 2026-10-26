@@ -24,7 +24,37 @@ const translations_en = {
         members: "Members",
         import: "Import",
         config: "Configuration",
+        trash: "Trash",
         logout: "Logout"
+    },
+
+    // Trash (deleted entries)
+    trash: {
+        title: "Trash",
+        intro: "Deleted bookings and invoices are not removed, only hidden. You can restore them here.",
+        bookings: "Bookings",
+        invoices: "Invoices",
+        loading: "Loading...",
+        empty: "Trash is empty.",
+        loadError: "Could not be loaded.",
+        restore: "Restore",
+        restoring: "Restoring...",
+        restored: "Restored",
+        restoredHint: "The entry is back in the list.",
+        restoreError: "Restore failed",
+        col: {
+            supplier: "Supplier",
+            document: "Document no.",
+            date: "Date",
+            amount: "Amount",
+            account: "Account",
+            file: "File",
+            invoiceNr: "Invoice no.",
+            vatId: "VAT ID",
+            deletedAt: "Deleted at",
+            deletedBy: "Deleted by",
+            action: "Action"
+        }
     },
 
     // Common actions

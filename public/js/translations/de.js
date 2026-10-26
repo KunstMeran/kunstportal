@@ -24,7 +24,37 @@ const translations_de = {
         members: "Mitglieder",
         import: "Import",
         config: "Konfiguration",
+        trash: "Papierkorb",
         logout: "Abmelden"
+    },
+
+    // Papierkorb (geloeschte Eintraege)
+    trash: {
+        title: "Papierkorb",
+        intro: "Gelöschte Buchungen und Rechnungen werden nicht entfernt, sondern nur ausgeblendet. Hier kannst du sie wieder zurückholen.",
+        bookings: "Buchungen",
+        invoices: "Rechnungen",
+        loading: "Wird geladen...",
+        empty: "Nichts im Papierkorb.",
+        loadError: "Konnte nicht geladen werden.",
+        restore: "Wiederherstellen",
+        restoring: "Wird wiederhergestellt...",
+        restored: "Wiederhergestellt",
+        restoredHint: "Der Eintrag ist wieder in der Liste.",
+        restoreError: "Wiederherstellen fehlgeschlagen",
+        col: {
+            supplier: "Lieferant",
+            document: "Dokument-Nr.",
+            date: "Datum",
+            amount: "Betrag",
+            account: "Konto",
+            file: "Datei",
+            invoiceNr: "Rechnungsnr.",
+            vatId: "Partita IVA",
+            deletedAt: "Gelöscht am",
+            deletedBy: "Gelöscht von",
+            action: "Aktion"
+        }
     },
 
     // Common actions

@@ -24,7 +24,37 @@ const translations_it = {
         members: "Soci",
         import: "Importa",
         config: "Configurazione",
+        trash: "Cestino",
         logout: "Esci"
+    },
+
+    // Cestino (voci eliminate)
+    trash: {
+        title: "Cestino",
+        intro: "Le registrazioni e le fatture eliminate non vengono rimosse, ma solo nascoste. Qui puoi ripristinarle.",
+        bookings: "Registrazioni",
+        invoices: "Fatture",
+        loading: "Caricamento...",
+        empty: "Il cestino è vuoto.",
+        loadError: "Impossibile caricare.",
+        restore: "Ripristina",
+        restoring: "Ripristino in corso...",
+        restored: "Ripristinato",
+        restoredHint: "La voce è di nuovo nell'elenco.",
+        restoreError: "Ripristino non riuscito",
+        col: {
+            supplier: "Fornitore",
+            document: "N. documento",
+            date: "Data",
+            amount: "Importo",
+            account: "Conto",
+            file: "File",
+            invoiceNr: "N. fattura",
+            vatId: "Partita IVA",
+            deletedAt: "Eliminato il",
+            deletedBy: "Eliminato da",
+            action: "Azione"
+        }
     },
 
     // Common actions
