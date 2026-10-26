@@ -59,3 +59,53 @@ test('beide Seiten binden ueberhaupt Scripts ein', () => {
         assert.ok(anzahl >= 4, `${rel}: nur ${anzahl} Script-Tags gefunden`);
     }
 });
+
+// ---------------------------------------------------------------------
+// Keine fremden Skripte
+// ---------------------------------------------------------------------
+test('es wird kein JavaScript von fremden Servern geladen', () => {
+    // Seit 26.10.2026 liegen MSAL und SheetJS unter public/vendor/.
+    // Vorher kamen sie von alcdn.msauth.net und cdn.sheetjs.com, ohne
+    // Integritaetspruefung - bei einer Kompromittierung dort waere
+    // deren Code mit allen Rechten der angemeldeten Person gelaufen.
+    //
+    // Schriften von Google sind davon nicht betroffen: ein Stylesheet
+    // kann keinen Code ausfuehren.
+    const fremde = [];
+
+    for (const rel of SEITEN) {
+        const datei = path.join(__dirname, rel);
+        const inhalt = fs.readFileSync(datei, 'utf8');
+
+        for (const treffer of inhalt.matchAll(/<script[^>]*\ssrc="(https?:\/\/[^"]+)"/g)) {
+            const zeile = inhalt.slice(0, treffer.index).split('\n').length;
+            fremde.push(`${path.basename(datei)}:${zeile}: ${treffer[1]}`);
+        }
+    }
+
+    assert.deepEqual(fremde, [],
+        'Fremder JavaScript-Code - stattdessen unter public/vendor/ ablegen:\n' + fremde.join('\n'));
+});
+
+test('die selbst ausgelieferten Bibliotheken sind vorhanden und vollstaendig', () => {
+    // Eine abgebrochene Datei wuerde den Login lahmlegen - MSAL haengt
+    // daran. Geprueft wird die Mindestgroesse und der Versionsstempel im
+    // Dateikopf.
+    const erwartet = [
+        { datei: 'msal-browser.min.js', mindestens: 300 * 1024, kennung: '@azure/msal-browser v2.38.0' },
+        { datei: 'xlsx.full.min.js',    mindestens: 800 * 1024, kennung: 'SheetJS' }
+    ];
+
+    for (const e of erwartet) {
+        const p = path.join(__dirname, '../../public/vendor/', e.datei);
+        assert.ok(fs.existsSync(p), `${e.datei} fehlt unter public/vendor/`);
+
+        const groesse = fs.statSync(p).size;
+        assert.ok(groesse >= e.mindestens,
+            `${e.datei} ist nur ${Math.round(groesse / 1024)} KB gross - unvollstaendig?`);
+
+        const kopf = fs.readFileSync(p, 'utf8').slice(0, 200);
+        assert.ok(kopf.includes(e.kennung),
+            `${e.datei}: "${e.kennung}" nicht im Dateikopf gefunden`);
+    }
+});

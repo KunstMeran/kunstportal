@@ -69,7 +69,11 @@ portal.kunstmeranoarte.org {
         #
         # Nach einigen Tagen ohne neue Verstoesse "-Report-Only" aus dem
         # Header-Namen entfernen, um sie scharf zu schalten.
-        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline' https://alcdn.msauth.net https://cdn.sheetjs.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://login.microsoftonline.com; frame-src https://login.microsoftonline.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
+        # Seit 26.10.2026 werden MSAL und SheetJS selbst ausgeliefert
+        # (public/vendor/), deshalb sind alcdn.msauth.net und
+        # cdn.sheetjs.com aus script-src entfernt. Es wird kein fremder
+        # JavaScript-Code mehr geladen.
+        Content-Security-Policy-Report-Only "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://login.microsoftonline.com; frame-src https://login.microsoftonline.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
     }
 
     log {

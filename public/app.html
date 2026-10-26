@@ -7219,13 +7219,16 @@
 
     <!-- SheetJS for Excel parsing -->
     <!-- SRI: Generate hash with: curl -s URL | openssl dgst -sha384 -binary | openssl base64 -A -->
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"
-            crossorigin="anonymous"></script>
+    <!-- SheetJS 0.20.2 - seit 26.10.2026 selbst ausgeliefert statt von
+         cdn.sheetjs.com. Bei einer Kompromittierung des CDN waere dessen
+         Code mit allen Rechten der angemeldeten Person gelaufen. Die
+         Datei ist unveraendert die des CDN; Version im Dateikopf. -->
+    <script src="vendor/xlsx.full.min.js?v=20261026"></script>
 
     <!-- MSAL for Microsoft SSO -->
     <!-- Note: Microsoft recommends loading MSAL dynamically; SRI may break on CDN updates -->
-    <script src="https://alcdn.msauth.net/browser/2.38.0/js/msal-browser.min.js"
-            crossorigin="anonymous"></script>
+    <!-- MSAL 2.38.0 - selbst ausgeliefert, siehe Hinweis oben -->
+    <script src="vendor/msal-browser.min.js?v=20261026"></script>
 
     <!-- i18n Translations (must load before app.js) -->
     <script src="js/translations/de.js?v=20261026"></script>
