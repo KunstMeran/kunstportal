@@ -21783,6 +21783,32 @@ const App = {
         if (i >= 0) this.besDaten[i] = zeile; else this.besDaten.push(zeile);
     },
 
+    /**
+     * Besitzliste - schlanke Ansicht.
+     *
+     * Bis zum 27.10.2026 war das ein 1:1-Nachbau der Excel: goldene
+     * Kopfzeile, 18 Spalten nebeneinander, Zellfarben aus der Datei,
+     * Bearbeiten per Doppelklick in die Zelle. Gemeint war aber der
+     * Inhalt - dieselben Felder und Rechenregeln -, nicht die Optik.
+     *
+     * Jetzt: die Liste zeigt, woran man eine Zeile erkennt. Alles
+     * Weitere steht in der Maske, die ein Klick auf das Objekt oeffnet.
+     * Rechenspalten (Depot, Totale EP/VP, Warenwert) stehen dort
+     * schreibgeschuetzt mit ihrer Formel; die Summen bleiben unter der
+     * Tabelle. Der Excel-Export ist unveraendert.
+     */
+    BES_ART: { b: 'Besitz', k: 'Kommission', x: 'zu klären' },
+    BES_VERKAUFSART: { rv: 'regulärer Verkauf', f: 'Flohmarkt', av: 'Ausverkauf' },
+
+    /** Klartext zu einem Code - unbekannte Werte bleiben stehen, wie sie sind. */
+    besKlartext: function(tabelle, wert) {
+        const roh = (wert || '').trim();
+        if (!roh) return '';
+        // Die Daten aus der Excel sind nicht sauber: "rv" und "rV"
+        // meinen dasselbe.
+        return tabelle[roh.toLowerCase()] || roh;
+    },
+
     renderShopBesitz: function() {
         const tabelle = document.getElementById('bes-tabelle');
         if (!tabelle) return;
@@ -21790,16 +21816,17 @@ const App = {
         const kannSchreiben = this.komKannSchreiben();
         const alle = [...this.besDaten].sort((a, b) => a.position - b.position);
 
-        const fuelle = (id, werte, alleText) => {
+        const fuelle = (id, werte, alleText, beschriften) => {
             const el = document.getElementById(id);
             if (!el) return;
             const aktuell = el.value;
-            el.innerHTML = `<option value="">${alleText}</option>` + werte.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+            el.innerHTML = `<option value="">${alleText}</option>`
+                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(beschriften ? beschriften(w) : w)}</option>`).join('');
             el.value = werte.includes(aktuell) ? aktuell : '';
         };
         const sortiert = (feld) => [...new Set(alle.map(z => (z[feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
         fuelle('bes-filter-hersteller', sortiert('hersteller'), 'Alle Hersteller*innen');
-        fuelle('bes-filter-besitz', sortiert('besitz'), 'Besitz: alle');
+        fuelle('bes-filter-besitz', sortiert('besitz'), 'Art: alle', (w) => this.besKlartext(this.BES_ART, w));
         fuelle('bes-filter-standort', sortiert('standort'), 'Alle Standorte');
 
         const suche = (document.getElementById('bes-suche')?.value || '').toLowerCase().trim();
@@ -21821,72 +21848,56 @@ const App = {
             return true;
         });
 
-        // Kopfzeile wie in der Excel (gold, Spalte J grün); Hinweise der Excel als Tooltip
-        let html = '<thead><tr>';
-        S.BESITZ_SPALTEN.forEach(sp => {
-            const farbe = sp.kopfFarbe || S.BESITZ_KOPFFARBE;
-            html += `<th style="min-width: ${sp.breite}px; max-width: ${sp.breite + 60}px; background: ${farbe};${sp.col === 'A' ? ' left: 0; z-index: 3;' : ''}" class="${sp.col === 'A' ? 'kom-sticky' : ''}" ${sp.hinweis ? `title="${escapeHtml(sp.hinweis)}"` : ''}>
-                <span class="kom-col" style="color: #6b5200;">${sp.col}</span>${escapeHtml(sp.titel)}${sp.hinweis ? ' <span style="color: #1a4f9c;">ⓘ</span>' : ''}</th>`;
-        });
-        html += '</tr></thead><tbody>';
+        const SPALTEN = [
+            { titel: 'Objekt' },
+            { titel: 'Hersteller*in' },
+            { titel: 'Art', hinweis: 'im eigenen Besitz oder auf Kommission' },
+            { titel: 'Bestand', klasse: 'zahl', hinweis: 'Stückzahl − verkauft = im Depot' },
+            { titel: 'VP/St.', klasse: 'zahl', hinweis: 'Verkaufspreis inkl. IVA' },
+            { titel: 'Warenwert', klasse: 'zahl', hinweis: 'im Depot · Depot × EP' },
+            { titel: 'Standort' },
+            { titel: 'Fotos' }
+        ];
+
+        let html = '<thead><tr>' + SPALTEN.map(sp =>
+            `<th class="${sp.klasse || ''}"${sp.hinweis ? ` title="${escapeAttr(sp.hinweis)}"` : ''}>${escapeHtml(sp.titel)}</th>`
+        ).join('') + '</tr></thead><tbody>';
 
         if (!zeilen.length) {
-            html += `<tr><td colspan="${S.BESITZ_SPALTEN.length}" style="padding: 1.5rem; color: #666;">${alle.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${alle.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
         }
 
         const summen = { D: 0, E: 0, F: 0, I: 0, K: 0, L: 0 };
         zeilen.forEach(z => {
             const b = S.berechneBesitz(z);
             Object.keys(summen).forEach(k => { summen[k] += b[k] || 0; });
-            const textZellen = z.text_zellen || {};
-            const hintergrund = (z.markierung && z.markierung.hintergrund) || {};
-            const schrift = (z.markierung && z.markierung.schrift) || {};
-            const formate = z.formate || {};
-            html += `<tr data-id="${z.id}">`;
-            S.BESITZ_SPALTEN.forEach(sp => {
-                const klassen = [];
-                let inhalt = '';
-                let titel = '';
-                const stil = [];
-                const bg = hintergrund[sp.col] === 'none' ? null : (hintergrund[sp.col] || sp.hintergrund);
-                if (bg) stil.push(`background: ${bg}`);
-                if (schrift[sp.col]) stil.push(`color: ${schrift[sp.col]}`);
-                const format = formate[sp.col] || sp.format;
-                if (sp.col === 'A') {
-                    klassen.push('kom-sticky', 'kom-objekt');
-                    if (bg) stil.push('color: #000', 'text-decoration: underline dotted');   // lesbar auf farbigem Hintergrund wie in der Excel
-                }
-                if (sp.typ === 'text') {
-                    inhalt = escapeHtml(z[sp.feld] || '');
-                    if (sp.col === 'A') titel = `Excel: ${z.excel_herkunft || 'neu im Portal'} – Klick: alle Felder, Fotos, Verkauf`;
-                    if (sp.col === 'R') {
-                        const notizen = Object.entries(z.notizen_rechts || {}).filter(([, t]) => t);
-                        if (notizen.length) {
-                            inhalt += notizen.map(([c, t]) => `<div class="bes-notiz" title="Notiz rechts neben der Tabelle (Excel-Spalte ${c})">${escapeHtml(t)}</div>`).join('');
-                        }
-                    }
-                } else if (sp.typ === 'zahl') {
-                    klassen.push('zahl');
-                    if (sp.col in textZellen) inhalt = escapeHtml(textZellen[sp.col]);
-                    else inhalt = S.format(S.zahl(z[sp.feld]), format);
-                    if (z[sp.feld + '_formel']) { klassen.push('kom-formel'); titel = z[sp.feld + '_formel']; }
-                } else if (sp.typ === 'rechnung') {
-                    klassen.push('zahl');
-                    if (!bg) klassen.push('kom-rechnung');
-                    if (sp.col in textZellen) inhalt = escapeHtml(textZellen[sp.col]);
-                    else inhalt = S.format(b[sp.col], format);
-                    if (b.fest[sp.col]) klassen.push('kom-fest');
-                    if (b[sp.col] < 0) klassen.push('kom-negativ');
-                    titel = S.regelTextBesitz(z, sp.col);
-                } else if (sp.typ === 'fotos') {
-                    const fotos = z.fotos || [];
-                    inhalt = fotos.slice(0, 3).map((f, i) => `<img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">`).join('');
-                    if (fotos.length > 3) inhalt += `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, 'besitz')">+${fotos.length - 3}</span>`;
-                    if (kannSchreiben) inhalt += `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto</button>`;
-                }
-                html += `<td class="${klassen.join(' ')}" data-col="${sp.col}" style="${stil.join('; ')}" ${titel ? `title="${escapeHtml(titel)}"` : ''}>${inhalt}</td>`;
-            });
-            html += '</tr>';
+
+            const fotos = z.fotos || [];
+            const bilder = fotos.slice(0, 3).map((f, i) =>
+                `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">`).join('')
+                + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, 'besitz')">+${fotos.length - 3}</span>` : '')
+                + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto</button>` : '');
+
+            // Bestand als eine Zelle: "3 von 5" liest sich schneller als
+            // drei Spalten, die man im Kopf verrechnen muss.
+            const depot = S.format(b.F, 'allgemein');
+            const bestand = b.D ? `<strong>${depot}</strong> <span class="shop-leise">von ${S.format(b.D, 'allgemein')}</span>` : depot;
+
+            const zusatz = [z.beschreibung, ...Object.values(z.notizen_rechts || {})].filter(Boolean).join(' · ');
+
+            html += `<tr data-id="${z.id}">
+                <td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf erfassen">
+                    <span class="shop-objekt">${escapeHtml(z.objekt || 'ohne Namen')}</span>
+                    ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
+                </td>
+                <td>${escapeHtml(z.hersteller || '')}</td>
+                <td>${escapeHtml(this.besKlartext(this.BES_ART, z.besitz))}</td>
+                <td class="zahl">${bestand}</td>
+                <td class="zahl">${S.format(b.J, 'eur2')}</td>
+                <td class="zahl">${S.format(b.L, 'eur2')}</td>
+                <td>${escapeHtml(z.standort || '')}</td>
+                <td class="shop-fotos">${bilder}</td>
+            </tr>`;
         });
         html += '</tbody>';
         tabelle.innerHTML = html;
@@ -21897,80 +21908,78 @@ const App = {
             info.innerHTML = `${zeilen.length} von ${alle.length} Einträgen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale EP <strong>${f(summen.I, 'eur2')}</strong> · Totale VP <strong>${f(summen.K, 'eur2')}</strong> · Warenwert <strong>${f(summen.L, 'eur2')}</strong>`;
         }
 
+        // Die ganze Zeile oeffnet die Maske, nicht nur das Objekt: in
+        // einer Liste mit acht Spalten trifft man die eine Zelle nicht
+        // zuverlaessig. Fotos und ihre Knoepfe sind ausgenommen.
         tabelle.onclick = (ev) => {
-            if (ev.target.closest('img, button, .kom-foto-mehr, textarea, input')) return;
-            const td = ev.target.closest('td.kom-objekt');
-            if (td) this.showBesitzForm(td.parentElement.dataset.id);
+            if (ev.target.closest('img, button, .kom-foto-mehr')) return;
+            const tr = ev.target.closest('tr[data-id]');
+            if (tr) this.showBesitzForm(tr.dataset.id);
         };
-        tabelle.ondblclick = (ev) => {
-            const td = ev.target.closest('td[data-col]');
-            if (!td || !kannSchreiben) return;
-            this.bearbeiteBesitzZelle(td);
-        };
+        tabelle.ondblclick = null;
     },
 
-    // ---------- Zelle direkt in der Tabelle bearbeiten (wie Excel) ----------
-    bearbeiteBesitzZelle: function(td) {
-        const id = td.parentElement.dataset.id;
-        const col = td.dataset.col;
-        const sp = ShopListen.BESITZ_SPALTEN.find(s => s.col === col);
-        const z = this.besDaten.find(x => x.id === id);
-        if (!z || !sp || td.querySelector('textarea, input')) return;
-        if (sp.typ === 'rechnung' || sp.typ === 'fotos' || col === 'A') {
-            this.showBesitzForm(id);
+    /**
+     * Setzt ein Auswahlfeld auf einen Wert aus der Datenbank.
+     *
+     * Die Werte stammen aus einer von Hand gepflegten Excel und passen
+     * nicht immer in eine Liste: "rV" statt "rv", "Shop und SKS" statt
+     * eines einzelnen Standorts. Ein <select> wuerde so einen Wert
+     * stillschweigend auf "" setzen - und beim naechsten Speichern
+     * waere er weg. Deshalb:
+     *   1. genaue Uebereinstimmung
+     *   2. Uebereinstimmung ohne Beachtung der Gross-/Kleinschreibung
+     *   3. gibt es ein Freitextfeld, wandert der Wert dorthin
+     *   4. sonst bekommt das Auswahlfeld eine Option mit genau diesem
+     *      Wert dazu - verloren geht nichts.
+     */
+    besSetzeAuswahl: function(auswahlId, wert, freiId = null) {
+        const auswahl = document.getElementById(auswahlId);
+        if (!auswahl) return;
+        const frei = freiId ? document.getElementById(freiId) : null;
+        const roh = (wert === null || wert === undefined) ? '' : String(wert).trim();
+
+        if (frei) { frei.value = ''; frei.classList.add('hidden'); }
+
+        auswahl.value = roh;
+        if (auswahl.value === roh) return;                     // 1.
+
+        const treffer = [...auswahl.options].find(o => o.value.toLowerCase() === roh.toLowerCase());
+        if (treffer) { auswahl.value = treffer.value; return; } // 2.
+
+        if (!roh) { auswahl.value = ''; return; }
+
+        if (frei) {                                             // 3.
+            auswahl.value = '__frei';
+            frei.value = roh;
+            frei.classList.remove('hidden');
             return;
         }
-        let startwert;
-        if (sp.typ === 'zahl') {
-            const tz = (z.text_zellen || {})[col];
-            startwert = z[sp.feld + '_formel'] || tz || (z[sp.feld] !== null && z[sp.feld] !== undefined ? String(ShopListen.zahl(z[sp.feld])).replace('.', ',') : '');
-        } else {
-            startwert = z[sp.feld] || '';
-        }
-        const feld = document.createElement(sp.typ === 'zahl' ? 'input' : 'textarea');
-        feld.className = 'kom-editor';
-        feld.value = startwert;
-        if (sp.typ !== 'zahl') feld.rows = Math.min(6, Math.max(2, String(startwert).split('\n').length + 1));
-        td.innerHTML = '';
-        td.appendChild(feld);
-        feld.focus();
-        feld.select && feld.select();
-        let fertig = false;
-        const speichern = async () => {
-            if (fertig) return;
-            fertig = true;
-            const daten = {};
-            if (sp.typ === 'zahl') {
-                const p = ShopListen.parseZahl(feld.value);
-                if (p.fehler) {
-                    if (!confirm(`"${feld.value}" ist keine Zahl (${p.fehler}). Als Text speichern?`)) { fertig = false; feld.focus(); return; }
-                    daten[sp.feld] = null;
-                    daten[sp.feld + '_formel'] = null;
-                    daten.text_zellen = { ...(z.text_zellen || {}), [col]: feld.value.trim() };
-                } else {
-                    daten[sp.feld] = p.wert;
-                    daten[sp.feld + '_formel'] = p.formel;
-                    if (col in (z.text_zellen || {})) {
-                        const tz = { ...z.text_zellen };
-                        delete tz[col];
-                        daten.text_zellen = tz;
-                    }
-                }
-            } else {
-                daten[sp.feld] = feld.value;
-            }
-            try {
-                this.besZeileErsetzen(await ApiClient.updateShopBesitz(id, daten));
-            } catch (error) {
-                this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
-            }
-            this.renderShopBesitz();
-        };
-        feld.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { fertig = true; this.renderShopBesitz(); }
-            if (e.key === 'Enter' && (sp.typ === 'zahl' || !e.shiftKey)) { e.preventDefault(); speichern(); }
-        });
-        feld.addEventListener('blur', () => speichern());
+
+        const option = document.createElement('option');        // 4.
+        option.value = roh;
+        option.textContent = roh;
+        auswahl.appendChild(option);
+        auswahl.value = roh;
+    },
+
+    /** Liest ein Auswahlfeld mit Freitext-Ausweg. */
+    besLiesAuswahl: function(auswahlId, freiId) {
+        const auswahl = document.getElementById(auswahlId);
+        if (!auswahl) return '';
+        if (auswahl.value !== '__frei') return auswahl.value;
+        return (document.getElementById(freiId)?.value || '').trim();
+    },
+
+    /** Zeigt das Freitextfeld, wenn "anderes…" gewaehlt wurde. */
+    besStandortGewechselt: function() {
+        const auswahl = document.getElementById('bes-standort');
+        const frei = document.getElementById('bes-standort-frei');
+        if (!auswahl || !frei) return;
+        const offen = auswahl.value === '__frei';
+        frei.classList.toggle('hidden', !offen);
+        if (offen) frei.focus(); else frei.value = '';
+        this.aktualisiereBesitzVorschau();
     },
 
     // ---------- Formular (alle Felder, Rechenspalten, Fotos, Verkauf) ----------
@@ -21996,7 +22005,13 @@ const App = {
         setze('bes-nach-id', nachId || '');
         const quelle = z || vorlage;   // neue Zeile darunter: Hersteller, Besitz, Standort usw. vorbelegen
         ['objekt', 'beschreibung', 'datum_eingang', 'datum_ausgang', 'zusatzinfo'].forEach(f => setze(`bes-${f}`, z ? z[f] : ''));
-        ['hersteller', 'besitz', 'verkaufsart', 'standort'].forEach(f => setze(`bes-${f}`, quelle ? quelle[f] : (f === 'besitz' ? 'b' : '')));
+        setze('bes-hersteller', quelle ? quelle.hersteller : '');
+        // Auswahlfelder: die Werte aus der Excel sind nicht sauber
+        // ("rv" und "rV"), und bei Standort gibt es Zusammensetzungen
+        // wie "Shop und SKS", die in keiner Liste stehen koennen.
+        this.besSetzeAuswahl('bes-besitz', quelle ? quelle.besitz : 'b');
+        this.besSetzeAuswahl('bes-verkaufsart', quelle ? quelle.verkaufsart : '');
+        this.besSetzeAuswahl('bes-standort', quelle ? quelle.standort : '', 'bes-standort-frei');
         [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => setze(`bes-${f}`, zahlText(f, col)));
         if (!z && vorlage) setze('bes-ep', vorlage.ep_formel || zahlOderLeer(vorlage.ep));
         if (!z && vorlage) setze('bes-vp', zahlOderLeer(vorlage.vp));
@@ -22047,7 +22062,9 @@ const App = {
         const b = S.berechneBesitz(z);
         el.innerHTML = ['F', 'I', 'K', 'L'].map(col => {
             const sp = S.BESITZ_SPALTEN.find(s => s.col === col);
-            return `<span style="white-space: nowrap; margin-right: 1rem;"><span style="color: #888;">${col}</span> ${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #f39c12;">(fest)</em>' : ''}</span>`;
+            // Ohne den Excel-Spaltenbuchstaben: in der Maske steht, was
+            // gerechnet wird, nicht wo es in der Datei stand.
+            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #B0741A;">(fest eingetippt)</em>' : ''}</span>`;
         }).join(' ');
     },
 
@@ -22057,8 +22074,9 @@ const App = {
         const daten = {};
         const fehler = [];
         const textZellen = {};
-        ['objekt', 'beschreibung', 'hersteller', 'besitz', 'datum_eingang', 'datum_ausgang', 'verkaufsart', 'standort', 'zusatzinfo']
+        ['objekt', 'beschreibung', 'hersteller', 'besitz', 'datum_eingang', 'datum_ausgang', 'verkaufsart', 'zusatzinfo']
             .forEach(f => { daten[f] = wert(`bes-${f}`); });
+        daten.standort = this.besLiesAuswahl('bes-standort', 'bes-standort-frei');
         [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => {
             const p = S.parseZahl(wert(`bes-${f}`));
             if (p.fehler) {

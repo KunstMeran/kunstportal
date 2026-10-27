@@ -327,6 +327,29 @@
 
         /* Reporting Tab Navigation */
 
+        /* ===== Shop-Listen: schlanke Ansicht =====
+           Seit 27.10.2026. Die Liste zeigt, woran man eine Zeile
+           erkennt; alles Weitere steht in der Maske, die ein Klick
+           oeffnet. Keine Excel-Farben, keine 18 Spalten. */
+        table.shop-liste { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+        table.shop-liste th {
+            position: sticky; top: 0; z-index: 2; text-align: left;
+            background: #fff; border-bottom: 1px solid #e6e5e2;
+            padding: 10px 12px; font-size: 11px; font-weight: 600;
+            letter-spacing: .04em; text-transform: uppercase; color: #808080;
+        }
+        table.shop-liste th.zahl, table.shop-liste td.zahl { text-align: right; white-space: nowrap; }
+        table.shop-liste td { padding: 10px 12px; border-bottom: 1px solid #f0efed; vertical-align: top; }
+        table.shop-liste tbody tr { cursor: pointer; }
+        table.shop-liste tbody tr:hover td { background: #faf9f7; }
+        table.shop-liste td.shop-haupt { max-width: 340px; }
+        .shop-objekt { font-weight: 600; display: block; }
+        .shop-leise { color: #808080; font-size: 12px; display: block; margin-top: 2px;
+                      overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+        td.zahl .shop-leise { display: inline; margin: 0; }
+        td.shop-fotos { white-space: nowrap; cursor: default; }
+        td.shop-leer { padding: 1.5rem; color: #808080; }
+
         /* ===== Shop-Listen: Excel-Ansicht (Kommission) ===== */
         .kom-tabelle-wrap { overflow: auto; max-height: 75vh; border-top: 1px solid #e5e5e5; }
         table.kom-tabelle { border-collapse: separate; border-spacing: 0; font-size: 12.5px; min-width: 100%; }
@@ -1694,7 +1717,7 @@
                             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
                                 <input type="search" id="bes-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBesitz()">
                                 <select id="bes-filter-hersteller" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBesitz()"></select>
-                                <select id="bes-filter-besitz" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()" title="G · b=Besitz, k=Kommission, x=noch zu klären"></select>
+                                <select id="bes-filter-besitz" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()" title="im eigenen Besitz, auf Kommission oder noch zu klären"></select>
                                 <select id="bes-filter-standort" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()"></select>
                                 <label style="display: flex; align-items: center; gap: 0.3rem; font-size: 13px; white-space: nowrap;"><input type="checkbox" id="bes-nur-depot" style="width: auto;" onchange="App.renderShopBesitz()"> nur mit Depot</label>
                                 <button class="btn btn-outline btn-sm" onclick="App.exportShopBesitz()">Excel-Export</button>
@@ -1702,7 +1725,7 @@
                             </div>
                         </div>
                         <div class="kom-tabelle-wrap">
-                            <table id="bes-tabelle" class="kom-tabelle"></table>
+                            <table id="bes-tabelle" class="shop-liste"></table>
                         </div>
                         <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                             <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+10)</span>
@@ -5235,78 +5258,80 @@
                     <input type="hidden" id="bes-nach-id">
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label">A · Objekt</label>
+                            <label class="form-label">Objekt</label>
                             <input type="text" id="bes-objekt" class="form-control">
                         </div>
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label" title="hergestellt von... Firma, Kunsthandwerker*in, Werkstatt...">C · Hersteller*in ⓘ</label>
+                            <label class="form-label" title="hergestellt von… Firma, Kunsthandwerker*in, Werkstatt…">Hersteller*in ⓘ</label>
                             <input type="text" id="bes-hersteller" class="form-control" list="bes-hersteller-liste">
                             <datalist id="bes-hersteller-liste"></datalist>
                         </div>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">B · Beschreibung</label>
+                        <label class="form-label">Beschreibung</label>
                         <textarea id="bes-beschreibung" class="form-control" rows="2"></textarea>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 0 1 110px;">
-                            <label class="form-label">D · Stückzahl</label>
+                            <label class="form-label">Stückzahl</label>
                             <input type="text" id="bes-stueckzahl" class="form-control" inputmode="decimal" placeholder="z.B. =5+10">
                         </div>
                         <div class="form-group" style="flex: 0 1 110px;">
-                            <label class="form-label">E · Verkauf</label>
+                            <label class="form-label">davon verkauft</label>
                             <input type="text" id="bes-verkauf" class="form-control" inputmode="decimal">
                         </div>
                         <div class="form-group" style="flex: 0 1 150px;">
-                            <label class="form-label" title="b=Besitz, k=Kommission, x=keine Angabe, noch zu klären">G · Besitz KH/Kommission ⓘ</label>
-                            <input type="text" id="bes-besitz" class="form-control" list="bes-besitz-liste">
-                            <datalist id="bes-besitz-liste">
-                                <option value="b">Besitz</option>
-                                <option value="k">Kommission</option>
-                                <option value="x">keine Angabe, noch zu klären</option>
-                            </datalist>
+                            <label class="form-label">Art</label>
+                            <select id="bes-besitz" class="form-control">
+                                <option value="">– keine Angabe –</option>
+                                <option value="b">im eigenen Besitz</option>
+                                <option value="k">auf Kommission</option>
+                                <option value="x">noch zu klären</option>
+                            </select>
                         </div>
                         <div class="form-group" style="flex: 1 1 150px;">
-                            <label class="form-label" title="Einkaufspreis inkl. IVA sofern bekannt – bei Ware aus EU-Ausland IMMER *1,22 für IVA">H · EP / St. ⓘ</label>
+                            <label class="form-label" title="Einkaufspreis inkl. IVA sofern bekannt – bei Ware aus EU-Ausland IMMER *1,22 für IVA">Einkaufspreis / Stück ⓘ</label>
                             <input type="text" id="bes-ep" class="form-control" inputmode="decimal" placeholder="z.B. =10,08*1,22">
                         </div>
                         <div class="form-group" style="flex: 1 1 130px;">
-                            <label class="form-label" title="Verkaufspreis inkl. IVA sofern festgelegt">J · VP/St ⓘ</label>
-                            <input type="text" id="bes-vp" class="form-control" inputmode="decimal" style="background: #92D050;">
+                            <label class="form-label" title="Verkaufspreis inkl. IVA sofern festgelegt">Verkaufspreis / Stück ⓘ</label>
+                            <input type="text" id="bes-vp" class="form-control" inputmode="decimal">
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 160px;">
-                            <label class="form-label">M · Datum Eingang</label>
+                            <label class="form-label">Datum Eingang</label>
                             <textarea id="bes-datum_eingang" class="form-control" rows="2" placeholder="TT.MM.JJJJ – mehrere Daten untereinander"></textarea>
                         </div>
                         <div class="form-group" style="flex: 1 1 200px;">
-                            <label class="form-label" title="nicht mehr in Inventar – von Kunsthandwerker*in abgeholt, letztes Stück verkauft, bitte mit Datum vermerken">N · Datum Ausgang ⓘ</label>
+                            <label class="form-label" title="nicht mehr in Inventar – von Kunsthandwerker*in abgeholt, letztes Stück verkauft, bitte mit Datum vermerken">Datum Ausgang ⓘ</label>
                             <textarea id="bes-datum_ausgang" class="form-control" rows="2"></textarea>
                         </div>
                         <div class="form-group" style="flex: 0 1 110px;">
-                            <label class="form-label" title="f=Flohmarkt, rv=regulärer Verkauf, av=Ausverkauf">O · Verkauf ⓘ</label>
-                            <input type="text" id="bes-verkaufsart" class="form-control" list="bes-verkaufsart-liste">
-                            <datalist id="bes-verkaufsart-liste">
+                            <label class="form-label">Art des Verkaufs</label>
+                            <select id="bes-verkaufsart" class="form-control">
+                                <option value="">– keine Angabe –</option>
                                 <option value="rv">regulärer Verkauf</option>
                                 <option value="f">Flohmarkt</option>
                                 <option value="av">Ausverkauf</option>
-                            </datalist>
+                            </select>
                         </div>
                         <div class="form-group" style="flex: 0 1 130px;">
-                            <label class="form-label" title="SPS=Sparkassensaal, Shop, Keller, WS=Wandschrank">P · Standort ⓘ</label>
-                            <input type="text" id="bes-standort" class="form-control" list="bes-standort-liste">
-                            <datalist id="bes-standort-liste">
-                                <option value="Shop"></option>
-                                <option value="SPS">Sparkassensaal</option>
-                                <option value="Keller"></option>
-                                <option value="WS">Wandschrank</option>
-                            </datalist>
+                            <label class="form-label">Standort</label>
+                            <select id="bes-standort" class="form-control" onchange="App.besStandortGewechselt()">
+                                <option value="">– keine Angabe –</option>
+                                <option value="Shop">Shop</option>
+                                <option value="SKS">Sparkassensaal (SKS)</option>
+                                <option value="Keller">Keller</option>
+                                <option value="WS">Wandschrank (WS)</option>
+                                <option value="__frei">anderes…</option>
+                            </select>
+                            <input type="text" id="bes-standort-frei" class="form-control hidden" style="margin-top: 0.3rem;" placeholder="z.B. Shop und SKS">
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 2 1 260px;">
-                            <label class="form-label">R · Zusatzinfo</label>
+                            <label class="form-label">Zusatzinfo</label>
                             <textarea id="bes-zusatzinfo" class="form-control" rows="2"></textarea>
                         </div>
                         <div class="form-group" style="flex: 1 1 200px;">
@@ -7450,6 +7475,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261027q"></script>
+    <script src="js/app.js?v=20261027r"></script>
 </body>
 </html>
