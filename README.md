@@ -163,6 +163,16 @@ immer ein Backup ziehen.
 
 ---
 
+## Shop
+
+- [docs/SHOP_LISTEN_IMPORT.md](docs/SHOP_LISTEN_IMPORT.md) - Excel-Listen
+  einspielen und Fotos am Handy nachtragen
+- [docs/SHOP_DURCHSICHT_20261027.md](docs/SHOP_DURCHSICHT_20261027.md) -
+  Bestandsaufnahme des Moduls: was doppelt ist, was nicht mehr schreibt,
+  welche Wege es gibt. **Vor Arbeiten am alten Shop-Modul lesen.**
+
+---
+
 ## Shop-Listen aus der Excel
 
 Die Listen "Kunsthandwerk und Objekte auf Kommission" und "... im
