@@ -2822,8 +2822,8 @@ const App = {
         // Wert ist immer die ID aus cost_types - nie der Name.
         // Gespeichert wird genau dieser Wert (siehe applyMassKostentyp).
         // Nach Gruppen, wie die anderen Kostentyp-Listen, und gefiltert
-        // nach der Art des Projekts: bei einer Ausstellung die 5xxx,
-        // bei einem internen Projekt alles davor.
+        // nach der Art des Projekts: bei einer Ausstellung nur die
+        // 5xxx, bei einem internen Projekt alle.
         const projekt = (this.cachedProjekteForRechnungen || [])
             .find(p => String(p.id) === String(this.currentProjectId))
             || (typeof DataManager.getProjectById === 'function'
@@ -3719,10 +3719,25 @@ const App = {
         }
     },
 
-    deleteProject: function(projectId) {
-        if (confirm('Projekt wirklich löschen? Alle zugehörigen Budgets und Kosten werden ebenfalls gelöscht.')) {
-            DataManager.deleteProject(projectId);
-            this.loadProjects();
+    deleteProject: async function(projectId) {
+        const projekt = (await DataManager.getProjects() || []).find(p => String(p.id) === String(projectId));
+        const name = projekt ? projekt.name : 'Projekt';
+
+        // Der alte Text versprach, Budgets und Kosten wuerden
+        // mitgeloescht. Das stimmte nie - sie bleiben stehen, das
+        // Projekt wird nur ausgeblendet. Genau das soll die Rueckfrage
+        // auch sagen.
+        if (!confirm(`„${name}" wirklich löschen?\n\nDas Projekt verschwindet aus allen Listen. Budget, Kosten und zugeordnete Buchungen bleiben in der Datenbank stehen und können von der Technik wiederhergestellt werden.`)) {
+            return;
+        }
+
+        try {
+            await DataManager.deleteProject(projectId);
+            this.showToast('success', 'Gelöscht', name);
+            await this.loadProjects();
+        } catch (error) {
+            console.error('Fehler beim Löschen des Projekts:', error);
+            this.showToast('error', 'Fehler', 'Projekt konnte nicht gelöscht werden: ' + error.message);
         }
     },
 
@@ -6969,15 +6984,19 @@ const App = {
      * 5".
      *
      * Die 5xxx sind die Kosten einer Ausstellung (Kuratorenhonorare,
-     * Transport, Publikation), alles davor sind die laufenden Kosten
-     * des Hauses (Personal, Miete, Betriebsspesen, Beratungen, Spesen,
-     * Werbung, Shop) und 6000 die Investitionen. Ein Kuratorenhonorar
-     * in der Verwaltung oder eine Miete in einer Ausstellung ist ein
-     * Vertipper, kein Sonderfall - also stehen sie gar nicht erst zur
-     * Auswahl.
+     * Transport, Publikation). Eine Miete oder eine Stromrechnung
+     * gehoert dort nicht hin - das waere ein Vertipper, kein
+     * Sonderfall, also steht sie gar nicht erst zur Auswahl.
      *
-     * Ohne Projekt wird nicht gefiltert: dann ist nicht entschieden,
-     * worum es geht.
+     * Umgekehrt gilt das nicht: bei einem internen Projekt steht
+     * ALLES zur Auswahl. Praezisiert am 27.10.2026: "bei den
+     * ausstellungen nur die mit 5 und bei den internen eigentlich
+     * alle". Ein internes Projekt kann sehr wohl Kosten tragen, die
+     * nach Ausstellung aussehen - ein Kuenstlerhonorar fuer ein
+     * Rahmenprogramm, das keiner Ausstellung zugeordnet ist.
+     *
+     * Ohne Projekt wird ebenfalls nicht gefiltert: dann ist nicht
+     * entschieden, worum es geht.
      *
      * @param {Object|null} projekt
      * @param {Array} optionen Ergebnis von getKostentypOptionen
@@ -6986,12 +7005,9 @@ const App = {
     kostentypOptionenFuerProjekt: function(projekt, optionen) {
         const alle = optionen || DataManager.getKostentypOptionen();
         if (!projekt) return alle;
+        if (projekt.istAusstellung === false) return alle;
 
-        const istAusstellung = projekt.istAusstellung !== false;
-        return alle.filter(o => {
-            const istAusstellungsKostenstelle = /^5/.test(String(o.id));
-            return istAusstellung ? istAusstellungsKostenstelle : !istAusstellungsKostenstelle;
-        });
+        return alle.filter(o => /^5/.test(String(o.id)));
     },
 
     /**
@@ -7008,15 +7024,22 @@ const App = {
      * das waere mehr Rahmen als Inhalt.
      *
      * @param {Array} optionen Ergebnis von DataManager.getKostentypOptionen
+     * @param {string} [ausgewaehlt] Wert, der vorausgewaehlt sein soll.
+     *        Muss im Markup stehen: ein Dropdown, das aus innerHTML
+     *        entsteht, laesst sich nicht nachtraeglich im selben
+     *        Durchgang setzen.
      * @returns {string} option- und optgroup-Elemente
      */
-    kostentypOptionenHtml: function(optionen) {
+    kostentypOptionenHtml: function(optionen, ausgewaehlt) {
         const gruppen = DataManager.getKostentypGruppen(optionen || []);
+        const gewaehlt = ausgewaehlt === null || ausgewaehlt === undefined
+            ? '' : String(ausgewaehlt);
         let html = '';
 
         gruppen.forEach(g => {
             const inhalt = g.optionen.map(o =>
-                `<option value="${escapeAttr(o.id)}">${escapeHtml(o.id)} ${escapeHtml(o.name)}</option>`
+                `<option value="${escapeAttr(o.id)}"${String(o.id) === gewaehlt ? ' selected' : ''}>`
+                + `${escapeHtml(o.id)} ${escapeHtml(o.name)}</option>`
             ).join('');
 
             if (g.gruppe && g.optionen.length > 1) {
@@ -7339,17 +7362,6 @@ const App = {
             row.style = rowStyle;
             row.dataset.rechnungId = r.rechnungId;
             if (isSelected) row.classList.add('selected-row');
-            // Kostentyp-Label
-            const kostentypLabels = {
-                'kuration': 'Kuration',
-                'kuenstlerausgabe': 'Künstlerausgabe',
-                'transport': 'Transport',
-                'produktion': 'Produktion',
-                'vermittlung': 'Vermittlung',
-                'dokumentation': 'Dokumentation',
-                'kommunikation': 'Kommunikation'
-            };
-            const kostentypLabel = r.kostentyp ? kostentypLabels[r.kostentyp] || r.kostentyp : '-';
 
             // Geteilt-Badge
             const geteiltBadge = r.geteilt ? '<span class="badge" style="background: #ff9800; color: white; font-size: 0.6rem; margin-left: 0.25rem;" title="Geteilte Rechnung">GETEILT</span>' : '';
@@ -7402,7 +7414,7 @@ const App = {
                 <td>${this.getLieferantCell(r)}</td>
                 <td>${this.getDokumentNrCell(r)}${typBadge}${geteiltBadge}</td>
                 <td>${projektCell}</td>
-                <td>${kostentypLabel}</td>
+                <td>${this.getKostentypCell(r)}</td>
                 <td style="text-align: right; ${betragStyle}">${this.getNettoCell(r, netto)}</td>
                 <td style="text-align: right; ${betragStyle}">
                     <div style="display: flex; align-items: center; gap: 0.25rem; justify-content: flex-end;">
@@ -10914,6 +10926,83 @@ const App = {
             console.error('Fehler beim Aktualisieren des Lieferantennamens:', error);
             this.showToast('error', 'Fehler',
                 `Lieferant konnte nicht gespeichert werden: ${error.message}`);
+        }
+    },
+
+    /**
+     * Kostentyp-Zelle der Bewegungsliste - direkt waehlbar
+     *
+     * Gewuenscht am 27.10.2026: "beim kostentyp sollte es auch ein
+     * dropdown geben". Vorher stand dort nur Text; zum Zuweisen musste
+     * man die Bewegung oeffnen. Bei einer Liste, in der man Zeile fuer
+     * Zeile durchgeht, ist das ein Umweg pro Zeile.
+     *
+     * Zur Auswahl steht, was zum Projekt der Zeile passt: bei einer
+     * Ausstellung die 5xxx, bei einem internen Projekt alle. Ohne
+     * Projekt die ganze Liste.
+     *
+     * Ein gesetzter Kostentyp, den diese Auswahl nicht enthaelt,
+     * bleibt sichtbar - sonst stuende die Zeile auf "nicht zugeordnet"
+     * und die naechste Auswahl wuerde ihn ueberschreiben.
+     */
+    getKostentypCell: function(r) {
+        // PDFs ohne DATEV-Buchung haben keine Buchung zum Schreiben.
+        if (!r.id || r.isSupabaseOnly) {
+            const name = r.kostentyp ? DataManager.getKostentypName(r.kostentyp) : '';
+            return escapeHtml(name || '-');
+        }
+
+        const projekt = this.projektZuKennung(r.projektId);
+        const passende = this.kostentypOptionenFuerProjekt(
+            projekt, DataManager.getKostentypOptionen());
+
+        const aktuell = r.kostentyp ? String(r.kostentyp) : '';
+        let html = `<option value=""${aktuell === '' ? ' selected' : ''}>-</option>`
+            + this.kostentypOptionenHtml(passende, aktuell);
+
+        // Gesetzter Wert, der nicht in der Auswahl steht - z. B. nach
+        // einem Wechsel der Projektart.
+        if (aktuell && !passende.some(o => String(o.id) === aktuell)) {
+            const name = DataManager.getKostentypName(aktuell) || aktuell;
+            html += `<option value="${escapeAttr(aktuell)}" selected>${escapeHtml(name)}</option>`;
+        }
+
+        const selectId = `kostentyp-select-${this.getZeilenId(r)}`;
+        return `
+            <select class="form-control"
+                    id="${selectId}"
+                    style="font-size: 0.75rem; padding: 0.25rem; min-width: 150px;"
+                    onchange="App.setKostentypFuerBewegung(${jsArg(String(r.id))}, this.value)">
+                ${html}
+            </select>`;
+    },
+
+    /**
+     * Kostentyp einer Bewegung aus der Liste heraus setzen.
+     */
+    setKostentypFuerBewegung: async function(bookingId, kostentyp) {
+        if (!bookingId) return;
+
+        try {
+            const ergebnis = await DataManager.setKostentyp(bookingId, kostentyp || null);
+
+            if (ergebnis && ergebnis.updated === 0) {
+                this.showToast('warning', 'Nicht gespeichert',
+                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden.');
+                return;
+            }
+
+            await DataManager.clearCache();
+            await this.reloadRechnungenKeepState();
+
+            this.showToast('success', 'Gespeichert', kostentyp
+                ? `Kostentyp: ${DataManager.getKostentypName(kostentyp) || kostentyp}`
+                : 'Kostentyp entfernt');
+        } catch (error) {
+            console.error('Fehler beim Setzen des Kostentyps:', error);
+            this.showToast('error', 'Fehler',
+                `Kostentyp konnte nicht gespeichert werden: ${error.message}`);
+            await this.reloadRechnungenKeepState();
         }
     },
 

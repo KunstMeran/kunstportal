@@ -4,6 +4,9 @@
 //
 // Gewuenscht am 27.10.2026: "immer wenns eine ausstellung ist dann bei
 // kostentyp die kostenstelle mit 5 und bei internen die vor 5".
+// Wenige Stunden spaeter praezisiert: "bei den ausstellungen nur die
+// mit 5 und bei den internen eigentlich alle". Die Einschraenkung gilt
+// also nur in eine Richtung - siehe den zweiten Test.
 //
 // Die 5xxx sind die Kosten einer Ausstellung (Kuratorenhonorare,
 // Transport, Publikation), alles davor sind die laufenden Kosten des
@@ -13,8 +16,9 @@
 // Seit die Kostenstellen aus Barbaras Excel in cost_types stehen
 // (20261027_kostenstellen-ergaenzen.sql) sind es ueber 60 Eintraege.
 // Ohne Filter stuende bei einer Ausstellung "Miete Kunsthaus" zur
-// Auswahl und bei der Verwaltung "Kuenstlerhonorare" - beides ist ein
-// Vertipper, kein Sonderfall.
+// Auswahl - ein Vertipper, kein Sonderfall. Umgekehrt gilt das nicht:
+// ein internes Projekt kann ein Kuenstlerhonorar tragen, etwa fuer ein
+// Rahmenprogramm ohne eigene Ausstellung.
 //
 // Ohne Projekt wird nicht gefiltert: dann ist nicht entschieden,
 // worum es geht.
@@ -104,20 +108,33 @@ test('eine Ausstellung bekommt nur die 5xxx', () => {
     assert.equal(JSON.stringify(ids), '["5101","5102"]');
 });
 
-test('ein internes Projekt bekommt alles ausser den 5xxx', () => {
+test('ein internes Projekt bekommt alle Kostentypen', () => {
+    // Erste Fassung waren es nur die vor 5. Praezisiert am 27.10.2026:
+    // "bei den internen eigentlich alle". Ein internes Projekt kann
+    // sehr wohl Kosten tragen, die nach Ausstellung aussehen.
     const { App, DM } = ladeApp();
-    const ids = App.kostentypOptionenFuerProjekt(PROJEKTE[1], DM.getKostentypOptionen())
-        .map((o) => o.id);
-    assert.equal(JSON.stringify(ids), '["1100","2111","2212","6000"]');
-    assert.ok(!ids.includes('5101'));
+    const alle = DM.getKostentypOptionen();
+    const ids = App.kostentypOptionenFuerProjekt(PROJEKTE[1], alle).map((o) => o.id);
+
+    assert.equal(ids.length, alle.length);
+    assert.ok(ids.includes('5101'));
+    assert.ok(ids.includes('1100'));
 });
 
-test('6000 Investitionen gehoert zu den internen', () => {
-    // Nicht vergessen: "alle ausser 5" heisst auch 6000.
+test('6000 Investitionen steht intern zur Auswahl', () => {
     const { App, DM } = ladeApp();
     const ids = App.kostentypOptionenFuerProjekt(PROJEKTE[1], DM.getKostentypOptionen())
         .map((o) => o.id);
     assert.ok(ids.includes('6000'));
+});
+
+test('die Einschraenkung gilt nur fuer Ausstellungen', () => {
+    // Die Asymmetrie ist der Punkt: in einer Ausstellung hat eine
+    // Miete nichts verloren, umgekehrt ist es kein Fehler.
+    const { App, DM } = ladeApp();
+    const alle = DM.getKostentypOptionen();
+    assert.ok(App.kostentypOptionenFuerProjekt(PROJEKTE[0], alle).length < alle.length);
+    assert.equal(App.kostentypOptionenFuerProjekt(PROJEKTE[1], alle).length, alle.length);
 });
 
 test('ohne Projekt bleibt die ganze Liste', () => {
