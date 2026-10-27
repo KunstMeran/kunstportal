@@ -183,7 +183,11 @@ test('die Projektseite zeigt die zugeordneten Einnahmen', () => {
 
     assert.ok(html.includes('id="fp-einnahmen-table"'), 'Tabelle fehlt in der Projektseite');
     assert.ok(appJs.includes('ladeProjektEinnahmen'), 'Renderer fehlt');
-    assert.ok(appJs.includes('this.ladeProjektEinnahmen(projectId)'),
+    // Auf den Aufruf pruefen, nicht auf eine exakte Zeichenkette: der
+    // Renderer hat seit "Einnahmen zaehlen nicht mehr als IST-Kosten"
+    // (8e8dc06) ein zweites Argument, und der Test schlug seither fehl,
+    // obwohl der Aufruf da war.
+    assert.match(appJs, /this\.ladeProjektEinnahmen\(\s*projectId\b/,
         'ladeProjektEinnahmen wird beim Oeffnen des Projekts nicht aufgerufen');
     assert.ok(adapter.includes('getFundingSourcesForProject'),
         'der Adapter kann die Einnahmen eines Projekts nicht holen');
