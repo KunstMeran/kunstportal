@@ -158,4 +158,96 @@ router.post('/rechnungen/:id/wiederherstellen', requireAuth, requirePermission('
     }
 });
 
+// ---------------------------------------------------------------------
+// Shop-Listen (seit 27.10.2026)
+// ---------------------------------------------------------------------
+//
+// Kommission und Besitz sind der Nachbau zweier Excel-Listen mit 346
+// bzw. 162 Zeilen, an denen mehrere Leute arbeiten. Bis heute war ein
+// Loeschen dort endgueltig - samt Fotos, deren Dateien gleich mit
+// verworfen wurden. Jetzt setzt die Route deleted_at; die Fotos bleiben
+// unangetastet und sind nach dem Wiederherstellen wieder da.
+//
+// Berechtigung: 'einnahmen', wie der uebrige Shop.
+
+const LISTEN = {
+    kommission: {
+        tabelle: 'shop_kommission',
+        // Spalten, an denen man die Zeile wiedererkennt - nicht alle 30.
+        felder: 'e.objekt, e.kuenstler, e.beschreibung, e.blatt, e.lief_stk, e.verkauf_stk'
+    },
+    besitz: {
+        tabelle: 'shop_besitz',
+        felder: 'e.objekt, e.hersteller, e.beschreibung, e.standort, e.stueckzahl, e.verkauf'
+    }
+};
+
+// GET /shop-listen?liste=kommission|besitz  (ohne Angabe: beide)
+router.get('/shop-listen', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const limit = parseLimit(req.query.limit);
+    const gewuenscht = req.query.liste;
+
+    if (gewuenscht && !LISTEN[gewuenscht]) {
+        return res.status(400).json({ error: 'Unbekannte Liste' });
+    }
+
+    try {
+        const namen = gewuenscht ? [gewuenscht] : Object.keys(LISTEN);
+        const zeilen = [];
+
+        for (const name of namen) {
+            const { tabelle, felder } = LISTEN[name];
+            const result = await pool.query(
+                `SELECT '${name}' AS liste, e.id, ${felder},
+                        e.deleted_at, e.deleted_by,
+                        u.username AS deleted_by_name,
+                        (SELECT COUNT(*) FROM shop_fotos f
+                          WHERE f.liste = '${name}' AND f.eintrag_id = e.id) AS fotos
+                   FROM ${tabelle} e
+              LEFT JOIN users u ON u.id = e.deleted_by
+                  WHERE e.deleted_at IS NOT NULL
+               ORDER BY e.deleted_at DESC
+                  LIMIT $1`,
+                [limit]
+            );
+            zeilen.push(...result.rows);
+        }
+
+        zeilen.sort((a, b) => new Date(b.deleted_at) - new Date(a.deleted_at));
+        res.json(zeilen.slice(0, limit));
+    } catch (err) {
+        behandleFehler(res, err, 'GET papierkorb/shop-listen');
+    }
+});
+
+// POST /shop-listen/:liste/:id/wiederherstellen
+router.post('/shop-listen/:liste/:id/wiederherstellen', requireAuth, requirePermission('einnahmen', 'delete'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const eintrag = LISTEN[req.params.liste];
+
+    if (!eintrag) {
+        return res.status(400).json({ error: 'Unbekannte Liste' });
+    }
+
+    try {
+        const result = await pool.query(
+            `UPDATE ${eintrag.tabelle}
+                SET deleted_at = NULL, deleted_by = NULL
+              WHERE id = $1 AND deleted_at IS NOT NULL
+          RETURNING id, objekt`,
+            [req.params.id]
+        );
+
+        if (result.rows.length === 0) {
+            return res.status(404).json({ error: 'Eintrag nicht im Papierkorb gefunden' });
+        }
+
+        console.log(`Shop-Eintrag ${req.params.liste}/${req.params.id} wiederhergestellt von ${req.user?.email || 'unbekannt'}`);
+        res.json({ success: true, wiederhergestellt: result.rows[0] });
+    } catch (err) {
+        behandleFehler(res, err, 'POST papierkorb/shop-listen/wiederherstellen');
+    }
+});
+
 module.exports = router;

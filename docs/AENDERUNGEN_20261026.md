@@ -435,4 +435,60 @@ Der Versionsparameter in `public/app.html` steht auf `20261027m`.
 
 ---
 
+## 11. Nachtrag 27.10.2026: Löschen in den Shop-Listen ist umkehrbar
+
+### Befund
+
+In Kommission und Besitz entfernte `DELETE` die Zeile wirklich,
+löschte die Einträge in `shop_fotos` **und verwarf die Dateien im
+Storage**. Der Papierkorb kannte nur `datev_bookings` und `invoices`.
+In den beiden Listen stehen 346 bzw. 162 aus einer Excel übernommene
+Zeilen, an denen mehrere Leute arbeiten — ein Fehlklick kostete eine
+Zeile samt Fotos, ohne jeden Weg zurück.
+
+### Behebung (`Migration 20261027e`)
+
+| Teil | Änderung |
+|------|----------|
+| `20261027e_soft-delete-shop-listen.sql` | `deleted_at` / `deleted_by` auf beide Tabellen, dazu ein `BEFORE DELETE`-Trigger als Sicherheitsnetz für jeden Code-Pfad, der später dazukommt |
+| `api/routes/shop-listen.js` | `DELETE` setzt `deleted_at`; **die Fotos bleiben stehen**. Jede Leseabfrage, auch die Handy-Fotoliste, blendet gelöschte Zeilen aus; bearbeiten und Fotos anhängen geht nur bei aktiven Zeilen |
+| `api/routes/papierkorb.js` | `GET /papierkorb/shop-listen` und `POST /papierkorb/shop-listen/:liste/:id/wiederherstellen` |
+| `public/js/papierkorb.js`, `app.html` | dritter Abschnitt „Shop-Listen" mit Liste, Objekt, Künstler*in/Hersteller*in und Anzahl Fotos |
+| `scripts/server/shop-liste-import.sh` | setzt `app.shop_import` — sonst würde das `DELETE` am Anfang der Import-SQL nichts mehr entfernen und der Import legte die neuen Zeilen neben die alten |
+
+Die Fotos bleiben mit Absicht liegen: ein wiederhergestellter Eintrag
+ohne seine Fotos wäre nur die halbe Wiederherstellung, und eine
+gelöschte Datei ist endgültig weg.
+
+### Deployment
+
+**Mit Migration**, also Reihenfolge beachten:
+
+```bash
+cd /var/www/kunstmeran/app && git pull
+cd api
+npm test
+bash ../scripts/server/backup.sh
+npm run migrate                      # 20261027e
+pm2 restart kunstmeran-api
+```
+
+`ALTER TABLE` braucht den Tabelleneigentümer. Bricht der Runner mit
+`must be owner of table` ab, den Weg mit eigener Verbindung nehmen:
+`scripts/server/README-migrationen.md`.
+
+### Danach prüfen
+
+1. In **Shop → Besitz** eine Zeile mit Foto anklicken und löschen. Sie
+   verschwindet aus der Liste.
+2. **Papierkorb** öffnen: unter „Shop-Listen" steht sie, mit Objekt,
+   Hersteller*in und der Anzahl ihrer Fotos.
+3. „Wiederherstellen": die Zeile ist zurück — **mit ihren Fotos**. Das
+   ist der eigentliche Punkt.
+4. Gegenprobe Import: `shop-liste-import.sh` noch einmal mit demselben
+   Ordner laufen lassen. Danach müssen es wieder genau 162 Einträge
+   sein, nicht 324.
+
+---
+
 *Review und Umsetzung: 26.10.2026, Nachträge 27.10.2026*

@@ -83,10 +83,11 @@ const KOMMISSION_SELECT = `
                              ORDER BY f.sortierung, f.created_at)
                     FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
     FROM shop_kommission k
-    LEFT JOIN shop_fotos f ON f.liste = 'kommission' AND f.eintrag_id = k.id`;
+    LEFT JOIN shop_fotos f ON f.liste = 'kommission' AND f.eintrag_id = k.id
+   WHERE k.deleted_at IS NULL`;
 
 async function ladeEintrag(db, id) {
-    const r = await db.query(`${KOMMISSION_SELECT} WHERE k.id = $1 GROUP BY k.id`, [id]);
+    const r = await db.query(`${KOMMISSION_SELECT} AND k.id = $1 GROUP BY k.id`, [id]);
     return r.rows[0] || null;
 }
 
@@ -99,10 +100,11 @@ async function aktualisiereGruppen(db, blatt) {
             SELECT k1.id,
                    (SELECT k2.kuenstler FROM shop_kommission k2
                     WHERE k2.blatt = k1.blatt AND k2.position <= k1.position
+                      AND k2.deleted_at IS NULL
                       AND k2.kuenstler IS NOT NULL AND k2.kuenstler <> ''
                     ORDER BY k2.position DESC LIMIT 1) AS gruppe
             FROM shop_kommission k1
-            WHERE k1.blatt = $1
+            WHERE k1.blatt = $1 AND k1.deleted_at IS NULL
         ) g
         WHERE k.id = g.id AND k.kuenstler_gruppe IS DISTINCT FROM g.gruppe
     `, [blatt]);
@@ -118,7 +120,7 @@ async function vererbeKuenstler(db, eintrag) {
         UPDATE shop_kommission SET kuenstler = $1
         WHERE id = (
             SELECT id FROM shop_kommission
-            WHERE blatt = $2 AND position > $3
+            WHERE blatt = $2 AND position > $3 AND deleted_at IS NULL
             ORDER BY position LIMIT 1
         ) AND (kuenstler IS NULL OR kuenstler = '') AND kuenstler_gruppe = $1
     `, [eintrag.kuenstler, eintrag.blatt, eintrag.position]);
@@ -153,7 +155,7 @@ router.post('/kommission', requireAuth, requirePermission('einnahmen', 'write'),
         await client.query('BEGIN');
         let position;
         if (req.body.nach_id) {
-            const n = await client.query('SELECT position FROM shop_kommission WHERE id = $1 AND blatt = $2', [req.body.nach_id, blatt]);
+            const n = await client.query('SELECT position FROM shop_kommission WHERE id = $1 AND blatt = $2 AND deleted_at IS NULL', [req.body.nach_id, blatt]);
             if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
             position = n.rows[0].position + 1;
             await client.query('UPDATE shop_kommission SET position = position + 1 WHERE blatt = $1 AND position >= $2', [blatt, position]);
@@ -189,7 +191,7 @@ router.put('/kommission/:id', requireAuth, requirePermission('einnahmen', 'write
         const r = await pool.query(`
             UPDATE shop_kommission
             SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
-            WHERE id = $${felder.length + 2}
+            WHERE id = $${felder.length + 2} AND deleted_at IS NULL
             RETURNING blatt
         `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
         if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
@@ -215,7 +217,7 @@ router.post('/kommission/:id/verkauf', requireAuth, requirePermission('einnahmen
                     WHEN datum_rueckgabe_verkauf IS NULL OR datum_rueckgabe_verkauf = '' THEN $2
                     ELSE datum_rueckgabe_verkauf || E'\\n' || $2 END,
                 updated_at = NOW(), updated_by = $3
-            WHERE id = $4
+            WHERE id = $4 AND deleted_at IS NULL
             RETURNING id
         `, [menge, `${String(menge).replace('.', ',')} verkauft am ${datum}`, req.user.id, req.params.id]);
         if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
@@ -233,7 +235,9 @@ router.post('/kommission/:id/verschieben', requireAuth, requirePermission('einna
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const e = await client.query('SELECT * FROM shop_kommission WHERE id = $1 FOR UPDATE', [req.params.id]);
+        const e = await client.query(
+            'SELECT * FROM shop_kommission WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+            [req.params.id]);
         if (!e.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
         const eintrag = e.rows[0];
         if (eintrag.blatt === ziel) throw Object.assign(new Error('Eintrag ist schon in diesem Blatt'), { status: 400 });
@@ -274,15 +278,21 @@ router.delete('/kommission/:id', requireAuth, requirePermission('einnahmen', 'de
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const e = await client.query('SELECT * FROM shop_kommission WHERE id = $1 FOR UPDATE', [req.params.id]);
+        const e = await client.query(
+            'SELECT * FROM shop_kommission WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+            [req.params.id]);
         if (!e.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
         await vererbeKuenstler(client, e.rows[0]);
-        const fotos = await client.query("DELETE FROM shop_fotos WHERE liste = 'kommission' AND eintrag_id = $1 RETURNING pfad", [req.params.id]);
-        await client.query('DELETE FROM shop_kommission WHERE id = $1', [req.params.id]);
+        // Soft-Delete: die Zeile bleibt mit deleted_at stehen, die Fotos
+        // bleiben unangetastet. Ein wiederhergestellter Eintrag ohne
+        // seine Fotos waere nur die halbe Wiederherstellung - und die
+        // Dateien sind weg, sobald sie einmal geloescht sind.
+        await client.query(
+            'UPDATE shop_kommission SET deleted_at = NOW(), deleted_by = $2 WHERE id = $1',
+            [req.params.id, req.user.id]);
         await aktualisiereGruppen(client, e.rows[0].blatt);
         await client.query('COMMIT');
-        fotos.rows.forEach(f => fs.unlink(path.join(STORAGE_PATH, f.pfad), () => {}));
-        res.json({ message: 'Eintrag gelöscht' });
+        res.json({ message: 'Eintrag gelöscht', papierkorb: true });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(err.status || 500).json({ error: err.message });
@@ -301,10 +311,11 @@ const BESITZ_SELECT = `
                              ORDER BY f.sortierung, f.created_at)
                     FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
     FROM shop_besitz b
-    LEFT JOIN shop_fotos f ON f.liste = 'besitz' AND f.eintrag_id = b.id`;
+    LEFT JOIN shop_fotos f ON f.liste = 'besitz' AND f.eintrag_id = b.id
+   WHERE b.deleted_at IS NULL`;
 
 async function ladeBesitz(db, id) {
-    const r = await db.query(`${BESITZ_SELECT} WHERE b.id = $1 GROUP BY b.id`, [id]);
+    const r = await db.query(`${BESITZ_SELECT} AND b.id = $1 GROUP BY b.id`, [id]);
     return r.rows[0] || null;
 }
 
@@ -328,7 +339,7 @@ router.post('/besitz', requireAuth, requirePermission('einnahmen', 'write'), asy
         await client.query('BEGIN');
         let position;
         if (req.body.nach_id) {
-            const n = await client.query('SELECT position FROM shop_besitz WHERE id = $1', [req.body.nach_id]);
+            const n = await client.query('SELECT position FROM shop_besitz WHERE id = $1 AND deleted_at IS NULL', [req.body.nach_id]);
             if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
             position = n.rows[0].position + 1;
             await client.query('UPDATE shop_besitz SET position = position + 1 WHERE position >= $1', [position]);
@@ -362,7 +373,7 @@ router.put('/besitz/:id', requireAuth, requirePermission('einnahmen', 'write'), 
         const r = await pool.query(`
             UPDATE shop_besitz
             SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
-            WHERE id = $${felder.length + 2}
+            WHERE id = $${felder.length + 2} AND deleted_at IS NULL
             RETURNING id
         `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
         if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
@@ -387,7 +398,7 @@ router.post('/besitz/:id/verkauf', requireAuth, requirePermission('einnahmen', '
                     WHEN datum_ausgang IS NULL OR datum_ausgang = '' THEN $2
                     ELSE datum_ausgang || E'\\n' || $2 END,
                 updated_at = NOW(), updated_by = $3
-            WHERE id = $4
+            WHERE id = $4 AND deleted_at IS NULL
             RETURNING id
         `, [menge, `${String(menge).replace('.', ',')} x ${datum}`, req.user.id, req.params.id]);
         if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
@@ -402,12 +413,14 @@ router.delete('/besitz/:id', requireAuth, requirePermission('einnahmen', 'delete
     const client = await pool.connect();
     try {
         await client.query('BEGIN');
-        const fotos = await client.query("DELETE FROM shop_fotos WHERE liste = 'besitz' AND eintrag_id = $1 RETURNING pfad", [req.params.id]);
-        const r = await client.query('DELETE FROM shop_besitz WHERE id = $1 RETURNING id', [req.params.id]);
+        // Soft-Delete, Fotos bleiben - siehe die Begruendung bei
+        // DELETE /kommission/:id.
+        const r = await client.query(
+            'UPDATE shop_besitz SET deleted_at = NOW(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id',
+            [req.params.id, req.user.id]);
         if (!r.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
         await client.query('COMMIT');
-        fotos.rows.forEach(f => fs.unlink(path.join(STORAGE_PATH, f.pfad), () => {}));
-        res.json({ message: 'Eintrag gelöscht' });
+        res.json({ message: 'Eintrag gelöscht', papierkorb: true });
     } catch (err) {
         await client.query('ROLLBACK');
         res.status(err.status || 500).json({ error: err.message });
@@ -447,13 +460,15 @@ router.get('/fotoliste', requireAuth, requirePermission('einnahmen', 'read'), as
             SELECT 'kommission' AS liste, k.id, k.objekt,
                    COALESCE(NULLIF(k.kuenstler, ''), k.kuenstler_gruppe) AS person,
                    k.blatt AS zusatz, k.position, ${fotoAggregat('kommission', 'k')}
-              FROM shop_kommission k`);
+              FROM shop_kommission k
+             WHERE k.deleted_at IS NULL`);
     }
     if (nurListe !== 'kommission') {
         teile.push(`
             SELECT 'besitz' AS liste, b.id, b.objekt, b.hersteller AS person,
                    b.standort AS zusatz, b.position, ${fotoAggregat('besitz', 'b')}
-              FROM shop_besitz b`);
+              FROM shop_besitz b
+             WHERE b.deleted_at IS NULL`);
     }
     try {
         const r = await pool.query(`${teile.join(' UNION ALL ')} ORDER BY liste, zusatz NULLS FIRST, position`);
@@ -498,7 +513,7 @@ router.post('/fotos/:liste/:eintragId', requireAuth, requirePermission('einnahme
         try {
             const tabelle = { kommission: 'shop_kommission', besitz: 'shop_besitz' }[liste];
             if (tabelle) {
-                const e = await pool.query(`SELECT id FROM ${tabelle} WHERE id = $1`, [eintragId]);
+                const e = await pool.query(`SELECT id FROM ${tabelle} WHERE id = $1 AND deleted_at IS NULL`, [eintragId]);
                 if (!e.rows.length) {
                     fs.unlink(req.file.path, () => {});
                     return res.status(404).json({ error: 'Eintrag nicht gefunden' });

@@ -161,8 +161,17 @@ test('das Formular hat ein Projekt-Feld und es wird gespeichert', () => {
 
 test('beim Bearbeiten wird die bestehende Zuordnung vorbelegt', () => {
     const appJs = fs.readFileSync(APP_JS, 'utf8');
-    const edit = appJs.slice(appJs.indexOf('editEinnahme: async function(id)'),
-        appJs.indexOf('async saveEinnahme(event)'));
+
+    // Nicht auf die genaue Signatur schneiden: editEinnahme hat seit
+    // a8c4644 ein zweites Argument. indexOf lieferte dann -1, slice(-1)
+    // schnitt das Dateiende aus, und der Test schlug fehl, obwohl der
+    // Aufruf drinstand.
+    const von = appJs.indexOf('editEinnahme: async function(');
+    const bis = appJs.indexOf('async saveEinnahme(event)');
+    assert.ok(von !== -1, 'editEinnahme nicht gefunden');
+    assert.ok(bis > von, 'saveEinnahme steht nicht hinter editEinnahme');
+
+    const edit = appJs.slice(von, bis);
     assert.ok(edit.includes('befuelleEinnahmeProjektDropdown'),
         'editEinnahme belegt das Projekt-Feld nicht vor - die Zuordnung waere beim Speichern weg');
 });

@@ -31,7 +31,7 @@ const translations_it = {
     // Cestino (voci eliminate)
     trash: {
         title: "Cestino",
-        intro: "Le registrazioni e le fatture eliminate non vengono rimosse, ma solo nascoste. Qui puoi ripristinarle.",
+        intro: "Le registrazioni, le fatture e le voci dello shop eliminate non vengono rimosse, ma solo nascoste. Qui puoi ripristinarle.",
         bookings: "Registrazioni",
         invoices: "Fatture",
         loading: "Caricamento...",
@@ -58,6 +58,9 @@ const translations_it = {
         statusAborted: "interrotta",
         statusDone: "completata",
         restoreError: "Ripristino non riuscito",
+        shopLists: "Liste Shop",
+        listKommission: "Conto vendita",
+        listBesitz: "Proprietà",
         col: {
             supplier: "Fornitore",
             document: "N. documento",
@@ -72,6 +75,10 @@ const translations_it = {
             active: "Attive",
             inTrash: "Nel cestino",
             status: "Stato",
+            list: "Lista",
+            object: "Oggetto",
+            maker: "Artigiano/a / Produttore",
+            photos: "Foto",
             deletedAt: "Eliminato il",
             deletedBy: "Eliminato da",
             action: "Azione"

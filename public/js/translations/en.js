@@ -31,7 +31,7 @@ const translations_en = {
     // Trash (deleted entries)
     trash: {
         title: "Trash",
-        intro: "Deleted bookings and invoices are not removed, only hidden. You can restore them here.",
+        intro: "Deleted bookings, invoices and shop entries are not removed, only hidden. You can restore them here.",
         bookings: "Bookings",
         invoices: "Invoices",
         loading: "Loading...",
@@ -58,6 +58,9 @@ const translations_en = {
         statusAborted: "aborted",
         statusDone: "completed",
         restoreError: "Restore failed",
+        shopLists: "Shop lists",
+        listKommission: "Consignment",
+        listBesitz: "Owned",
         col: {
             supplier: "Supplier",
             document: "Document no.",
@@ -72,6 +75,10 @@ const translations_en = {
             active: "Active",
             inTrash: "In trash",
             status: "Status",
+            list: "List",
+            object: "Object",
+            maker: "Maker",
+            photos: "Photos",
             deletedAt: "Deleted at",
             deletedBy: "Deleted by",
             action: "Action"

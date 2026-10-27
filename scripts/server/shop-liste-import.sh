@@ -181,8 +181,14 @@ find "$FOTO_DIR" -maxdepth 1 -type f -exec chmod 644 {} +
 
 # --- Datenbank -------------------------------------------------------
 # Die SQL bringt ihr eigenes BEGIN/COMMIT mit: entweder alles oder nichts.
+#
+# app.shop_import schaltet den Soft-Delete-Trigger fuer diese Sitzung ab
+# (Migration 20261027e). Ohne das wuerde das DELETE am Anfang der
+# Import-SQL nichts mehr entfernen: die alten Zeilen blieben als
+# "geloescht" stehen, und der Import legte die neuen daneben.
+# Das SET gilt nur fuer diese eine psql-Sitzung.
 log "SQL einspielen..."
-"${PSQL[@]}" -f "$SQL_DATEI"
+"${PSQL[@]}" -c "SET app.shop_import = 'an'" -f "$SQL_DATEI"
 
 NACHHER="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_${LISTE}")"
 FOTOS_DB="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_fotos WHERE liste = '${LISTE}'")"

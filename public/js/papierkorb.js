@@ -102,7 +102,8 @@ const Papierkorb = {
             await Promise.all([
                 this.ladeImporte(),
                 this.ladeBereich('datev'),
-                this.ladeBereich('rechnungen')
+                this.ladeBereich('rechnungen'),
+                this.ladeBereich('shoplisten')
             ]);
         } finally {
             this.laedt = false;
@@ -123,9 +124,13 @@ const Papierkorb = {
 
         let daten;
         try {
-            daten = bereich === 'datev'
-                ? await ApiClient.getPapierkorbDatev()
-                : await ApiClient.getPapierkorbRechnungen();
+            if (bereich === 'datev') {
+                daten = await ApiClient.getPapierkorbDatev();
+            } else if (bereich === 'shoplisten') {
+                daten = await ApiClient.getPapierkorbShopListen();
+            } else {
+                daten = await ApiClient.getPapierkorbRechnungen();
+            }
         } catch (error) {
             // ApiClient wirft bei 403 einen Fehler mit der Servermeldung
             if (String(error.message).includes('permission') || String(error.message).includes('403')) {
@@ -151,6 +156,11 @@ const Papierkorb = {
     // Darstellung
     // -----------------------------------------------------------------
 
+    /** Anzeigename der Shop-Liste */
+    listenName(liste) {
+        return liste === 'besitz' ? I18n.t('trash.listBesitz') : I18n.t('trash.listKommission');
+    },
+
     /** Spaltendefinition je Bereich */
     spalten(bereich) {
         if (bereich === 'datev') {
@@ -160,6 +170,17 @@ const Papierkorb = {
                 { kopf: I18n.t('trash.col.date'),     wert: (z) => this.datum(z.datum) },
                 { kopf: I18n.t('trash.col.amount'),   wert: (z) => this.betrag(z.betrag), klasse: 'text-right' },
                 { kopf: I18n.t('trash.col.account'),  wert: (z) => z.konto_nr }
+            ];
+        }
+        if (bereich === 'shoplisten') {
+            // Beide Listen in einer Tabelle: die Spalte "Liste" sagt,
+            // aus welcher die Zeile kommt. Die Felder heissen in den
+            // beiden Tabellen unterschiedlich, deshalb der Fallback.
+            return [
+                { kopf: I18n.t('trash.col.list'),   wert: (z) => this.listenName(z.liste) },
+                { kopf: I18n.t('trash.col.object'), wert: (z) => z.objekt },
+                { kopf: I18n.t('trash.col.maker'),  wert: (z) => z.kuenstler || z.hersteller || '' },
+                { kopf: I18n.t('trash.col.photos'), wert: (z) => String(z.fotos || 0), klasse: 'text-right' }
             ];
         }
         return [
@@ -369,6 +390,8 @@ const Papierkorb = {
         try {
             if (bereich === 'datev') {
                 await ApiClient.papierkorbDatevWiederherstellen(zeile.id);
+            } else if (bereich === 'shoplisten') {
+                await ApiClient.papierkorbShopListeWiederherstellen(zeile.liste, zeile.id);
             } else {
                 await ApiClient.papierkorbRechnungWiederherstellen(zeile.id);
             }

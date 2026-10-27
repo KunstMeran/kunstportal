@@ -31,7 +31,7 @@ const translations_de = {
     // Papierkorb (geloeschte Eintraege)
     trash: {
         title: "Papierkorb",
-        intro: "Gelöschte Buchungen und Rechnungen werden nicht entfernt, sondern nur ausgeblendet. Hier kannst du sie wieder zurückholen.",
+        intro: "Gelöschte Buchungen, Rechnungen und Shop-Einträge werden nicht entfernt, sondern nur ausgeblendet. Hier kannst du sie wieder zurückholen.",
         bookings: "Buchungen",
         invoices: "Rechnungen",
         loading: "Wird geladen...",
@@ -58,6 +58,9 @@ const translations_de = {
         statusAborted: "abgebrochen",
         statusDone: "abgeschlossen",
         restoreError: "Wiederherstellen fehlgeschlagen",
+        shopLists: "Shop-Listen",
+        listKommission: "Kommission",
+        listBesitz: "Besitz",
         col: {
             supplier: "Lieferant",
             document: "Dokument-Nr.",
@@ -72,6 +75,10 @@ const translations_de = {
             active: "Aktiv",
             inTrash: "Im Papierkorb",
             status: "Status",
+            list: "Liste",
+            object: "Objekt",
+            maker: "Künstler*in / Hersteller*in",
+            photos: "Fotos",
             deletedAt: "Gelöscht am",
             deletedBy: "Gelöscht von",
             action: "Aktion"

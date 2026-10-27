@@ -37,35 +37,40 @@ test('konto-bezeichnungen sortiert nach einer Spalte, die es gibt', () => {
         `ORDER BY ${abfrage[1]} - die Spalte gibt es nicht. Vorhanden: ${spalten.join(', ')}`);
 });
 
-test('das Projektformular hat ein Auswahlfeld fuer Konten', () => {
+test('das Projektformular laesst Konten ankreuzen', () => {
     const seite = lies('../public/app.html');
 
-    assert.match(seite, /<select id="project-konto-auswahl"/,
-        'das Auswahlfeld fehlt');
+    // Seit 27.10.2026 eine Ankreuzliste mit Suche statt eines
+    // Auswahlfelds mit Hinzufuegen-Knopf ("dass man bestimmte konten
+    // einfach nur auswaehlen kann mit flag"). Der Haken ist die
+    // Auswahl, kein zweiter Schritt.
+    assert.match(seite, /id="project-konten-auswahl"/, 'die Ankreuzliste fehlt');
+    assert.match(seite, /id="project-konto-suche"/, 'die Suche ueber den Kontenplan fehlt');
     assert.doesNotMatch(seite, /id="project-konten-vorschlaege"/,
         'die alte datalist ist noch da - sie wurde nie befuellt');
 
-    // Das Freitextfeld bleibt, aber nur noch fuer Muster.
-    assert.match(seite, /id="project-konto-eingabe"[^>]*placeholder="oder Muster/,
-        'das Freitextfeld fuer %-Muster fehlt oder ist falsch beschriftet');
+    // Muster und Bereiche stehen in keinem Kontenplan und lassen sich
+    // nicht ankreuzen - dafuer bleiben die Freitextfelder.
+    assert.match(seite, /id="project-konto-eingabe"/, 'das Feld fuer %-Muster fehlt');
+    assert.match(seite, /id="project-konto-von"/, 'das Feld fuer den Bereichsanfang fehlt');
+    assert.match(seite, /id="project-konto-bis"/, 'das Feld fuer das Bereichsende fehlt');
 });
 
-test('die Auswahl zeigt Nummer und Bezeichnung und merkt sie sich', () => {
+test('die Auswahl kennt Nummer und Bezeichnung und merkt sie sich', () => {
     const app = lies('../public/js/app.js');
 
     const fn = app.match(/befuelleProjektKontenVorschlaege: async function\(\) \{([\s\S]*?)\n    \},/);
     assert.ok(fn, 'befuelleProjektKontenVorschlaege nicht gefunden');
 
-    assert.match(fn[1], /project-konto-auswahl/,
-        'die Funktion befuellt nicht das Auswahlfeld');
-    assert.match(fn[1], /\$\{k\.konto_nr\} – \$\{name\}/,
-        'die Option zeigt nicht "Nummer – Bezeichnung"');
+    assert.match(fn[1], /project-konten-auswahl/,
+        'die Funktion befuellt nicht die Ankreuzliste');
     assert.match(fn[1], /this\.projektKontenNamen\[k\.konto_nr\]/,
         'die Bezeichnungen werden nicht gemerkt - dann steht in der Liste nur die nackte Nummer');
+    assert.match(fn[1], /beschreibung_de \|\| k\.beschreibung_it/,
+        'die Bezeichnung wird nicht aus dem Kontenplan genommen');
 
-    // Hinzufuegen muss beide Felder beruecksichtigen.
-    const hinzu = app.match(/projektKontoHinzufuegen: function\(\) \{([\s\S]*?)\n    \},/);
-    assert.ok(hinzu, 'projektKontoHinzufuegen nicht gefunden');
-    assert.match(hinzu[1], /project-konto-auswahl/);
-    assert.match(hinzu[1], /project-konto-eingabe/);
+    // Scheitert der Kontenplan, muss man wenigstens tippen koennen -
+    // und das muss dastehen, statt dass die Liste leer bleibt.
+    assert.match(fn[1], /catch[\s\S]*?Kontenplan nicht ladbar/,
+        'ein Fehler beim Laden des Kontenplans bleibt unsichtbar');
 });
