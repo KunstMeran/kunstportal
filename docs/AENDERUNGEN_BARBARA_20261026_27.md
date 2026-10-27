@@ -22,6 +22,7 @@ Nachträge vom 27.10.2026:
 | 9 | Kostenkategorien aus der Excel (alle außer 5xxx) | `c8c88de` | `20261027` | ja |
 | 10 | Projektart Ausstellung / intern | `528ca04` | – | ja |
 | 11 | Synchronisation: Konten und Zeitraum wählbar | `3d59045` | – | ja |
+| 12 | Interne Projekte ziehen Buchungen über Bilanzkonten | `9fce7ad` | `20261027b` | ja |
 
 Die Begründung steht jeweils in der Commit-Nachricht, nicht hier —
 dort steht sie beim Code und veraltet nicht getrennt von ihm.
@@ -36,15 +37,16 @@ Frontend-Nutzung.** Grund steht unten.
 ```bash
 cd /var/www/kunstmeran/app && git pull
 cd api
-npm test                          # muss durchlaufen: 302 Tests, 3 übersprungen
+npm test                          # muss durchlaufen: 321 Tests, 3 übersprungen
 ../scripts/server/backup.sh       # oder der Cron-Stand von heute Nacht
-npm run migrate:status            # h, i, j und 20261027 müssen als "offen" stehen
+npm run migrate:status            # h, i, j, 20261027 und 20261027b müssen als "offen" stehen
 npm run migrate
 pm2 restart kunstmeran-api
 ```
 
 Migration `h`, `j` und `20261027` brauchen `ALTER TABLE`, `i`
-zusätzlich `DROP COLUMN` — das darf nur der Eigentümer der Tabelle. Wenn der Runner mit
+zusätzlich `DROP COLUMN`, `20261027b` ein `CREATE TABLE` — das darf nur
+der Eigentümer der Tabelle. Wenn der Runner mit
 `must be owner of table` abbricht, den Weg mit eigener Verbindung
 nehmen, siehe `scripts/server/README-migrationen.md`.
 
@@ -55,16 +57,21 @@ jeden Schreibversuch mit `400 Unbekannte Spalte`. Umgekehrt: läuft die API
 mit neuem Code gegen die alte Datenbank, scheitert das Speichern des
 korrigierten Betrags.
 
-**Frontend:** Versionsparameter steht auf `20261027e`
+**Frontend:** Versionsparameter steht auf `20261027f`
 (`public/app.html`). Ohne das Hochzählen holen Browser die alte
 Fassung aus dem Cache — die schreibt noch `bezahlt_am`, eine Spalte,
 die Migration `i` entfernt.
 
 ### Reihenfolge innerhalb der Migrationen
 
-`h`, `i`, `j` und `20261027` sind voneinander unabhängig und mehrfach
-einspielbar. Alle vier wurden zweimal hintereinander gegen eine
-PostgreSQL-16-Instanz mit nachgebautem Schema durchgespielt.
+`h`, `i`, `j`, `20261027` und `20261027b` sind voneinander unabhängig
+und mehrfach einspielbar. Alle fünf wurden zweimal hintereinander gegen
+eine PostgreSQL-16-Instanz mit nachgebautem Schema durchgespielt.
+
+`20261027b` legt eine neue Tabelle an (`project_konten`) und vergibt
+die Rechte dafür ausdrücklich — ohne das ist sie für die Anwendung
+unsichtbar und der Fehler zeigt sich erst, wenn jemand die Funktion
+benutzt.
 
 `20261027` legt 49 Kostenstellen an und überschreibt nichts
 (`ON CONFLICT DO NOTHING`) — ein von Hand geänderter Name bleibt also
@@ -128,6 +135,14 @@ Mit Barbara, in dieser Reihenfolge — die Punkte bauen aufeinander auf:
 10. **Projektart.** Ein Projekt auf „Intern" stellen: in der
     Projektliste steht „Intern" unter dem Namen, im Reporting steht es
     im eigenen Abschnitt mit Zwischensumme.
+12. **Interne Projekte und ihre Konten.** Ein internes Projekt
+    öffnen: DATEV-ID und Verantwortlichkeiten sind weg, dafür stehen
+    die Bilanzkonten da. Ein Konto hinzufügen (z. B. `22%` für alle
+    Betriebsspesen), speichern, „Buchungen jetzt zuordnen" — die
+    Meldung nennt, wie viele zugeordnet wurden und wie viele schon zu
+    einem anderen Projekt gehören. Danach stehen die Kosten in der
+    Projektübersicht; vorher waren sie bei einem Projekt ohne
+    DATEV-ID nie zu sehen. Gegenprobe: nochmal zuordnen ergibt 0.
 11. **Synchronisation.** DATEV-Datei wählen → „Datei prüfen". Es
     kommt eine Tabelle je Konto mit Anzahl, Summe und „davon neu",
     Zeitraum von/bis vorbelegt. Ein Konto abwählen, importieren — die
@@ -143,8 +158,9 @@ Aus dem Gespräch offen, bewusst nicht in diesen sechs Punkten:
 
 - **Personal und Steuern separat erfassen** bzw. aus dem normalen
   Rechnungsimport ausschließen. Die Kontenauswahl aus Punkt 11 deckt
-  das für einen einzelnen Import ab; eine dauerhaft gespeicherte Regel
-  ("diese Konten nie synchronisieren") gibt es noch nicht.
+  das für einen einzelnen Import ab, die Kontenzuordnung aus Punkt 12
+  bündelt sie danach in einem Projekt; eine dauerhaft gespeicherte
+  Regel ("diese Konten nie importieren") gibt es noch nicht.
 - **Bankspesen** — Barbara entscheidet noch, ob über ein Bilanzkonto
   oder als Lieferant "Sparkasse"/"Nexi".
 - **Raten bei öffentlichen Beiträgen** (Gesamtbeitrag mit Dekretnummer,
