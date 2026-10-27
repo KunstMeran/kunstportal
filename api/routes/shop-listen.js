@@ -417,6 +417,53 @@ router.delete('/besitz/:id', requireAuth, requirePermission('einnahmen', 'delete
 });
 
 // ==========================================
+// FOTOLISTE – schlanke Liste beider Listen für die Handy-Ansicht
+// ==========================================
+//
+// public/foto.html laedt das: Objekt suchen, antippen, Foto aufnehmen.
+// Bewusst eine eigene Route statt GET /kommission + GET /besitz - die
+// liefern jede Spalte samt Rechenregeln und jsonb-Markierungen, rund
+// das Zwanzigfache. Im Shop steht man mit dem Handy im Mobilfunknetz.
+//
+// Felder: id, liste, objekt, person (Kuenstler*in bzw. Hersteller*in),
+// zusatz (Blatt bzw. Standort) und die Fotos.
+
+router.get('/fotoliste', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const nurListe = req.query.liste;
+    if (nurListe && !LISTEN.includes(nurListe)) {
+        return res.status(400).json({ error: 'Ungültige Liste' });
+    }
+    // Die Fotos haengen in EINER Tabelle an beiden Listen, deshalb ein
+    // Aggregat je Eintrag statt zwei Unterabfragen.
+    const fotoAggregat = (liste, alias) => `
+        COALESCE((SELECT json_agg(json_build_object('id', f.id, 'pfad', f.pfad)
+                                  ORDER BY f.sortierung, f.created_at)
+                    FROM shop_fotos f
+                   WHERE f.liste = '${liste}' AND f.eintrag_id = ${alias}.id), '[]'::json) AS fotos`;
+    const teile = [];
+    if (nurListe !== 'besitz') {
+        teile.push(`
+            SELECT 'kommission' AS liste, k.id, k.objekt,
+                   COALESCE(NULLIF(k.kuenstler, ''), k.kuenstler_gruppe) AS person,
+                   k.blatt AS zusatz, k.position, ${fotoAggregat('kommission', 'k')}
+              FROM shop_kommission k`);
+    }
+    if (nurListe !== 'kommission') {
+        teile.push(`
+            SELECT 'besitz' AS liste, b.id, b.objekt, b.hersteller AS person,
+                   b.standort AS zusatz, b.position, ${fotoAggregat('besitz', 'b')}
+              FROM shop_besitz b`);
+    }
+    try {
+        const r = await pool.query(`${teile.join(' UNION ALL ')} ORDER BY liste, zusatz NULLS FIRST, position`);
+        res.json(r.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// ==========================================
 // FOTOS (Fotodokumentation) – Dateien liegen in STORAGE_PATH/shop-fotos,
 // angezeigt werden sie über /api/v1/storage/shop-fotos/<datei>
 // ==========================================

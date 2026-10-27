@@ -109,8 +109,8 @@ const Auth = {
                     permissions: result.user.permissions
                 });
 
-                // Weiterleitung zur App
-                window.location.href = 'app.html';
+                // Weiterleitung zur App (oder zu der Seite, von der er kam)
+                window.location.href = this.zielSeite();
             } else {
                 throw new Error('Backend-Session konnte nicht erstellt werden');
             }
@@ -181,13 +181,32 @@ const Auth = {
     },
 
     /**
+     * Wohin nach dem Anmelden?
+     *
+     * Normalfall app.html. Ruft jemand eine andere Seite des Portals
+     * direkt auf (z.B. foto.html am Handy), schickt die ihn mit
+     * ?weiter=<seite> hierher - danach soll er dort landen und nicht in
+     * der Hauptanwendung.
+     *
+     * Feste Liste statt Pruefung auf "relativer Pfad": ein offener
+     * Redirect ist genau die Luecke, mit der ein Link in einer Mail auf
+     * eine nachgebaute Anmeldeseite fuehrt.
+     */
+    ERLAUBTE_ZIELE: ['app.html', 'foto.html'],
+
+    zielSeite: function() {
+        var weiter = new URLSearchParams(window.location.search).get('weiter');
+        return this.ERLAUBTE_ZIELE.indexOf(weiter) !== -1 ? weiter : 'app.html';
+    },
+
+    /**
      * Prüft ob bereits eingeloggt (für Login-Seite)
      */
     checkAlreadyLoggedIn: async function() {
         try {
             const session = await ApiClient.getSession();
             if (session) {
-                window.location.href = 'app.html';
+                window.location.href = this.zielSeite();
                 return true;
             }
             return false;

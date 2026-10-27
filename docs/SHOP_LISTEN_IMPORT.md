@@ -128,3 +128,47 @@ Im Portal unter **Shop → Kommission** bzw. **Shop → Besitz**:
 Die Zahlen stammen aus den beiden Prüfberichten unter
 `data/shop-import/`. Weichen sie von dem ab, was das Portal zeigt, ist
 der jeweilige Ordner noch nicht eingespielt.
+
+---
+
+## Fotos am Handy nachtragen
+
+`https://portal.kunstmeranoarte.org/foto.html`
+
+Eine eigene, bewusst karge Seite neben der Hauptanwendung: Objekt
+suchen, antippen, Foto aufnehmen. Mehr kann sie nicht, und das ist der
+Punkt — im Shop steht man mit dem Handy in der Hand und will nicht
+durch eine 20-spaltige Excel-Tabelle scrollen.
+
+- **Anmeldung** wie im Portal (Microsoft). Wer nicht angemeldet ist,
+  landet auf der Anmeldeseite und kommt danach hierher zurück
+  (`?weiter=foto.html`, feste Liste erlaubter Ziele in `js/auth.js`).
+- **Beide Listen** in einer Ansicht, umschaltbar über Kommission /
+  Besitz. Die Suche findet über Objekt, Künstler*in bzw. Hersteller*in
+  und Blatt bzw. Standort; mehrere Wörter in beliebiger Reihenfolge.
+- **Fotos** werden im Browser auf max. 1600 px verkleinert, bevor sie
+  hochgeladen werden — aus 4 MB werden rund 300 KB. Mehrere Bilder auf
+  einmal gehen.
+- **Rechte:** Modul „Einnahmen" mit Schreibrecht. Wer nur lesen darf,
+  sieht die Liste und bekommt einen Hinweis statt der Knöpfe.
+
+Die Seite lädt `css/tokens.css` und `js/config.js` und sonst nichts —
+nicht `app.js` (1,1 MB). Sie steht damit auch bei schlechtem Empfang.
+
+**Zum Einrichten am Handy:** Seite aufrufen, anmelden, dann im Browser
+„Zum Home-Bildschirm" — danach ist sie ein Icon wie eine App.
+
+### Technisch
+
+| Teil | Wo |
+|------|-----|
+| Seite | `public/foto.html` (alles in einer Datei) |
+| Liste | `GET /api/v1/shop-listen/fotoliste` — schlanke Felder beider Listen |
+| Upload | `POST /api/v1/shop-listen/fotos/:liste/:eintragId` (schon vorhanden) |
+| Rückweg nach dem Anmelden | `Auth.zielSeite()` in `public/js/auth.js` |
+| Tests | `api/test/foto-handy.test.js` |
+
+`fotoliste` ist mit Absicht eine eigene Route: `GET /kommission` und
+`GET /besitz` liefern jede Spalte samt Rechenregeln und
+jsonb-Markierungen — rund das Zwanzigfache dessen, was die Seite
+braucht.

@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0A0A0A">
+<title>Fotos – Kunst Meran</title>
+<link rel="stylesheet" href="css/tokens.css?v=20261027f">
+<style>
+/* =====================================================================
+   Fotodokumentation am Handy
+   ---------------------------------------------------------------------
+   Eigene Seite statt eines Tabs in app.html: app.js ist 1,1 MB und baut
+   eine Excel-Tabelle mit 20 Spalten nach - am Handy weder ladbar noch
+   bedienbar. Hier gibt es genau einen Weg: Objekt suchen, antippen,
+   Foto aufnehmen. Sonst nichts.
+
+   Alles in einer Datei ausser den Farbtokens, damit die Seite mit einem
+   Request steht.
+   ===================================================================== */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; }
+body {
+    font-family: var(--font-sans, system-ui, sans-serif);
+    background: var(--c-surface, #F2F1EF);
+    color: var(--c-ink, #0A0A0A);
+    font-size: 16px;               /* nicht kleiner: iOS zoomt sonst bei Fokus */
+    line-height: 1.4;
+    padding-bottom: env(safe-area-inset-bottom);
+}
+.kopf {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--c-ink, #0A0A0A); color: #fff;
+    padding: calc(env(safe-area-inset-top) + 10px) 14px 10px;
+    display: flex; align-items: center; gap: 10px;
+}
+.kopf h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1; }
+.kopf .wer { font-size: 12px; opacity: .65; }
+.zurueck {
+    background: none; border: 0; color: #fff; padding: 6px; margin: -6px 0 -6px -6px;
+    display: flex; align-items: center; cursor: pointer;
+}
+.suchzeile { position: sticky; top: 0; z-index: 9; background: var(--c-surface, #F2F1EF); padding: 10px 14px 0; }
+.suchfeld { position: relative; }
+.suchfeld svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .45; }
+input[type="search"] {
+    width: 100%; font: inherit; padding: 12px 14px 12px 40px;
+    border: 1px solid var(--c-line, #E6E5E2); border-radius: var(--r-pill, 999px);
+    background: var(--c-card, #fff); color: inherit; -webkit-appearance: none;
+}
+.filter { display: flex; gap: 8px; padding: 10px 14px 4px; }
+.chip {
+    font: inherit; font-size: 14px; padding: 7px 14px; cursor: pointer;
+    border: 1px solid var(--c-line, #E6E5E2); border-radius: var(--r-pill, 999px);
+    background: var(--c-card, #fff); color: var(--c-graphit, #454545);
+}
+.chip[aria-pressed="true"] { background: var(--c-ink, #0A0A0A); border-color: var(--c-ink, #0A0A0A); color: #fff; }
+.zaehler { padding: 6px 14px 2px; font-size: 12px; color: var(--c-ring, #808080); }
+
+.liste { list-style: none; margin: 0; padding: 0 0 24px; }
+.liste li { border-bottom: 1px solid var(--c-line, #E6E5E2); background: var(--c-card, #fff); }
+.eintrag {
+    width: 100%; text-align: left; font: inherit; cursor: pointer;
+    background: none; border: 0; padding: 12px 14px;
+    display: flex; align-items: center; gap: 12px; min-height: 64px;
+}
+.eintrag:active { background: var(--c-surface, #F2F1EF); }
+.vorschau {
+    width: 48px; height: 48px; flex: 0 0 48px; border-radius: var(--r-card, 6px);
+    background: var(--c-surface, #F2F1EF) center/cover no-repeat;
+    display: flex; align-items: center; justify-content: center; color: var(--c-ring, #808080);
+}
+.eintrag .text { flex: 1; min-width: 0; }
+.eintrag .titel { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eintrag .unter { font-size: 13px; color: var(--c-graphit, #454545); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.anzahl {
+    font-size: 12px; font-variant-numeric: tabular-nums; color: var(--c-graphit, #454545);
+    background: var(--c-surface, #F2F1EF); border-radius: var(--r-pill, 999px); padding: 3px 9px;
+}
+.anzahl.leer { color: var(--c-ring, #808080); background: none; border: 1px dashed var(--c-line, #E6E5E2); }
+
+/* ---------- Detail ---------- */
+.detail { padding: 16px 14px 32px; }
+.detail h2 { font-size: 20px; margin: 0 0 4px; }
+.detail .meta { color: var(--c-graphit, #454545); font-size: 14px; margin: 0 0 20px; }
+.fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 22px; }
+.fotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-card, 6px); background: var(--c-surface, #F2F1EF); }
+.keine { color: var(--c-ring, #808080); font-size: 14px; margin-bottom: 22px; }
+.knopf {
+    width: 100%; font: inherit; font-weight: 600; cursor: pointer;
+    padding: 16px; margin-bottom: 10px; border-radius: var(--r-card, 6px);
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    background: var(--c-ink, #0A0A0A); color: #fff; border: 1px solid var(--c-ink, #0A0A0A);
+}
+.knopf.zweit { background: var(--c-card, #fff); color: var(--c-ink, #0A0A0A); border-color: var(--c-line, #E6E5E2); }
+.knopf[disabled] { opacity: .5; cursor: default; }
+
+/* ---------- Meldungen ---------- */
+.meldung { margin: 0 14px 12px; padding: 12px 14px; border-radius: var(--r-card, 6px); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+.meldung.ok   { background: #E8F0EC; color: var(--c-success, #2F6B4F); }
+.meldung.weg  { background: #F6EDDF; color: var(--c-warning, #B0741A); }
+.meldung.fehl { background: #F6E7E6; color: var(--c-error, #A33028); }
+.verborgen { display: none !important; }
+.laedt { padding: 40px 14px; text-align: center; color: var(--c-ring, #808080); }
+</style>
+</head>
+<body>
+
+<header class="kopf">
+    <button type="button" id="zurueck" class="zurueck verborgen" aria-label="Zurück zur Liste">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+    </button>
+    <h1 id="titel">Fotodokumentation</h1>
+    <span class="wer" id="wer"></span>
+</header>
+
+<div id="meldung" class="meldung verborgen" role="status" aria-live="polite"></div>
+
+<!-- Ansicht 1: Liste -->
+<main id="ansicht-liste">
+    <div class="suchzeile">
+        <div class="suchfeld">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+            <input type="search" id="suche" placeholder="Objekt, Künstler*in, Hersteller*in…" autocomplete="off" enterkeyhint="search">
+        </div>
+    </div>
+    <div class="filter" role="group" aria-label="Liste wählen">
+        <button type="button" class="chip" data-liste="" aria-pressed="true">Alle</button>
+        <button type="button" class="chip" data-liste="kommission" aria-pressed="false">Kommission</button>
+        <button type="button" class="chip" data-liste="besitz" aria-pressed="false">Besitz</button>
+    </div>
+    <p class="zaehler" id="zaehler"></p>
+    <ul class="liste" id="liste"></ul>
+    <p class="laedt" id="laedt">Liste wird geladen…</p>
+</main>
+
+<!-- Ansicht 2: ein Objekt -->
+<main id="ansicht-detail" class="verborgen">
+    <div class="detail">
+        <h2 id="d-titel"></h2>
+        <p class="meta" id="d-meta"></p>
+        <div class="fotos" id="d-fotos"></div>
+        <p class="keine verborgen" id="d-keine">Noch kein Foto zu diesem Objekt.</p>
+        <button type="button" class="knopf" id="knopf-kamera">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.2-1.8A1 1 0 0 1 9.5 4h5a1 1 0 0 1 .8.4L16.5 6H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+            Foto aufnehmen
+        </button>
+        <button type="button" class="knopf zweit" id="knopf-galerie">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-5 5-2-2-6 5"/></svg>
+            Aus der Galerie wählen
+        </button>
+    </div>
+</main>
+
+<!-- Zwei getrennte Felder: capture="environment" oeffnet direkt die Kamera,
+     ohne das Attribut kommt die Galerie. Ein Feld mit umgeschaltetem
+     Attribut merkt sich den alten Zustand auf manchen Androids. -->
+<input type="file" id="feld-kamera"  accept="image/*" capture="environment" multiple class="verborgen">
+<input type="file" id="feld-galerie" accept="image/*" multiple class="verborgen">
+
+<script src="js/config.js?v=20261027f"></script>
+<script>
+(function () {
+    'use strict';
+
+    var API = Config.api.baseUrl;
+    var STORAGE = Config.storage.baseUrl;
+    var MAX_PX = 1600, QUALITAET = 0.82;
+
+    var alle = [];          // alle Eintraege aus /shop-listen/fotoliste
+    var gewaehlt = null;    // der Eintrag in der Detailansicht
+    var filterListe = '';
+    var darfSchreiben = true;
+
+    var el = function (id) { return document.getElementById(id); };
+    var escape = function (t) {
+        return String(t === null || t === undefined ? '' : t)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    };
+
+    function melde(art, text) {
+        var m = el('meldung');
+        m.className = 'meldung ' + art;
+        m.textContent = text;
+        if (art === 'ok') { setTimeout(function () { m.classList.add('verborgen'); }, 3500); }
+    }
+    function meldungWeg() { el('meldung').classList.add('verborgen'); }
+
+    async function hole(pfad, optionen) {
+        var antwort = await fetch(API + pfad, Object.assign({ credentials: 'include' }, optionen || {}));
+        if (antwort.status === 401) { zumLogin(); throw new Error('Nicht angemeldet'); }
+        if (!antwort.ok) {
+            var fehler = await antwort.json().catch(function () { return {}; });
+            throw new Error(fehler.error || ('HTTP ' + antwort.status));
+        }
+        return antwort.json();
+    }
+    function zumLogin() { window.location.href = 'index.html?weiter=foto.html'; }
+
+    // ---------- Start ----------
+    async function start() {
+        var sitzung;
+        try { sitzung = await hole('/auth/session'); }
+        catch (e) { return; }                      // hole() hat schon weitergeleitet
+        if (!sitzung || !sitzung.user) { return zumLogin(); }
+
+        el('wer').textContent = sitzung.user.name || sitzung.user.email || '';
+        var recht = (sitzung.user.permissions || {}).access_einnahmen;
+        darfSchreiben = (recht === undefined || recht === 'write' || recht === 'delete');
+        if (!darfSchreiben) {
+            melde('weg', 'Dein Zugang darf im Shop nur lesen – Fotos hochladen geht damit nicht.');
+        }
+
+        try {
+            alle = await hole('/shop-listen/fotoliste');
+        } catch (e) {
+            el('laedt').textContent = '';
+            return melde('fehl', 'Liste konnte nicht geladen werden: ' + e.message);
+        }
+        el('laedt').classList.add('verborgen');
+        zeichneListe();
+    }
+
+    // ---------- Liste ----------
+    function passt(eintrag, begriffe) {
+        if (filterListe && eintrag.liste !== filterListe) { return false; }
+        if (!begriffe.length) { return true; }
+        var heuhaufen = ((eintrag.objekt || '') + ' ' + (eintrag.person || '') + ' ' + (eintrag.zusatz || '')).toLowerCase();
+        // Alle Wörter müssen vorkommen, Reihenfolge egal ("holz anja" findet "Tasche – Höller Anja")
+        return begriffe.every(function (w) { return heuhaufen.indexOf(w) !== -1; });
+    }
+
+    function zeichneListe() {
+        var begriffe = el('suche').value.toLowerCase().split(/\s+/).filter(Boolean);
+        var treffer = alle.filter(function (e) { return passt(e, begriffe); });
+
+        el('zaehler').textContent = treffer.length === alle.length
+            ? alle.length + ' Objekte'
+            : treffer.length + ' von ' + alle.length + ' Objekten';
+
+        // Lange Listen am Handy: erst die ersten 200, der Rest beim Scrollen
+        // waere mehr Technik als Nutzen - die Suche steht ja oben.
+        var zeige = treffer.slice(0, 200);
+        el('liste').innerHTML = zeige.map(function (e, i) {
+            var erstes = (e.fotos && e.fotos[0]) ? STORAGE + '/' + e.fotos[0].pfad : null;
+            var anzahl = (e.fotos || []).length;
+            var untertitel = [e.person, e.zusatz].filter(Boolean).join(' · ');
+            return '<li><button type="button" class="eintrag" data-i="' + i + '">'
+                + '<span class="vorschau"' + (erstes ? ' style="background-image:url(' + escape(erstes) + ')"' : '') + '>'
+                + (erstes ? '' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 16l-5-5-5 5-2-2-6 5"/></svg>')
+                + '</span>'
+                + '<span class="text"><span class="titel">' + escape(e.objekt || 'ohne Namen') + '</span>'
+                + '<span class="unter">' + escape(untertitel) + '</span></span>'
+                + '<span class="anzahl' + (anzahl ? '' : ' leer') + '">' + (anzahl || '–') + '</span>'
+                + '</button></li>';
+        }).join('');
+        if (treffer.length > zeige.length) {
+            el('zaehler').textContent += ' · die ersten ' + zeige.length + ' werden gezeigt, bitte weiter eingrenzen';
+        }
+        el('liste').dataset.ids = JSON.stringify(zeige.map(function (e) { return e.liste + ':' + e.id; }));
+    }
+
+    el('liste').addEventListener('click', function (ev) {
+        var knopf = ev.target.closest('.eintrag');
+        if (!knopf) { return; }
+        var ids = JSON.parse(el('liste').dataset.ids || '[]');
+        var schluessel = ids[Number(knopf.dataset.i)];
+        var eintrag = alle.find(function (e) { return e.liste + ':' + e.id === schluessel; });
+        if (eintrag) { zeigeDetail(eintrag); }
+    });
+
+    el('suche').addEventListener('input', zeichneListe);
+    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (chip) {
+        chip.addEventListener('click', function () {
+            filterListe = chip.dataset.liste;
+            Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) {
+                c.setAttribute('aria-pressed', String(c === chip));
+            });
+            zeichneListe();
+        });
+    });
+
+    // ---------- Detail ----------
+    function zeigeDetail(eintrag) {
+        gewaehlt = eintrag;
+        meldungWeg();
+        el('d-titel').textContent = eintrag.objekt || 'ohne Namen';
+        el('d-meta').textContent = [eintrag.person, eintrag.zusatz,
+            eintrag.liste === 'besitz' ? 'Besitz' : 'Kommission'].filter(Boolean).join(' · ');
+        zeichneFotos();
+        el('knopf-kamera').disabled = !darfSchreiben;
+        el('knopf-galerie').disabled = !darfSchreiben;
+        el('ansicht-liste').classList.add('verborgen');
+        el('ansicht-detail').classList.remove('verborgen');
+        el('zurueck').classList.remove('verborgen');
+        el('titel').textContent = 'Objekt';
+        window.scrollTo(0, 0);
+    }
+
+    function zeichneFotos() {
+        var fotos = gewaehlt.fotos || [];
+        el('d-fotos').innerHTML = fotos.map(function (f) {
+            return '<img src="' + escape(STORAGE + '/' + f.pfad) + '" alt="" loading="lazy">';
+        }).join('');
+        el('d-keine').classList.toggle('verborgen', fotos.length > 0);
+    }
+
+    function zurueckZurListe() {
+        gewaehlt = null;
+        el('ansicht-detail').classList.add('verborgen');
+        el('ansicht-liste').classList.remove('verborgen');
+        el('zurueck').classList.add('verborgen');
+        el('titel').textContent = 'Fotodokumentation';
+        zeichneListe();
+    }
+    el('zurueck').addEventListener('click', zurueckZurListe);
+
+    // ---------- Foto verkleinern ----------
+    // Ein Handyfoto hat 3-5 MB. Verkleinert sind es rund 300 KB - das ist
+    // im Shop-WLAN der Unterschied zwischen "geht" und "bricht ab", und
+    // die Aufloesung reicht fuer die Dokumentation allemal.
+    function verkleinere(datei) {
+        return new Promise(function (fertig, scheitert) {
+            var bild = new Image();
+            var url = URL.createObjectURL(datei);
+            bild.onload = function () {
+                URL.revokeObjectURL(url);
+                var faktor = Math.min(1, MAX_PX / Math.max(bild.width, bild.height));
+                var leinwand = document.createElement('canvas');
+                leinwand.width = Math.round(bild.width * faktor);
+                leinwand.height = Math.round(bild.height * faktor);
+                leinwand.getContext('2d').drawImage(bild, 0, 0, leinwand.width, leinwand.height);
+                leinwand.toBlob(function (blob) {
+                    // Scheitert das Verkleinern, lieber das Original hochladen
+                    // als gar nichts - das Limit im Backend sind 15 MB.
+                    fertig(blob || datei);
+                }, 'image/jpeg', QUALITAET);
+            };
+            bild.onerror = function () { URL.revokeObjectURL(url); scheitert(new Error('Bild nicht lesbar')); };
+            bild.src = url;
+        });
+    }
+
+    // ---------- Hochladen ----------
+    async function ladeHoch(dateien) {
+        if (!gewaehlt || !dateien.length) { return; }
+        var ziel = gewaehlt;                      // festhalten: der Benutzer kann zurueckblaettern
+        var ok = 0;
+        el('knopf-kamera').disabled = true;
+        el('knopf-galerie').disabled = true;
+
+        for (var i = 0; i < dateien.length; i++) {
+            melde('weg', 'Foto ' + (i + 1) + ' von ' + dateien.length + ' wird hochgeladen…');
+            try {
+                var blob = await verkleinere(dateien[i]);
+                var formular = new FormData();
+                formular.append('foto', blob, (dateien[i].name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
+                var neu = await hole('/shop-listen/fotos/' + ziel.liste + '/' + ziel.id,
+                    { method: 'POST', body: formular });
+                ziel.fotos = (ziel.fotos || []).concat([{ id: neu.id, pfad: neu.pfad }]);
+                ok++;
+                if (gewaehlt === ziel) { zeichneFotos(); }
+            } catch (e) {
+                melde('fehl', 'Foto ' + (i + 1) + ': ' + e.message);
+                break;
+            }
+        }
+        el('knopf-kamera').disabled = !darfSchreiben;
+        el('knopf-galerie').disabled = !darfSchreiben;
+        if (ok) { melde('ok', ok === 1 ? 'Foto gespeichert.' : ok + ' Fotos gespeichert.'); }
+    }
+
+    function haengeAn(knopfId, feldId) {
+        var feld = el(feldId);
+        el(knopfId).addEventListener('click', function () { feld.value = ''; feld.click(); });
+        feld.addEventListener('change', function () { ladeHoch(Array.prototype.slice.call(feld.files)); });
+    }
+    haengeAn('knopf-kamera', 'feld-kamera');
+    haengeAn('knopf-galerie', 'feld-galerie');
+
+    // Zurück-Taste des Handys schliesst erst das Objekt, dann die Seite
+    window.addEventListener('popstate', function () { if (gewaehlt) { zurueckZurListe(); } });
+
+    start();
+})();
+</script>
+</body>
+</html>
