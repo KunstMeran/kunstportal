@@ -1243,7 +1243,12 @@ const App = {
             const updatedAtFormatted = project.updated_at ? this.formatDateTime(project.updated_at) : (project.created_at ? this.formatDateTime(project.created_at) : '-');
 
             row.innerHTML = `
-                <td><strong>${escapeHtml(project.name)}</strong></td>
+                <td>
+                    <strong>${escapeHtml(project.name)}</strong>
+                    ${project.istAusstellung === false
+                        ? '<div style="font-size: 0.7rem; color: #666;">Intern</div>'
+                        : ''}
+                </td>
                 <td>${escapeHtml(project.location || '-')}</td>
                 <td>${statusBadge}</td>
                 <td>${this.formatDate(project.startDate)}</td>
@@ -3248,6 +3253,8 @@ const App = {
         document.getElementById('project-pl3').value = project.pl3 || '';
         document.getElementById('project-dropbox').value = project.dropboxLink || '';
         document.getElementById('project-hide-reporting').checked = project.hideInReporting || false;
+        const artFeld = document.getElementById('project-art');
+        if (artFeld) artFeld.value = project.istAusstellung === false ? 'intern' : 'ausstellung';
 
         document.getElementById('project-modal-title').textContent = 'Projekt bearbeiten';
         this.showModal('project-form-modal');
@@ -3441,7 +3448,10 @@ const App = {
             pl2: document.getElementById('project-pl2').value || null,
             pl3: document.getElementById('project-pl3').value || null,
             dropboxLink: document.getElementById('project-dropbox').value || null,
-            hideInReporting: document.getElementById('project-hide-reporting').checked
+            hideInReporting: document.getElementById('project-hide-reporting').checked,
+            // Fehlt das Feld (aeltere gecachte app.html), bleibt es bei
+            // Ausstellung - so war es bisher ueberall.
+            istAusstellung: (document.getElementById('project-art')?.value || 'ausstellung') !== 'intern'
         };
 
         // ---- Budget-Änderung: Begründung prüfen und mitschicken ----
@@ -14187,6 +14197,16 @@ const App = {
             const projects = allProjects.filter(p => !p.hideInReporting);
             const nichtImVergleich = allProjects.filter(p => p.hideInReporting);
 
+            // Innerhalb des Vergleichs nach Art trennen: Ausstellungen
+            // und interne Projekte (Strukturkosten, Shop, Verwaltung).
+            // Gewuenscht am 27.10.2026: "vielleicht die internen
+            // ausserhalb von den ausstellungen sehen (vielleicht nicht
+            // ein extra menuepunkt aber klar unterscheiden von einem und
+            // dem anderen)". Also ein Abschnitt je Art mit eigener
+            // Zwischensumme, kein zweiter Menuepunkt.
+            const ausstellungen = projects.filter(p => p.istAusstellung !== false);
+            const interne = projects.filter(p => p.istAusstellung === false);
+
             let totalBudget = 0, totalIst = 0, totalPersonal = 0;
             tbody.innerHTML = '';
 
@@ -14195,7 +14215,39 @@ const App = {
                 return;
             }
 
-            for (const project of projects) {
+            // Abschnitte: Ausstellungen, dann interne Projekte. Eine
+            // Ueberschrift kommt nur, wenn es beides gibt - sonst waere
+            // sie nur Rahmen um die eine Liste.
+            const abschnitte = [];
+            if (ausstellungen.length > 0) {
+                abschnitte.push({
+                    titel: interne.length > 0 ? 'Ausstellungen und Projekte' : null,
+                    projekte: ausstellungen
+                });
+            }
+            if (interne.length > 0) {
+                abschnitte.push({
+                    titel: ausstellungen.length > 0 ? 'Interne Projekte' : null,
+                    projekte: interne,
+                    hinweis: 'Strukturkosten, Shop, Verwaltung'
+                });
+            }
+
+            for (const abschnitt of abschnitte) {
+              if (abschnitt.titel) {
+                  const kopf = document.createElement('tr');
+                  kopf.innerHTML = `
+                      <td></td>
+                      <td colspan="7" style="padding-top: 1rem; color: #555; font-size: 0.85rem;">
+                          <strong>${escapeHtml(abschnitt.titel)}</strong>
+                          ${abschnitt.hinweis ? ` - ${escapeHtml(abschnitt.hinweis)}` : ''}
+                      </td>`;
+                  tbody.appendChild(kopf);
+              }
+
+              let abschnittBudget = 0, abschnittIst = 0;
+
+              for (const project of abschnitt.projekte) {
                 // Kosten für dieses Projekt im Jahr berechnen
                 const costs = await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate);
                 const ist = costs.reduce((sum, c) => sum + Math.abs(parseFloat(c.betrag_brutto || c.betrag_gesamt || 0)), 0);
@@ -14205,6 +14257,8 @@ const App = {
 
                 totalBudget += budget;
                 totalIst += ist;
+                abschnittBudget += budget;
+                abschnittIst += ist;
 
                 const projectId = project.id;
                 const detailRowId = `project-detail-${projectId}`;
@@ -14244,6 +14298,22 @@ const App = {
 
                 // Kosten nach Konto cachen für später
                 row.dataset.costs = JSON.stringify(costs);
+              }
+
+              // Zwischensumme, aber nur wenn der Abschnitt eine
+              // Ueberschrift hat - bei nur einem Abschnitt stuende sie
+              // direkt ueber der Gesamtsumme und sagte dasselbe.
+              if (abschnitt.titel) {
+                  const summe = document.createElement('tr');
+                  summe.style.background = '#fafafa';
+                  summe.innerHTML = `
+                      <td></td>
+                      <td colspan="2" style="color: #555;">Zwischensumme ${escapeHtml(abschnitt.titel)}</td>
+                      <td style="text-align: right; color: #555;">${this.formatCurrency(abschnittBudget)}</td>
+                      <td style="text-align: right; color: #555;">${this.formatCurrency(abschnittIst)}</td>
+                      <td colspan="3"></td>`;
+                  tbody.appendChild(summe);
+              }
             }
 
             // Strukturkosten und was sonst aus dem Vergleich

@@ -993,6 +993,10 @@ const SupabaseDataAdapter = {
                 pl3: projectData.pl3 || null,
                 dropbox_link: projectData.dropboxLink || null,
                 hide_in_reporting: projectData.hideInReporting || false,
+                // Ausstellung oder internes Projekt. Die Spalte gab es
+                // schon, nur hat sie nie jemand gesetzt - alles war
+                // damit eine Ausstellung (DEFAULT true).
+                ist_ausstellung: projectData.istAusstellung !== false,
                 created_at: new Date().toISOString()
             };
 
@@ -1035,6 +1039,12 @@ const SupabaseDataAdapter = {
                 dropbox_link: updates.dropboxLink || null,
                 hide_in_reporting: updates.hideInReporting || false
             };
+            // Nur setzen, wenn mitgeschickt - sonst wuerde ein Aufruf,
+            // der nur das Budget aendert, jedes Projekt zur Ausstellung
+            // machen.
+            if (updates.istAusstellung !== undefined) {
+                supabaseUpdates.ist_ausstellung = updates.istAusstellung !== false;
+            }
 
             // Keine Spalte von projects: die Begruendung einer
             // Budget-Aenderung. api/routes/projects.js nimmt sie aus dem
@@ -1236,6 +1246,9 @@ const SupabaseDataAdapter = {
             pl3: supabaseProject.pl3 || '',
             dropboxLink: supabaseProject.dropbox_link || '',
             hideInReporting: supabaseProject.hide_in_reporting || false,
+            // Fehlender Wert heisst Ausstellung - so war es bisher
+            // ueberall (Spalten-DEFAULT true).
+            istAusstellung: supabaseProject.ist_ausstellung !== false,
             // Audit-Felder für User-Tracking
             createdBy: supabaseProject.created_by,
             createdAt: supabaseProject.created_at,

@@ -3915,6 +3915,14 @@
                     </div>
                     <!-- Optionen -->
                     <div style="background: #fff3e0; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label class="form-label" data-i18n="modals.projectKind">Art</label>
+                            <select id="project-art" class="form-control">
+                                <option value="ausstellung" selected data-i18n="modals.projectKindExhibition">Ausstellung / Projekt</option>
+                                <option value="intern" data-i18n="modals.projectKindInternal">Intern (Strukturkosten, Shop, Verwaltung)</option>
+                            </select>
+                            <small class="form-hint" style="color: #666; font-size: 0.75rem;" data-i18n="modals.projectKindHint">Ausstellungen gehen in den Projektvergleich und in die Deckungsbeitragsrechnung, interne Projekte werden getrennt ausgewiesen.</small>
+                        </div>
                         <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; margin: 0;">
                             <input type="checkbox" id="project-hide-reporting" style="width: 18px; height: 18px;">
                             <span style="font-size: 0.9rem;"><strong data-i18n="modals.hideInReporting">Nicht im Reporting anzeigen</strong> – <span data-i18n="modals.hideInReportingHint">für Shop, Strukturkosten etc.</span></span>
@@ -7322,9 +7330,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261027c"></script>
-    <script src="js/translations/en.js?v=20261027c"></script>
-    <script src="js/translations/it.js?v=20261027c"></script>
+    <script src="js/translations/de.js?v=20261027d"></script>
+    <script src="js/translations/en.js?v=20261027d"></script>
+    <script src="js/translations/it.js?v=20261027d"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
@@ -7333,11 +7341,11 @@
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261026c"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261027c"></script>
+    <script src="js/data-adapter.js?v=20261027d"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027c"></script>
+    <script src="js/app.js?v=20261027d"></script>
 </body>
 </html>
