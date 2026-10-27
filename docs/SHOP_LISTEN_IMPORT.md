@@ -68,8 +68,12 @@ scp -r "data\shop-import\besitz" kunstmeran@<server>:~/shop-import-besitz
 
 ```bash
 cd /var/www/kunstmeran/app && git pull
-sudo ./scripts/server/shop-liste-import.sh ~/shop-import-besitz
+sudo bash scripts/server/shop-liste-import.sh ~/shop-import-besitz
 ```
+
+Der Aufruf geht bewusst über `bash` statt über `./`: das Repository wird
+von einem Windows-Rechner aus bearbeitet, und über OneDrive geht das
+Ausführungsrecht verloren. Mit `bash` davor ist es egal.
 
 Das Script macht der Reihe nach:
 

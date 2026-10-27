@@ -119,11 +119,14 @@ if [ "$OHNE_RUECKFRAGE" -eq 0 ]; then
 fi
 
 # --- Backup ----------------------------------------------------------
-if [ -x "$BACKUP_SCRIPT" ]; then
+# Ueber bash aufrufen statt direkt: das Ausfuehrungsrecht geht verloren,
+# wenn das Repository ueber einen Windows- oder OneDrive-Pfad bearbeitet
+# wird. Lesbar genuegt.
+if [ -r "$BACKUP_SCRIPT" ]; then
     log "Backup..."
-    "$BACKUP_SCRIPT" >/dev/null || fehler "Backup fehlgeschlagen - nichts eingespielt"
+    bash "$BACKUP_SCRIPT" >/dev/null || fehler "Backup fehlgeschlagen - nichts eingespielt"
 else
-    fehler "Backup-Script nicht ausfuehrbar: $BACKUP_SCRIPT (mit BACKUP_SCRIPT= anderen Pfad angeben)"
+    fehler "Backup-Script nicht lesbar: $BACKUP_SCRIPT (mit BACKUP_SCRIPT= anderen Pfad angeben)"
 fi
 
 # --- Fotos zuerst ----------------------------------------------------
