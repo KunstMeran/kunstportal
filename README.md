@@ -163,6 +163,16 @@ immer ein Backup ziehen.
 
 ---
 
+## Shop-Listen aus der Excel
+
+Die Listen "Kunsthandwerk und Objekte auf Kommission" und "... im
+Besitz" werden aus den Excel-Dateien eingespielt: erzeugen mit
+`database/import/import_shop_*.py`, einspielen auf dem Server mit
+`scripts/server/shop-liste-import.sh`. Der ganze Weg inkl. Pruefbericht
+und Kontrolle danach: [docs/SHOP_LISTEN_IMPORT.md](docs/SHOP_LISTEN_IMPORT.md)
+
+---
+
 ## Backups
 
 `scripts/server/backup.sh` sichert Datenbank und Storage auf dem Server.

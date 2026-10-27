@@ -1,0 +1,130 @@
+# Shop-Listen aus der Excel ins Portal
+
+Die beiden Excel-Listen „Kunsthandwerk und Objekte auf Kommission" und
+„Kunsthandwerk und Objekte im Besitz" werden im Portal 1:1 nachgebaut —
+Spalten, Rechenformeln, Zellfarben, Zahlenformate, Notizen neben der
+Tabelle und die Fotodokumentation. Diese Datei beschreibt den Weg von
+der Excel bis zur fertigen Liste im Portal.
+
+Der Weg hat drei Schritte, und nur der mittlere ist Handarbeit:
+
+```
+Excel  ──(1) python3 import_shop_*.py──►  Ordner mit SQL + Fotos
+                                              │
+                                        (2) scp auf den Server
+                                              │
+       ◄──(3) shop-liste-import.sh ───────────┘   Portal
+```
+
+---
+
+## 1. Ordner erzeugen (am eigenen Rechner)
+
+```bash
+cd database/import
+python3 import_shop_besitz.py     "<Pfad>/2026_Kunsthandwerk und Objekte im Besitz.xlsx"
+python3 import_shop_kommission.py "<Pfad>/2026_Kunsthandwerk und Objekte auf Kommission.xlsx"
+```
+
+Gebraucht werden `openpyxl` und `Pillow`. Ergebnis landet unter
+`data/shop-import/<liste>/`:
+
+| Datei | Inhalt |
+|-------|--------|
+| `<liste>_import.sql` | alle Zeilen als INSERT, beginnt mit DELETE der Liste |
+| `fotos/` | die Bilder aus der Spalte Fotodokumentation, auf max. 1600 px verkleinert |
+| `Pruefbericht_<Liste>.md` | **vor dem Einspielen lesen** |
+
+Das Script rechnet jede Rechenspalte nach und vergleicht sie mit dem
+Wert, den die Excel anzeigt. Steht im Prüfbericht „alle identisch", ist
+die Umrechnung sauber. Was dort zusätzlich auffällt:
+
+- **Fest eingetippt statt Formel** — in der Excel steht in einer
+  Rechenspalte eine Zahl von Hand. Die bleibt im Portal so stehen und
+  ist dort mit oranger Kante markiert. Die Liste im Prüfbericht ist
+  die Gelegenheit, diese Werte einmal durchzusehen.
+- **Formel mit Korrektur** — z. B. `=SUM(J12*E12)-102`. Der Abzug wird
+  als Korrektur der Zeile übernommen, die Formel bleibt eine Formel.
+- **Notizen rechts neben der Tabelle** — stehen in der Excel außerhalb
+  der eigentlichen Spalten und landen im Portal klein unter
+  „Zusatzinfo" bzw. „Info".
+
+`data/` ist nicht im Git (steht in `.gitignore`) — die erzeugten Ordner
+bleiben lokal.
+
+---
+
+## 2. Auf den Server kopieren
+
+Vom eigenen Rechner, z. B. aus PowerShell:
+
+```powershell
+scp -r "data\shop-import\besitz" kunstmeran@<server>:~/shop-import-besitz
+```
+
+---
+
+## 3. Einspielen
+
+```bash
+cd /var/www/kunstmeran/app && git pull
+sudo ./scripts/server/shop-liste-import.sh ~/shop-import-besitz
+```
+
+Das Script macht der Reihe nach:
+
+1. **prüft** — genau eine `*_import.sql`, kein `DROP`/`ALTER`/`TRUNCATE`
+   darin, und jedes in der SQL genannte Foto liegt auch wirklich im
+   Ordner. Stimmt etwas nicht, bricht es ab, **bevor** irgendetwas
+   angefasst wird.
+2. **fragt nach** und nennt dabei, wie viele Einträge ersetzt werden.
+3. **Backup** über `scripts/server/backup.sh`. Schlägt es fehl, wird
+   nicht eingespielt.
+4. **Fotos zuerst**, dann die Datenbank. Diese Reihenfolge mit Absicht:
+   so zeigt nie ein Eintrag auf ein Bild, das noch nicht da ist.
+5. **zählt nach** — stimmen die Zeilen in der Datenbank nicht mit denen
+   in der SQL überein, meldet es das.
+
+Die SQL ersetzt **die ganze Liste** (sie beginnt mit `DELETE`).
+Änderungen, die seit dem Erzeugen des Ordners im Portal gemacht wurden,
+sind danach weg. Deshalb: Ordner frisch erzeugen und zeitnah einspielen,
+nicht einen zwei Wochen alten nachschieben.
+
+### Voraussetzung: die Tabellen müssen es geben
+
+```bash
+cd api && npm run migrate:status
+```
+
+`create-shop-listen.sql` (Kommission + `shop_fotos`) und
+`create-shop-besitz.sql` müssen als eingespielt stehen. Sonst vorher
+`npm run migrate`.
+
+---
+
+## Danach prüfen
+
+Im Portal unter **Shop → Kommission** bzw. **Shop → Besitz**:
+
+- Die Zeilenzahl unten rechts stimmt mit dem Prüfbericht überein.
+- In der Spalte Fotodokumentation sind Bilder zu sehen, ein Klick öffnet
+  die Lightbox. Bleiben sie leer, siehe
+  [AENDERUNGEN_20261026.md, Abschnitt 9](AENDERUNGEN_20261026.md) —
+  `shop-fotos` muss in `api/routes/storage.js` als erlaubter Ordner
+  stehen und die API seither neu gestartet worden sein.
+- Ein Doppelklick auf eine Zahlenzelle öffnet die Bearbeitung, `=5+5`
+  rechnet wie in der Excel.
+- Die Summenzeile am Ende entspricht dem Prüfbericht.
+
+---
+
+## Stand
+
+| Liste | Einträge | Fotos | Ordner erzeugt |
+|-------|---------:|------:|----------------|
+| Kommission (3 Blätter) | 346 | 182 | 05.10.2026 |
+| Besitz | 162 | 114 | 05.10.2026 |
+
+Die Zahlen stammen aus den beiden Prüfberichten unter
+`data/shop-import/`. Weichen sie von dem ab, was das Portal zeigt, ist
+der jeweilige Ordner noch nicht eingespielt.
