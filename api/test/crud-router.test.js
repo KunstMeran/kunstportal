@@ -25,7 +25,17 @@ const SPALTEN = ['id', 'name', 'is_active'];
  * Baut eine Test-App mit Stub-Pool.
  * @param {object|null} session Sitzungsbenutzer oder null fuer "nicht angemeldet"
  */
-function baueApp({ session = null, rolle = 'user', rechte = { access_test: 'delete' } } = {}) {
+function baueApp({
+    session = null,
+    rolle = 'user',
+    rechte = { access_test: 'delete' },
+    routerOptionen = {},
+    spalten = SPALTEN,
+    // Der Spalten-Cache in middleware/spalten.js gilt pro Prozess und
+    // pro Tabellenname. Ein Test mit anderen Spalten braucht deshalb
+    // einen eigenen Namen, sonst sieht er den Cache des vorigen.
+    tabelle = 'testtabelle'
+} = {}) {
     const statements = [];
 
     const pool = {
@@ -33,7 +43,7 @@ function baueApp({ session = null, rolle = 'user', rechte = { access_test: 'dele
             statements.push({ sql, values });
 
             if (sql.includes('information_schema.columns')) {
-                return { rows: SPALTEN.map((c) => ({ column_name: c })) };
+                return { rows: spalten.map((c) => ({ column_name: c })) };
             }
             if (sql.includes('SELECT role FROM users')) {
                 return { rows: [{ role: rolle }] };
@@ -56,9 +66,10 @@ function baueApp({ session = null, rolle = 'user', rechte = { access_test: 'dele
         next();
     });
 
-    app.use('/t', createCrudRouter('testtabelle', {
+    app.use('/t', createCrudRouter(tabelle, {
         module: 'test',
-        searchColumns: ['name']
+        searchColumns: ['name'],
+        ...routerOptionen
     }));
 
     return { app, statements };
@@ -220,6 +231,107 @@ test('zu niedrige Berechtigung liefert 403', async () => {
             body: JSON.stringify({ name: 'Neu' })
         });
         assert.equal(res.status, 403);
+    } finally {
+        await stop();
+    }
+});
+
+// ---------------------------------------------------------------------
+// 6) Soft-Delete (seit 27.10.2026)
+// ---------------------------------------------------------------------
+//
+// Ein Projekt liess sich bis dahin nicht loeschen: der Browser setzte
+// zwar deleted_at per PUT, aber keine Abfrage beachtete die Spalte - das
+// Projekt stand danach unveraendert in der Liste. Jetzt macht das der
+// Router, und zwar an einer Stelle.
+
+const SPALTEN_MIT_LOESCHUNG = ['id', 'name', 'is_active', 'deleted_at', 'deleted_by'];
+
+test('mit softDeleteSpalte blenden die Leseabfragen geloeschte Zeilen aus', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 7 },
+        tabelle: 'weich_lesen',
+        spalten: SPALTEN_MIT_LOESCHUNG,
+        routerOptionen: { softDeleteSpalte: 'deleted_at' }
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        await fetch(`${url}/t`);
+        await fetch(`${url}/t/1`);
+
+        const sql = nutzdatenSql(statements);
+        assert.equal(sql.length, 2);
+        for (const s of sql) {
+            assert.match(s, /"deleted_at" IS NULL/,
+                `Leseabfrage ohne Filter auf deleted_at: ${s}`);
+        }
+    } finally {
+        await stop();
+    }
+});
+
+test('DELETE setzt deleted_at und deleted_by, statt die Zeile zu entfernen', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 7 },
+        tabelle: 'weich_loeschen',
+        spalten: SPALTEN_MIT_LOESCHUNG,
+        routerOptionen: { softDeleteSpalte: 'deleted_at' }
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        const res = await fetch(`${url}/t/1`, { method: 'DELETE' });
+        assert.equal(res.status, 200);
+
+        const sql = nutzdatenSql(statements);
+        const update = statements.find((s) => s.sql.includes('UPDATE "weich_loeschen"'));
+
+        assert.ok(update, 'es wurde kein UPDATE abgesetzt');
+        assert.ok(!sql.some((s) => s.includes('DELETE FROM')),
+            'die Zeile wurde hart geloescht');
+        assert.match(update.sql, /"deleted_at" = NOW\(\)/);
+        assert.match(update.sql, /"deleted_by" = \$2/);
+        assert.deepEqual(update.values, ['1', 7]);
+
+        // Zweimal loeschen darf nicht noch einmal "erfolgreich" sein.
+        assert.match(update.sql, /"deleted_at" IS NULL/);
+    } finally {
+        await stop();
+    }
+});
+
+test('ohne deleted_by-Spalte wird nur der Zeitpunkt gesetzt', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 7 },
+        tabelle: 'weich_ohne_by',
+        spalten: ['id', 'name', 'is_active', 'deleted_at'],
+        routerOptionen: { softDeleteSpalte: 'deleted_at' }
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        await fetch(`${url}/t/1`, { method: 'DELETE' });
+
+        const update = statements.find((s) => s.sql.includes('UPDATE "weich_ohne_by"'));
+        assert.ok(update, 'es wurde kein UPDATE abgesetzt');
+        assert.doesNotMatch(update.sql, /deleted_by/);
+        assert.deepEqual(update.values, ['1']);
+    } finally {
+        await stop();
+    }
+});
+
+test('ohne die Option bleibt es beim harten DELETE', async () => {
+    const { app, statements } = baueApp({ session: { id: 7 } });
+    const { url, stop } = await starte(app);
+
+    try {
+        await fetch(`${url}/t/1`, { method: 'DELETE' });
+
+        const sql = nutzdatenSql(statements);
+        assert.ok(sql.some((s) => s.includes('DELETE FROM "testtabelle"')),
+            'ohne softDeleteSpalte muss weiterhin hart geloescht werden');
     } finally {
         await stop();
     }

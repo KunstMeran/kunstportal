@@ -1083,15 +1083,21 @@ const SupabaseDataAdapter = {
         }
     },
 
+    /**
+     * Projekt loeschen.
+     *
+     * DELETE /projects/:id setzt serverseitig deleted_at; die Listen
+     * blenden geloeschte Projekte aus (api/middleware/crud.js,
+     * softDeleteSpalte).
+     *
+     * Frueher lief das ueber softDelete(), also ein PUT mit deleted_at
+     * im Body - und schlug es fehl, fiel die Funktion auf die
+     * localStorage-Fassung zurueck und meldete Erfolg. Beides ist weg:
+     * ein Fehler ist ein Fehler und muss beim Aufrufer ankommen.
+     */
     async deleteProject(projectId) {
-        try {
-            // Soft-Delete: Projekt als gelöscht markieren statt entfernen
-            await this.softDelete('projects', projectId);
-            return true;
-        } catch (error) {
-            console.error('Fehler beim Löschen des Projekts:', error);
-            return DataManager._deleteProjectOriginal(projectId);
-        }
+        await ApiClient.deleteProject(projectId);
+        return true;
     },
 
     /**

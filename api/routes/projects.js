@@ -255,6 +255,14 @@ router.use(createCrudRouter('projects', {
     searchColumns: ['name', 'beschreibung'],
     orderBy: 'created_at DESC',
 
+    // Ein Projekt wird nie wirklich geloescht: daran haengen Budgets,
+    // Kosten und zugeordnete DATEV-Buchungen. DELETE setzt deshalb
+    // deleted_at, und die Listen blenden es aus. Bis zum 27.10.2026
+    // wurde zwar schon deleted_at gesetzt (aus dem Browser, per PUT),
+    // aber von keiner Abfrage beachtet - das Projekt stand nach dem
+    // Loeschen unveraendert in der Liste.
+    softDeleteSpalte: 'deleted_at',
+
     /**
      * Laeuft in derselben Transaktion wie das UPDATE.
      *

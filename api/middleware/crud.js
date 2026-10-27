@@ -85,8 +85,24 @@ const createCrudRouter = (tableName, options = {}) => {
         // Darf req.body veraendern; die Spaltenliste wird erst danach
         // bestimmt. Ohne Haken laeuft das UPDATE wie bisher ohne
         // Transaktion.
-        vorUpdate = null
+        vorUpdate = null,
+        // Name der Spalte fuer das Soft-Delete, z.B. 'deleted_at'.
+        //
+        // Ist sie gesetzt, gilt fuer diese Tabelle:
+        //   - GET / und GET /:id liefern geloeschte Zeilen nicht mehr aus
+        //   - DELETE /:id loescht nicht, sondern setzt die Spalte (und
+        //     <spalte ohne _at>_by, falls es sie gibt)
+        //
+        // Ohne die Option bleibt alles wie bisher: hartes DELETE und
+        // keine Filterung. Das ist Absicht - nicht jede Tabelle mit
+        // einer deleted_at-Spalte soll sie auch so benutzen.
+        softDeleteSpalte = null
     } = options;
+
+    // Bedingung, die geloeschte Zeilen ausschliesst - oder null.
+    const nichtGeloescht = softDeleteSpalte
+        ? `${quoteIdent(softDeleteSpalte)} IS NULL`
+        : null;
 
     // -----------------------------------------------------------------
     // GET /  - Liste mit Suche, Filtern und Paging
@@ -99,6 +115,8 @@ const createCrudRouter = (tableName, options = {}) => {
         try {
             const values = [];
             const conditions = [];
+
+            if (nichtGeloescht) conditions.push(nichtGeloescht);
 
             // Freitextsuche ueber die im Code definierten Suchspalten
             if (search && searchColumns.length > 0) {
@@ -142,7 +160,8 @@ const createCrudRouter = (tableName, options = {}) => {
         const pool = req.app.locals.pool;
         try {
             const result = await pool.query(
-                `SELECT ${selectColumns} FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`,
+                `SELECT ${selectColumns} FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`
+                + (nichtGeloescht ? ` AND ${nichtGeloescht}` : ''),
                 [req.params.id]
             );
             if (result.rows.length === 0) {
@@ -255,10 +274,40 @@ const createCrudRouter = (tableName, options = {}) => {
     router.delete('/:id', requireAuth, requirePermission(moduleName, 'delete'), async (req, res) => {
         const pool = req.app.locals.pool;
         try {
-            const result = await pool.query(
-                `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1 RETURNING ${selectColumns}`,
-                [req.params.id]
-            );
+            let result;
+
+            if (softDeleteSpalte) {
+                // Soft-Delete: die Zeile bleibt stehen, mit Zeitpunkt und
+                // Benutzer. Wer es war, ist bei einem Projekt mit Budget
+                // und Kosten die Frage, die hinterher gestellt wird.
+                //
+                // Die _by-Spalte gibt es nicht ueberall, deshalb wird sie
+                // gegen das Schema geprueft statt angenommen.
+                const bySpalte = softDeleteSpalte.replace(/_at$/, '_by');
+                let setzen = `${quoteIdent(softDeleteSpalte)} = NOW()`;
+                const werte = [req.params.id];
+
+                try {
+                    await pruefeSpalten(pool, tableName, [bySpalte]);
+                    werte.push(req.user.id);
+                    setzen += `, ${quoteIdent(bySpalte)} = $2`;
+                } catch (e) {
+                    // Spalte gibt es nicht - dann eben nur der Zeitpunkt.
+                }
+
+                result = await pool.query(
+                    `UPDATE ${quoteIdent(tableName)} SET ${setzen}
+                      WHERE ${quoteIdent(idColumn)} = $1 AND ${nichtGeloescht}
+                      RETURNING ${selectColumns}`,
+                    werte
+                );
+            } else {
+                result = await pool.query(
+                    `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1 RETURNING ${selectColumns}`,
+                    [req.params.id]
+                );
+            }
+
             if (result.rows.length === 0) {
                 return res.status(404).json({ error: 'Not found' });
             }
