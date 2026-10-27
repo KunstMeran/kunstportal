@@ -100,6 +100,40 @@ DB_PASSWORD="$(hole_wert DB_PASSWORD)"
 export PGPASSWORD="$DB_PASSWORD"
 PSQL=(psql -v ON_ERROR_STOP=1 -h "${DB_HOST:-localhost}" -p "${DB_PORT:-5432}" -U "$DB_USER" -d "$DB_NAME")
 
+# Gibt es die Zieltabellen ueberhaupt? Ohne diese Pruefung bricht das
+# Script weiter unten mit einem rohen psql-Fehler ab
+# ("relation shop_besitz does not exist") und sagt nicht, was zu tun
+# ist. Genau so ist es am 27.10.2026 passiert: die Migration
+# create-shop-besitz.sql war nie eingespielt.
+for TABELLE in "shop_${LISTE}" shop_fotos; do
+    VORHANDEN="$("${PSQL[@]}" -tAc "SELECT to_regclass('${TABELLE}') IS NOT NULL")"
+    if [ "$VORHANDEN" != "t" ]; then
+        cat >&2 <<HINWEIS
+[shop-import] FEHLER: die Tabelle ${TABELLE} gibt es in der Datenbank ${DB_NAME} nicht.
+
+Die passende Migration ist noch nicht eingespielt:
+
+    shop_besitz                  -> database/migrations/create-shop-besitz.sql
+    shop_kommission, shop_fotos  -> database/migrations/create-shop-listen.sql
+
+So pruefen und nachholen:
+
+    cd /var/www/kunstmeran/app/api
+    npm run migrate:status          # steht die Datei als "offen"?
+    npm run migrate
+
+Steht sie faelschlich als eingespielt (z.B. durch ein frueheres
+migrate:baseline), dann die Datei einmal von Hand einspielen - sie legt
+die Tabelle mit IF NOT EXISTS an und ist gefahrlos wiederholbar:
+
+    sudo -u postgres psql -d ${DB_NAME} -f ../database/migrations/create-shop-besitz.sql
+
+Danach dieses Script noch einmal aufrufen. Es wurde nichts veraendert.
+HINWEIS
+        exit 1
+    fi
+done
+
 VORHER="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_${LISTE}")"
 
 # --- Rueckfrage ------------------------------------------------------
