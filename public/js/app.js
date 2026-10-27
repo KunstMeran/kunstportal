@@ -6853,12 +6853,17 @@ const App = {
         }
 
         // Projekt-Filter
+        //
+        // Bis zum 27.10.2026 kam die Liste aus
+        // DataManager.getAllKunstMeranProjekte() - der alten, fest
+        // einprogrammierten Liste der Ausstellungen 2601-2607. Interne
+        // Projekte standen damit nie im Filter. Gemeldet als "bei
+        // bewegungen kann man nur nach ausstellungen filtern also da
+        // muesste man ausstellungen und intern projekte filtern
+        // koennen". Quelle ist jetzt dieselbe wie beim Zuweisen-
+        // Dropdown, der Wert dieselbe Kennung (datevId || id).
         const projektSelect = document.getElementById('rechnung-filter-projekt');
-        projektSelect.innerHTML = '<option value="">Alle Projekte</option>';
-        const projekte = DataManager.getAllKunstMeranProjekte();
-        projekte.forEach(p => {
-            projektSelect.innerHTML += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
-        });
+        projektSelect.innerHTML = this.getProjektFilterOptionsHtml();
 
         // Lieferanten-Filter (async wegen Supabase)
         const lieferantSelect = document.getElementById('rechnung-filter-lieferant');
@@ -7002,6 +7007,45 @@ const App = {
      * @param {string} kennung Wert aus projekt_id
      * @returns {Object|null}
      */
+    /**
+     * Optionen fuer den Projekt-Filter in den Bewegungen.
+     *
+     * Ausstellungen und interne Projekte getrennt in optgroups, damit
+     * man sie auseinanderhalten kann ("vielleicht nicht ein extra
+     * menuepunkt aber klar unterscheiden von einem und dem anderen").
+     * Der Wert ist die Kennung, die auch in datev_bookings.projekt_id
+     * landet - siehe getProjektOptionsHtml.
+     *
+     * @returns {string} HTML-Optionen
+     */
+    getProjektFilterOptionsHtml: function() {
+        const projekte = [...(this.cachedProjekteForRechnungen || [])].sort((a, b) => {
+            const aId = parseInt(a.datevId) || 9999;
+            const bId = parseInt(b.datevId) || 9999;
+            if (aId !== bId) return aId - bId;
+            return (a.name || '').localeCompare(b.name || '');
+        });
+
+        let html = '<option value="">Alle Projekte</option>';
+        const gruppen = [
+            ['Ausstellungen', projekte.filter(p => p.istAusstellung !== false)],
+            ['Interne Projekte', projekte.filter(p => p.istAusstellung === false)]
+        ];
+
+        for (const [titel, liste] of gruppen) {
+            if (liste.length === 0) continue;
+            html += `<optgroup label="${escapeHtml(titel)}">`;
+            for (const p of liste) {
+                const kennung = p.datevId || p.id;
+                if (kennung === null || kennung === undefined || String(kennung).trim() === '') continue;
+                const label = p.datevId ? `${p.datevId} - ${p.name || ''}` : (p.name || '');
+                html += `<option value="${escapeHtml(String(kennung))}">${escapeHtml(label)}</option>`;
+            }
+            html += '</optgroup>';
+        }
+        return html;
+    },
+
     projektZuKennung: function(kennung) {
         if (kennung === null || kennung === undefined || kennung === '') return null;
         const gesucht = String(kennung);
@@ -7201,7 +7245,17 @@ const App = {
             rechnungen = rechnungen.filter(r => r.workflowStatus === statusFilter);
         }
         if (projektFilter) {
-            rechnungen = rechnungen.filter(r => String(r.projektId) === projektFilter);
+            // Eine Buchung kann die Kostenstelle oder die UUID tragen -
+            // je nachdem, ob das Projekt zum Zeitpunkt der Zuordnung
+            // schon eine DATEV-ID hatte. Beide Kennungen treffen.
+            const gewaehltesProjekt = this.projektZuKennung(projektFilter);
+            const kennungen = gewaehltesProjekt
+                ? this.projektKennungen(gewaehltesProjekt)
+                : [String(projektFilter)];
+            rechnungen = rechnungen.filter(r =>
+                r.projektId !== null && r.projektId !== undefined
+                && kennungen.includes(String(r.projektId).trim())
+            );
         }
         if (lieferantFilter) {
             const searchTerm = lieferantFilter.toLowerCase();
