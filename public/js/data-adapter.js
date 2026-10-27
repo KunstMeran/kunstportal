@@ -386,6 +386,17 @@ const SupabaseDataAdapter = {
         DataManager._getMwstAufschluesselungOriginal = DataManager.getMwstAufschluesselung;
         DataManager.getMwstAufschluesselung = this.getMwstAufschluesselung.bind(this);
 
+        // Funktionen, die es nur in der alten localStorage-Fassung gibt
+        // (data.js) und die der Adapter bisher NICHT ueberschrieben hat.
+        // Siehe die ausfuehrliche Begruendung bei nichtImPortal() weiter
+        // unten: sie haben still in den Browser geschrieben und Erfolg
+        // gemeldet. Jetzt sagen sie, dass es nicht geht.
+        DataManager.erstelleKassenabschluss = this.erstelleKassenabschluss.bind(this);
+        DataManager.setzeAnfangsbestand = this.setzeAnfangsbestand.bind(this);
+        DataManager.importShopArtikelFromExcel = this.importShopArtikelFromExcel.bind(this);
+        DataManager.updateShopEinkauf = this.updateShopEinkauf.bind(this);
+        DataManager.getAllShopVerkaeufe = this.getAllShopVerkaeufe.bind(this);
+
         // Eintritt-Kategorien
         DataManager._getEintrittKategorienOriginal = DataManager.getEintrittKategorien;
         DataManager.getEintrittKategorien = this.getEintrittKategorien.bind(this);
@@ -4522,6 +4533,70 @@ const SupabaseDataAdapter = {
             console.error('Fehler beim Berechnen des Kassensaldos:', error);
             return { einnahmenBar: 0, einnahmenPos: 0, entnahmen: 0, einlagen: 0, anfangsbestand: 0, saldoBar: 0 };
         }
+    },
+
+    // =================================================================
+    // Funktionen, die es im Portal (noch) nicht gibt
+    // =================================================================
+    //
+    // app.html laedt data.js (die alte localStorage-Fassung) VOR dieser
+    // Datei. Dieser Adapter ueberschreibt einen Teil der Methoden, und
+    // was er nicht ueberschreibt, bleibt die localStorage-Fassung - die
+    // still in den Browser des jeweiligen Benutzers schreibt.
+    //
+    // Fuer die Funktionen hier unten war genau das der Fall. Die
+    // Oberflaeche meldete "Kassenabschluss erstellt", "n Artikel
+    // importiert", "Einkauf aktualisiert" - und nichts davon hat je den
+    // Server erreicht. Ein Kassenabschluss, den nur der eigene Browser
+    // kennt, ist schlimmer als gar keiner: man glaubt, er existiert.
+    //
+    // Deshalb melden sie jetzt einen Fehler statt Erfolg. Warum nicht
+    // gleich richtig implementieren? Weil der Unterbau nicht traegt:
+    // der Artikelverkauf scheitert serverseitig an einer falschen
+    // Spalte, shop_verkaeufe ist leer, und der Bestand wird an drei
+    // Stellen gleichzeitig gebucht. Ein funktionierender
+    // Abschluss-Knopf ueber diesen Daten waere nur die ueberzeugendere
+    // Luege. Die Befunde und die moeglichen Wege stehen in
+    // docs/SHOP_DURCHSICHT_20261027.md.
+    //
+    // Wer das hier wieder entfernt, muss vorher Abschnitt 2 jener Datei
+    // abgearbeitet haben.
+
+    /** Wirft einen Fehler mit einem Text, den man dem Benutzer zeigen kann. */
+    nichtImPortal(was) {
+        const fehler = new Error(`${was} ist im Portal noch nicht verfügbar — bitte wie bisher in der Excel erfassen.`);
+        fehler.nichtImPortal = true;
+        console.warn(`[Shop] ${was}: im Portal nicht umgesetzt, siehe docs/SHOP_DURCHSICHT_20261027.md`);
+        throw fehler;
+    },
+
+    async erstelleKassenabschluss() {
+        this.nichtImPortal('Der Kassenabschluss');
+    },
+
+    async setzeAnfangsbestand() {
+        this.nichtImPortal('Der Anfangsbestand der Kasse');
+    },
+
+    async importShopArtikelFromExcel() {
+        this.nichtImPortal('Der Excel-Import des Shop-Inventars');
+    },
+
+    async updateShopEinkauf() {
+        // Serverseitig gibt es fuer Einkaeufe nur GET, POST und DELETE.
+        this.nichtImPortal('Das Bearbeiten eines Einkaufs');
+    },
+
+    /**
+     * Alle Verkaeufe (ohne Datumsfilter) - fuer die Besucherstatistik.
+     *
+     * Die localStorage-Fassung gab hier einen leeren Speicher zurueck,
+     * die Statistik rechnete also still auf nichts. Jetzt kommen die
+     * echten Daten aus der API; dass dort derzeit wenig steht, ist ein
+     * anderes Problem (siehe Durchsicht), aber wenigstens kein falsches.
+     */
+    async getAllShopVerkaeufe() {
+        return await this.getShopVerkaeufe(null);
     },
 
     async getMwstAufschluesselung(datum) {

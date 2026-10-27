@@ -934,9 +934,7 @@ const App = {
             // Projekt-Summaries berechnen
             const summaries = projects.map(project => {
                 // DATEV-Buchungen für dieses Projekt (über datevId/Kostenstelle matchen)
-                const projektRechnungen = rechnungen.filter(r =>
-                    String(r.projektId) === String(project.datevId) && !r.isSupabaseOnly
-                );
+                const projektRechnungen = this.buchungenZuProjekt(rechnungen, project);
                 const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
 
                 // Budget aus Projekt (falls vorhanden)
@@ -1038,9 +1036,7 @@ const App = {
 
         // Projekte mit berechneten IST-Kosten anreichern
         this.allProjectsUnfiltered = projects.map(project => {
-            const projektRechnungen = rechnungen.filter(r =>
-                String(r.projektId) === String(project.datevId) && !r.isSupabaseOnly
-            );
+            const projektRechnungen = this.buchungenZuProjekt(rechnungen, project);
             const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
             const budget = project.budget || 0;
 
@@ -1479,9 +1475,7 @@ const App = {
 
             // DATEV-Buchungen für dieses Projekt laden (über datevId)
             const allRechnungen = await DataManager.getRechnungenMitStatus();
-            const projektRechnungen = allRechnungen.filter(r =>
-                String(r.projektId) === String(project.datevId) && !r.isSupabaseOnly
-            );
+            const projektRechnungen = this.buchungenZuProjekt(allRechnungen, project);
 
             // Manuelle/geplante Kosten laden
             const manuelleKosten = await DataManager.getCostsByProject(projectId);
@@ -6629,9 +6623,7 @@ const App = {
 
             // DATEV-Buchungen für Export laden
             const allRechnungen = await DataManager.getRechnungenMitStatus();
-            const projektRechnungen = allRechnungen.filter(r =>
-                String(r.projektId) === String(project.datevId) && !r.isSupabaseOnly
-            );
+            const projektRechnungen = this.buchungenZuProjekt(allRechnungen, project);
 
             // CSV erstellen
             let csv = '\ufeff'; // BOM für Excel UTF-8
@@ -6900,6 +6892,54 @@ const App = {
         }
 
         this.kostentypOptionen = optionen;
+    },
+
+    /**
+     * Die Kennungen, unter denen Buchungen zu einem Projekt stehen.
+     *
+     * datev_bookings.projekt_id ist text und enthaelt die
+     * DATEV-Kostenstelle - bei einem Projekt ohne Kostenstelle dessen
+     * UUID, denn genau das schreibt das Dropdown in der Liste
+     * (getProjektOptionsHtml: project.datevId || project.id).
+     *
+     * Leere Werte fliegen raus: sonst wuerde ein Projekt ohne
+     * Kostenstelle jede nicht zugeordnete Buchung einsammeln.
+     *
+     * @param {Object} project
+     * @returns {string[]}
+     */
+    projektKennungen: function(project) {
+        if (!project) return [];
+        return [project.datevId, project.id]
+            .map(k => (k === null || k === undefined) ? '' : String(k).trim())
+            .filter(k => k !== '');
+    },
+
+    /**
+     * Die DATEV-Buchungen eines Projekts.
+     *
+     * Verglichen wurde bis zum 27.10.2026 an fuenf Stellen nur gegen
+     * project.datevId - Dashboard, Projektliste, Projekt-Detailseite,
+     * CSV-Export und Forecast. Ein Projekt ohne Kostenstelle bekommt
+     * aber die UUID in die Buchung geschrieben. Die Zuordnung in der
+     * Liste sah also richtig aus, und ueberall sonst stand IST 0.
+     * Gemeldet als "es sind keine kosten drin bei dem projekt
+     * strukturkosten? geht das nur mit rechnungen weil hier sind
+     * zuweisungen".
+     *
+     * @param {Array} rechnungen Alle Bewegungen
+     * @param {Object} project
+     * @returns {Array}
+     */
+    buchungenZuProjekt: function(rechnungen, project) {
+        const kennungen = this.projektKennungen(project);
+        if (kennungen.length === 0) return [];
+
+        return (rechnungen || []).filter(r =>
+            !r.isSupabaseOnly
+            && r.projektId !== null && r.projektId !== undefined
+            && kennungen.includes(String(r.projektId).trim())
+        );
     },
 
     /**
@@ -19810,7 +19850,7 @@ const App = {
 
             projects.forEach(project => {
                 const budget = project.budget || 0;
-                const projektRechnungen = rechnungen.filter(r => String(r.projektId) === String(project.datevId) && !r.isSupabaseOnly);
+                const projektRechnungen = this.buchungenZuProjekt(rechnungen, project);
                 const ist = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
                 const verfuegbar = budget - ist;
                 const prozent = budget > 0 ? Math.round((ist / budget) * 100) : 0;
@@ -22332,7 +22372,7 @@ const App = {
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Einkauf konnte nicht erfasst werden', 'error');
+            this.showToast('Fehler', error.message || 'Einkauf konnte nicht erfasst werden', 'error');
         }
     },
 
@@ -22648,7 +22688,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Verknüpfen:', error);
-            this.showToast('Fehler', 'Verknüpfung fehlgeschlagen', 'error');
+            this.showToast('Fehler', error.message || 'Verknüpfung fehlgeschlagen', 'error');
         }
     },
 
@@ -23001,7 +23041,7 @@ const App = {
             await this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast('Fehler', error.message || 'Speichern fehlgeschlagen', 'error');
         }
     },
 
@@ -23034,7 +23074,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Kassenabschluss:', error);
-            this.showToast('Fehler', 'Kassenabschluss fehlgeschlagen', 'error');
+            this.showToast('Fehler', error.message || 'Kassenabschluss fehlgeschlagen', 'error');
         }
     },
 
@@ -23638,7 +23678,7 @@ const App = {
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Import:', error);
-            this.showToast('Fehler', 'Import fehlgeschlagen', 'error');
+            this.showToast('Fehler', error.message || 'Import fehlgeschlagen', 'error');
         }
     },
 
