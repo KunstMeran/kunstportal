@@ -3947,10 +3947,14 @@
                             Buchungen auf diesen Konten werden dem Projekt zugeordnet – im Zeitraum von Start- bis Enddatum.
                             % als Platzhalter: 22% trifft alle Betriebsspesen.
                         </p>
-                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem;">
-                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
-                                <input type="text" id="project-konto-eingabe" class="form-control" list="project-konten-vorschlaege" placeholder="z.B. 2212 oder 22%">
-                                <datalist id="project-konten-vorschlaege"></datalist>
+                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                            <div class="form-group" style="flex: 2 1 240px; margin-bottom: 0;">
+                                <select id="project-konto-auswahl" class="form-control">
+                                    <option value="">Konto wählen…</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="flex: 1 1 130px; margin-bottom: 0;">
+                                <input type="text" id="project-konto-eingabe" class="form-control" placeholder="oder Muster, z.B. 22%">
                             </div>
                             <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontoHinzufuegen()" data-i18n="actions.add">Hinzufügen</button>
                         </div>
@@ -7377,11 +7381,11 @@
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261027k"></script>
+    <script src="js/data-adapter.js?v=20261027m"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027k"></script>
+    <script src="js/app.js?v=20261027m"></script>
 </body>
 </html>

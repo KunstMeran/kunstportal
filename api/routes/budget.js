@@ -167,7 +167,11 @@ router.delete('/kontenplan/:id', requireAuth, requirePermission('projekte', 'del
 router.get('/konto-bezeichnungen', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('SELECT * FROM konto_bezeichnungen ORDER BY konto');
+        // ORDER BY konto: die Spalte heisst konto_nr. PostgreSQL hat das
+        // mit einem Fehler quittiert, die Route antwortete also immer
+        // mit 500 - und die Vorschlagsliste der Bilanzkonten im
+        // Projektformular blieb deshalb leer.
+        const result = await pool.query('SELECT * FROM konto_bezeichnungen ORDER BY konto_nr');
         res.json(result.rows);
     } catch (err) {
         antworteFehler(res, err, 'GET budget/konto-bezeichnungen');

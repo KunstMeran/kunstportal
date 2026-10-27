@@ -3327,26 +3327,47 @@ const App = {
     },
 
     /**
-     * Fuellt die Vorschlagsliste der Konten aus dem Kontenplan.
+     * Fuellt das Auswahlfeld der Bilanzkonten aus dem Kontenplan.
+     *
+     * Vorher war das ein Freitextfeld mit einer <datalist>. Die blieb
+     * immer leer, weil GET /budget/konto-bezeichnungen nach einer
+     * Spalte sortierte, die es nicht gibt (konto statt konto_nr) und
+     * deshalb mit 500 antwortete. Man musste die Kontonummer also
+     * auswendig wissen.
+     *
+     * Jetzt steht die Nummer mit ihrer Bezeichnung im Auswahlfeld. Das
+     * Freitextfeld daneben bleibt fuer Muster mit % ("22%" trifft alle
+     * Betriebsspesen) - die stehen in keinem Kontenplan.
      */
+    projektKontenNamen: {},
+
     befuelleProjektKontenVorschlaege: async function() {
-        const liste = document.getElementById('project-konten-vorschlaege');
-        if (!liste) return;
+        const auswahl = document.getElementById('project-konto-auswahl');
+        if (!auswahl) return;
 
         let konten = [];
         try {
             konten = await ApiClient.getKontoBezeichnungen() || [];
         } catch (error) {
             console.warn('Kontobezeichnungen nicht ladbar:', error);
+            auswahl.innerHTML = '<option value="">Kontenplan nicht ladbar – bitte Nummer eintippen</option>';
+            return;
         }
 
-        liste.innerHTML = konten
-            .filter(k => k.konto_nr)
-            .map(k => {
-                const name = k.beschreibung_de || k.beschreibung_it || '';
-                return `<option value="${escapeAttr(k.konto_nr)}">${escapeAttr(name)}</option>`;
-            })
-            .join('');
+        this.projektKontenNamen = {};
+        const zeilen = konten.filter(k => k.konto_nr);
+        zeilen.forEach(k => {
+            this.projektKontenNamen[k.konto_nr] = k.beschreibung_de || k.beschreibung_it || '';
+        });
+
+        auswahl.innerHTML = '<option value="">Konto wählen…</option>'
+            + zeilen.map(k => {
+                const name = this.projektKontenNamen[k.konto_nr];
+                const beschriftung = name ? `${k.konto_nr} – ${name}` : k.konto_nr;
+                return `<option value="${escapeAttr(k.konto_nr)}">${escapeHtml(beschriftung)}</option>`;
+            }).join('');
+
+        this.renderProjektKonten();
     },
 
     /** Zeigt die gewaehlten Konten mit Entfernen-Knopf. */
@@ -3359,21 +3380,34 @@ const App = {
             return;
         }
 
-        container.innerHTML = this.projektKonten.map((konto, index) => `
+        container.innerHTML = this.projektKonten.map((konto, index) => {
+            // Nach dem Hinzufuegen soll man noch sehen, was 2212 war.
+            const name = this.projektKontenNamen[konto] || '';
+            return `
             <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: white; border: 1px solid #c8e6c9; border-radius: 12px; padding: 0.1rem 0.5rem; margin: 0 0.25rem 0.25rem 0;">
                 <span style="font-family: monospace;">${escapeHtml(konto)}</span>
+                ${name ? `<span style="color: #555;">${escapeHtml(name)}</span>` : ''}
                 <button type="button" class="btn btn-sm"
                         style="padding: 0; background: transparent; border: none; cursor: pointer; color: #c62828; line-height: 1;"
                         onclick="App.projektKontoEntfernen(${index})"
                         title="Konto entfernen">&times;</button>
-            </span>`).join('');
+            </span>`;
+        }).join('');
     },
 
-    /** Konto aus dem Eingabefeld zur Auswahl hinzufuegen. */
+    /**
+     * Konto zur Auswahl hinzufuegen - aus dem Auswahlfeld oder, fuer
+     * Muster wie "22%", aus dem Freitextfeld daneben.
+     */
     projektKontoHinzufuegen: function() {
+        const auswahl = document.getElementById('project-konto-auswahl');
         const feld = document.getElementById('project-konto-eingabe');
-        const konto = (feld?.value || '').trim();
-        if (!konto) return;
+        const konto = ((auswahl?.value || '') || (feld?.value || '')).trim();
+        if (!konto) {
+            this.showToast('warning', 'Nichts gewählt',
+                'Bitte ein Konto auswählen oder ein Muster eintippen.');
+            return;
+        }
 
         if (/^%+$/.test(konto)) {
             this.showToast('error', 'Zu weit',
@@ -3387,7 +3421,8 @@ const App = {
 
         this.projektKonten.push(konto);
         this.projektKonten.sort((a, b) => a.localeCompare(b, 'de'));
-        feld.value = '';
+        if (auswahl) auswahl.value = '';
+        if (feld) feld.value = '';
         this.renderProjektKonten();
     },
 

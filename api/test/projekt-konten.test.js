@@ -189,10 +189,16 @@ test('ohne Konten sagt die Liste, dass nichts zugeordnet wird', () => {
     assert.match(felder['project-konten-liste'].innerHTML, /keine Konten/i);
 });
 
-test('das Formular hat Eingabe, Vorschlagsliste und Zuordnen-Knopf', () => {
+test('das Formular hat Auswahlfeld, Musterfeld und Zuordnen-Knopf', () => {
+    // Bis 27.10.2026 war hier ein Freitextfeld mit einer <datalist>.
+    // Die blieb immer leer, weil die Route dahinter mit 500 antwortete
+    // (ORDER BY auf eine Spalte, die es nicht gibt). Jetzt steht die
+    // Nummer mit Bezeichnung in einem Auswahlfeld; das Freitextfeld
+    // daneben ist nur noch fuer Muster wie "22%".
     const html = fs.readFileSync(APP_HTML, 'utf8');
     assert.match(html, /id="project-konten-block"/);
-    assert.match(html, /id="project-konto-eingabe"[^>]*list="project-konten-vorschlaege"/);
+    assert.match(html, /<select id="project-konto-auswahl"/);
+    assert.match(html, /id="project-konto-eingabe"[^>]*placeholder="oder Muster/);
     assert.match(html, /App\.projektKontenZuordnen\(\)/);
     assert.match(html, /onchange="App\.projektArtGewechselt\(\)"/);
 });
