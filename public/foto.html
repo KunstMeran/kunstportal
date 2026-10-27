@@ -5,18 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0A0A0A">
 <title>Fotos – Kunst Meran</title>
-<link rel="stylesheet" href="css/tokens.css?v=20261027f">
+<link rel="stylesheet" href="css/tokens.css?v=20261027r">
 <style>
 /* =====================================================================
    Fotodokumentation am Handy
    ---------------------------------------------------------------------
-   Eigene Seite statt eines Tabs in app.html: app.js ist 1,1 MB und baut
-   eine Excel-Tabelle mit 20 Spalten nach - am Handy weder ladbar noch
-   bedienbar. Hier gibt es genau einen Weg: Objekt suchen, antippen,
-   Foto aufnehmen. Sonst nichts.
+   Drei Schritte, mehr nicht:
+     1. Produkt auswaehlen
+     2. Foto aufnehmen
+     3. ansehen und bestaetigen
 
-   Alles in einer Datei ausser den Farbtokens, damit die Seite mit einem
-   Request steht.
+   Die erste Fassung (27.10.2026 vormittags) hatte Filterchips, einen
+   Trefferzaehler, zwei gleichwertige Knoepfe (Kamera / Galerie) und
+   lud sofort hoch, ohne das Bild zu zeigen. Rueckmeldung: "ist leider
+   nicht so angenehm". Jetzt ein Weg, ein Hauptknopf, und vor dem
+   Hochladen sieht man, was man hochlaedt.
+
+   Eigene Seite statt eines Tabs in app.html: app.js ist 1,1 MB und
+   baut eine Tabelle mit 18 Spalten nach - am Handy weder ladbar noch
+   bedienbar. Alles in einer Datei ausser den Farbtokens, damit die
+   Seite mit einem Request steht.
    ===================================================================== */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
@@ -26,7 +34,6 @@ body {
     color: var(--c-ink, #0A0A0A);
     font-size: 16px;               /* nicht kleiner: iOS zoomt sonst bei Fokus */
     line-height: 1.4;
-    padding-bottom: env(safe-area-inset-bottom);
 }
 .kopf {
     position: sticky; top: 0; z-index: 10;
@@ -34,69 +41,78 @@ body {
     padding: calc(env(safe-area-inset-top) + 10px) 14px 10px;
     display: flex; align-items: center; gap: 10px;
 }
-.kopf h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1; }
-.kopf .wer { font-size: 12px; opacity: .65; }
+.kopf h1 { font-size: 17px; font-weight: 600; margin: 0; flex: 1;
+           overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .zurueck {
     background: none; border: 0; color: #fff; padding: 6px; margin: -6px 0 -6px -6px;
     display: flex; align-items: center; cursor: pointer;
 }
-.suchzeile { position: sticky; top: 0; z-index: 9; background: var(--c-surface, #F2F1EF); padding: 10px 14px 0; }
+
+/* ---------- 1. Produkt auswaehlen ---------- */
+.suchzeile { padding: 12px 14px 0; }
 .suchfeld { position: relative; }
 .suchfeld svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); opacity: .45; }
 input[type="search"] {
-    width: 100%; font: inherit; padding: 12px 14px 12px 40px;
+    width: 100%; font: inherit; padding: 13px 14px 13px 40px;
     border: 1px solid var(--c-line, #E6E5E2); border-radius: var(--r-pill, 999px);
     background: var(--c-card, #fff); color: inherit; -webkit-appearance: none;
 }
-.filter { display: flex; gap: 8px; padding: 10px 14px 4px; }
-.chip {
-    font: inherit; font-size: 14px; padding: 7px 14px; cursor: pointer;
-    border: 1px solid var(--c-line, #E6E5E2); border-radius: var(--r-pill, 999px);
-    background: var(--c-card, #fff); color: var(--c-graphit, #454545);
-}
-.chip[aria-pressed="true"] { background: var(--c-ink, #0A0A0A); border-color: var(--c-ink, #0A0A0A); color: #fff; }
-.zaehler { padding: 6px 14px 2px; font-size: 12px; color: var(--c-ring, #808080); }
-
-.liste { list-style: none; margin: 0; padding: 0 0 24px; }
-.liste li { border-bottom: 1px solid var(--c-line, #E6E5E2); background: var(--c-card, #fff); }
+.liste { list-style: none; margin: 12px 0 0; padding: 0 0 32px; }
+.liste li { border-top: 1px solid var(--c-line, #E6E5E2); background: var(--c-card, #fff); }
+.liste li:last-child { border-bottom: 1px solid var(--c-line, #E6E5E2); }
 .eintrag {
     width: 100%; text-align: left; font: inherit; cursor: pointer;
     background: none; border: 0; padding: 12px 14px;
-    display: flex; align-items: center; gap: 12px; min-height: 64px;
+    display: flex; align-items: center; gap: 12px; min-height: 66px;
 }
 .eintrag:active { background: var(--c-surface, #F2F1EF); }
 .vorschau {
-    width: 48px; height: 48px; flex: 0 0 48px; border-radius: var(--r-card, 6px);
+    width: 46px; height: 46px; flex: 0 0 46px; border-radius: var(--r-card, 6px);
     background: var(--c-surface, #F2F1EF) center/cover no-repeat;
     display: flex; align-items: center; justify-content: center; color: var(--c-ring, #808080);
 }
 .eintrag .text { flex: 1; min-width: 0; }
 .eintrag .titel { font-weight: 600; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .eintrag .unter { font-size: 13px; color: var(--c-graphit, #454545); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.anzahl {
-    font-size: 12px; font-variant-numeric: tabular-nums; color: var(--c-graphit, #454545);
-    background: var(--c-surface, #F2F1EF); border-radius: var(--r-pill, 999px); padding: 3px 9px;
-}
-.anzahl.leer { color: var(--c-ring, #808080); background: none; border: 1px dashed var(--c-line, #E6E5E2); }
+.anzahl { font-size: 12px; color: var(--c-graphit, #454545);
+          background: var(--c-surface, #F2F1EF); border-radius: var(--r-pill, 999px); padding: 3px 9px; }
+.hinweis { padding: 10px 14px 0; font-size: 13px; color: var(--c-ring, #808080); }
 
-/* ---------- Detail ---------- */
-.detail { padding: 16px 14px 32px; }
-.detail h2 { font-size: 20px; margin: 0 0 4px; }
-.detail .meta { color: var(--c-graphit, #454545); font-size: 14px; margin: 0 0 20px; }
-.fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin-bottom: 22px; }
-.fotos img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--r-card, 6px); background: var(--c-surface, #F2F1EF); }
-.keine { color: var(--c-ring, #808080); font-size: 14px; margin-bottom: 22px; }
+/* ---------- 2. Foto aufnehmen ---------- */
+.produkt { padding: 18px 14px 14px; }
+.produkt h2 { font-size: 20px; margin: 0 0 4px; }
+.produkt .meta { color: var(--c-graphit, #454545); font-size: 14px; margin: 0; }
+.schon-da { display: flex; gap: 8px; padding: 0 14px; overflow-x: auto; }
+.schon-da img { width: 72px; height: 72px; flex: 0 0 72px; object-fit: cover;
+                border-radius: var(--r-card, 6px); background: var(--c-surface, #F2F1EF); }
+.schon-da-titel { padding: 18px 14px 8px; font-size: 12px; letter-spacing: .04em;
+                  text-transform: uppercase; color: var(--c-ring, #808080); }
+
 .knopf {
-    width: 100%; font: inherit; font-weight: 600; cursor: pointer;
-    padding: 16px; margin-bottom: 10px; border-radius: var(--r-card, 6px);
+    width: 100%; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;
+    padding: 18px; border-radius: var(--r-card, 6px);
     display: flex; align-items: center; justify-content: center; gap: 10px;
     background: var(--c-ink, #0A0A0A); color: #fff; border: 1px solid var(--c-ink, #0A0A0A);
 }
-.knopf.zweit { background: var(--c-card, #fff); color: var(--c-ink, #0A0A0A); border-color: var(--c-line, #E6E5E2); }
+.knopf.zweit { background: var(--c-card, #fff); color: var(--c-ink, #0A0A0A); border-color: var(--c-line, #E6E5E2); font-size: 16px; padding: 14px; }
 .knopf[disabled] { opacity: .5; cursor: default; }
+.knopf-zeile { padding: 18px 14px calc(env(safe-area-inset-bottom) + 18px); }
+.knopf-zeile .knopf + .knopf { margin-top: 10px; }
+.galerie-link {
+    display: block; width: 100%; text-align: center; margin-top: 14px;
+    background: none; border: 0; font: inherit; font-size: 15px;
+    color: var(--c-graphit, #454545); text-decoration: underline; cursor: pointer; padding: 6px;
+}
+
+/* ---------- 3. Bestaetigen ---------- */
+/* Feste Hoehe statt flex:1 - mit flex:1 wuchs das Bild ueber den
+   Bildschirm hinaus und schob "Verwerfen" nach unten aus dem Sichtfeld. */
+.pruefen-bild { height: 52vh; background: #000; display: flex; align-items: center; justify-content: center; }
+.pruefen-bild img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.pruefen-text { padding: 14px 14px 0; font-size: 14px; color: var(--c-graphit, #454545); text-align: center; }
 
 /* ---------- Meldungen ---------- */
-.meldung { margin: 0 14px 12px; padding: 12px 14px; border-radius: var(--r-card, 6px); font-size: 14px; display: flex; gap: 10px; align-items: flex-start; }
+.meldung { margin: 12px 14px 0; padding: 12px 14px; border-radius: var(--r-card, 6px); font-size: 14px; }
 .meldung.ok   { background: #E8F0EC; color: var(--c-success, #2F6B4F); }
 .meldung.weg  { background: #F6EDDF; color: var(--c-warning, #B0741A); }
 .meldung.fehl { background: #F6E7E6; color: var(--c-error, #A33028); }
@@ -107,58 +123,65 @@ input[type="search"] {
 <body>
 
 <header class="kopf">
-    <button type="button" id="zurueck" class="zurueck verborgen" aria-label="Zurück zur Liste">
+    <button type="button" id="zurueck" class="zurueck verborgen" aria-label="Zurück">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
     </button>
-    <h1 id="titel">Fotodokumentation</h1>
-    <span class="wer" id="wer"></span>
+    <h1 id="titel">Foto hinzufügen</h1>
 </header>
 
 <div id="meldung" class="meldung verborgen" role="status" aria-live="polite"></div>
 
-<!-- Ansicht 1: Liste -->
-<main id="ansicht-liste">
+<!-- 1. Produkt auswählen -->
+<main id="schritt-produkt">
     <div class="suchzeile">
         <div class="suchfeld">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-            <input type="search" id="suche" placeholder="Objekt, Künstler*in, Hersteller*in…" autocomplete="off" enterkeyhint="search">
+            <input type="search" id="suche" placeholder="Produkt suchen…" autocomplete="off" enterkeyhint="search">
         </div>
     </div>
-    <div class="filter" role="group" aria-label="Liste wählen">
-        <button type="button" class="chip" data-liste="" aria-pressed="true">Alle</button>
-        <button type="button" class="chip" data-liste="kommission" aria-pressed="false">Kommission</button>
-        <button type="button" class="chip" data-liste="besitz" aria-pressed="false">Besitz</button>
-    </div>
-    <p class="zaehler" id="zaehler"></p>
+    <p class="hinweis" id="hinweis"></p>
     <ul class="liste" id="liste"></ul>
-    <p class="laedt" id="laedt">Liste wird geladen…</p>
+    <p class="laedt" id="laedt">Produkte werden geladen…</p>
 </main>
 
-<!-- Ansicht 2: ein Objekt -->
-<main id="ansicht-detail" class="verborgen">
-    <div class="detail">
-        <h2 id="d-titel"></h2>
-        <p class="meta" id="d-meta"></p>
-        <div class="fotos" id="d-fotos"></div>
-        <p class="keine verborgen" id="d-keine">Noch kein Foto zu diesem Objekt.</p>
+<!-- 2. Foto aufnehmen -->
+<main id="schritt-foto" class="verborgen">
+    <div class="produkt">
+        <h2 id="p-titel"></h2>
+        <p class="meta" id="p-meta"></p>
+    </div>
+    <div id="p-schon-da-titel" class="schon-da-titel verborgen">Schon vorhanden</div>
+    <div class="schon-da" id="p-schon-da"></div>
+    <div class="knopf-zeile">
         <button type="button" class="knopf" id="knopf-kamera">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.2-1.8A1 1 0 0 1 9.5 4h5a1 1 0 0 1 .8.4L16.5 6H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.2-1.8A1 1 0 0 1 9.5 4h5a1 1 0 0 1 .8.4L16.5 6H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>
             Foto aufnehmen
         </button>
-        <button type="button" class="knopf zweit" id="knopf-galerie">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 16l-5-5-5 5-2-2-6 5"/></svg>
-            Aus der Galerie wählen
-        </button>
+        <button type="button" class="galerie-link" id="knopf-galerie">aus der Galerie wählen</button>
     </div>
 </main>
 
-<!-- Zwei getrennte Felder: capture="environment" oeffnet direkt die Kamera,
-     ohne das Attribut kommt die Galerie. Ein Feld mit umgeschaltetem
-     Attribut merkt sich den alten Zustand auf manchen Androids. -->
-<input type="file" id="feld-kamera"  accept="image/*" capture="environment" multiple class="verborgen">
+<!-- 3. Ansehen und bestätigen -->
+<main id="schritt-pruefen" class="verborgen">
+    <div class="pruefen-bild"><img id="pruef-bild" alt=""></div>
+    <p class="pruefen-text" id="pruef-text"></p>
+    <div class="knopf-zeile">
+        <button type="button" class="knopf" id="knopf-hochladen">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5 5L20 6.5"/></svg>
+            <span id="knopf-hochladen-text">Hochladen</span>
+        </button>
+        <button type="button" class="knopf zweit" id="knopf-nochmal">Verwerfen</button>
+    </div>
+</main>
+
+<!-- Zwei getrennte Felder: capture="environment" oeffnet direkt die
+     Kamera, ohne das Attribut kommt die Galerie. Ein Feld mit
+     umgeschaltetem Attribut merkt sich den alten Zustand auf manchen
+     Androids. -->
+<input type="file" id="feld-kamera"  accept="image/*" capture="environment" class="verborgen">
 <input type="file" id="feld-galerie" accept="image/*" multiple class="verborgen">
 
-<script src="js/config.js?v=20261027f"></script>
+<script src="js/config.js?v=20261027r"></script>
 <script>
 (function () {
     'use strict';
@@ -168,8 +191,9 @@ input[type="search"] {
     var MAX_PX = 1600, QUALITAET = 0.82;
 
     var alle = [];          // alle Eintraege aus /shop-listen/fotoliste
-    var gewaehlt = null;    // der Eintrag in der Detailansicht
-    var filterListe = '';
+    var gewaehlt = null;    // das Produkt
+    var wartend = [];       // verkleinerte Fotos, die auf das Bestaetigen warten
+    var vorschauUrl = null;
     var darfSchreiben = true;
 
     var el = function (id) { return document.getElementById(id); };
@@ -183,7 +207,7 @@ input[type="search"] {
         var m = el('meldung');
         m.className = 'meldung ' + art;
         m.textContent = text;
-        if (art === 'ok') { setTimeout(function () { m.classList.add('verborgen'); }, 3500); }
+        if (art === 'ok') { setTimeout(function () { m.classList.add('verborgen'); }, 3000); }
     }
     function meldungWeg() { el('meldung').classList.add('verborgen'); }
 
@@ -198,14 +222,24 @@ input[type="search"] {
     }
     function zumLogin() { window.location.href = 'index.html?weiter=foto.html'; }
 
+    // ---------- Schritte ----------
+    function zeige(schritt) {
+        ['produkt', 'foto', 'pruefen'].forEach(function (s) {
+            el('schritt-' + s).classList.toggle('verborgen', s !== schritt);
+        });
+        el('zurueck').classList.toggle('verborgen', schritt === 'produkt');
+        el('titel').textContent = schritt === 'produkt' ? 'Foto hinzufügen'
+            : (schritt === 'foto' ? (gewaehlt ? gewaehlt.objekt || 'Produkt' : 'Produkt') : 'Passt das?');
+        window.scrollTo(0, 0);
+    }
+
     // ---------- Start ----------
     async function start() {
         var sitzung;
         try { sitzung = await hole('/auth/session'); }
-        catch (e) { return; }                      // hole() hat schon weitergeleitet
+        catch (e) { return; }
         if (!sitzung || !sitzung.user) { return zumLogin(); }
 
-        el('wer').textContent = sitzung.user.name || sitzung.user.email || '';
         var recht = (sitzung.user.permissions || {}).access_einnahmen;
         darfSchreiben = (recht === undefined || recht === 'write' || recht === 'delete');
         if (!darfSchreiben) {
@@ -216,48 +250,45 @@ input[type="search"] {
             alle = await hole('/shop-listen/fotoliste');
         } catch (e) {
             el('laedt').textContent = '';
-            return melde('fehl', 'Liste konnte nicht geladen werden: ' + e.message);
+            return melde('fehl', 'Produkte konnten nicht geladen werden: ' + e.message);
         }
         el('laedt').classList.add('verborgen');
         zeichneListe();
     }
 
-    // ---------- Liste ----------
-    function passt(eintrag, begriffe) {
-        if (filterListe && eintrag.liste !== filterListe) { return false; }
-        if (!begriffe.length) { return true; }
-        var heuhaufen = ((eintrag.objekt || '') + ' ' + (eintrag.person || '') + ' ' + (eintrag.zusatz || '')).toLowerCase();
-        // Alle Wörter müssen vorkommen, Reihenfolge egal ("holz anja" findet "Tasche – Höller Anja")
-        return begriffe.every(function (w) { return heuhaufen.indexOf(w) !== -1; });
-    }
-
+    // ---------- 1. Produkt ----------
     function zeichneListe() {
         var begriffe = el('suche').value.toLowerCase().split(/\s+/).filter(Boolean);
-        var treffer = alle.filter(function (e) { return passt(e, begriffe); });
+        var treffer = alle.filter(function (e) {
+            if (!begriffe.length) { return true; }
+            var heu = ((e.objekt || '') + ' ' + (e.person || '') + ' ' + (e.zusatz || '')).toLowerCase();
+            // Alle Woerter muessen vorkommen, Reihenfolge egal.
+            return begriffe.every(function (w) { return heu.indexOf(w) !== -1; });
+        });
 
-        el('zaehler').textContent = treffer.length === alle.length
-            ? alle.length + ' Objekte'
-            : treffer.length + ' von ' + alle.length + ' Objekten';
+        // Ohne Suche nicht alle 500 Zeilen aufbauen - das Handy scrollt
+        // sonst durch eine Liste, in der man nichts findet.
+        var zeige = treffer.slice(0, 150);
+        el('hinweis').textContent = begriffe.length
+            ? (treffer.length ? '' : 'Nichts gefunden.')
+            : 'Tippe oben, um zu suchen – oder scrolle.';
+        if (treffer.length > zeige.length) {
+            el('hinweis').textContent = 'Viele Treffer – bitte weiter eingrenzen.';
+        }
 
-        // Lange Listen am Handy: erst die ersten 200, der Rest beim Scrollen
-        // waere mehr Technik als Nutzen - die Suche steht ja oben.
-        var zeige = treffer.slice(0, 200);
         el('liste').innerHTML = zeige.map(function (e, i) {
             var erstes = (e.fotos && e.fotos[0]) ? STORAGE + '/' + e.fotos[0].pfad : null;
             var anzahl = (e.fotos || []).length;
-            var untertitel = [e.person, e.zusatz].filter(Boolean).join(' · ');
+            var unter = [e.person, e.zusatz].filter(Boolean).join(' · ');
             return '<li><button type="button" class="eintrag" data-i="' + i + '">'
                 + '<span class="vorschau"' + (erstes ? ' style="background-image:url(' + escape(erstes) + ')"' : '') + '>'
                 + (erstes ? '' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M21 16l-5-5-5 5-2-2-6 5"/></svg>')
                 + '</span>'
                 + '<span class="text"><span class="titel">' + escape(e.objekt || 'ohne Namen') + '</span>'
-                + '<span class="unter">' + escape(untertitel) + '</span></span>'
-                + '<span class="anzahl' + (anzahl ? '' : ' leer') + '">' + (anzahl || '–') + '</span>'
+                + '<span class="unter">' + escape(unter) + '</span></span>'
+                + (anzahl ? '<span class="anzahl">' + anzahl + '</span>' : '')
                 + '</button></li>';
         }).join('');
-        if (treffer.length > zeige.length) {
-            el('zaehler').textContent += ' · die ersten ' + zeige.length + ' werden gezeigt, bitte weiter eingrenzen';
-        }
         el('liste').dataset.ids = JSON.stringify(zeige.map(function (e) { return e.liste + ':' + e.id; }));
     }
 
@@ -267,59 +298,52 @@ input[type="search"] {
         var ids = JSON.parse(el('liste').dataset.ids || '[]');
         var schluessel = ids[Number(knopf.dataset.i)];
         var eintrag = alle.find(function (e) { return e.liste + ':' + e.id === schluessel; });
-        if (eintrag) { zeigeDetail(eintrag); }
+        if (eintrag) { waehleProdukt(eintrag); }
     });
-
     el('suche').addEventListener('input', zeichneListe);
-    Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (chip) {
-        chip.addEventListener('click', function () {
-            filterListe = chip.dataset.liste;
-            Array.prototype.forEach.call(document.querySelectorAll('.chip'), function (c) {
-                c.setAttribute('aria-pressed', String(c === chip));
-            });
-            zeichneListe();
-        });
-    });
 
-    // ---------- Detail ----------
-    function zeigeDetail(eintrag) {
+    // ---------- 2. Foto aufnehmen ----------
+    function waehleProdukt(eintrag) {
         gewaehlt = eintrag;
         meldungWeg();
-        el('d-titel').textContent = eintrag.objekt || 'ohne Namen';
-        el('d-meta').textContent = [eintrag.person, eintrag.zusatz,
-            eintrag.liste === 'besitz' ? 'Besitz' : 'Kommission'].filter(Boolean).join(' · ');
-        zeichneFotos();
+        el('p-titel').textContent = eintrag.objekt || 'ohne Namen';
+        // Der Listenname nur, wenn er nicht ohnehin im Zusatz steckt:
+        // bei Kommission heisst das Blatt "2026 Bestand auf Kommission",
+        // sonst stuende "Kommission" zweimal in derselben Zeile.
+        var listenName = eintrag.liste === 'besitz' ? 'Besitz' : 'Kommission';
+        var zusatz = eintrag.zusatz || '';
+        var teile = [eintrag.person, zusatz];
+        if (zusatz.toLowerCase().indexOf(listenName.toLowerCase()) === -1) { teile.push(listenName); }
+        el('p-meta').textContent = teile.filter(Boolean).join(' · ');
+        zeichneSchonDa();
         el('knopf-kamera').disabled = !darfSchreiben;
-        el('knopf-galerie').disabled = !darfSchreiben;
-        el('ansicht-liste').classList.add('verborgen');
-        el('ansicht-detail').classList.remove('verborgen');
-        el('zurueck').classList.remove('verborgen');
-        el('titel').textContent = 'Objekt';
-        window.scrollTo(0, 0);
+        el('knopf-galerie').classList.toggle('verborgen', !darfSchreiben);
+        zeige('foto');
     }
 
-    function zeichneFotos() {
-        var fotos = gewaehlt.fotos || [];
-        el('d-fotos').innerHTML = fotos.map(function (f) {
+    function zeichneSchonDa() {
+        var fotos = (gewaehlt && gewaehlt.fotos) || [];
+        el('p-schon-da').innerHTML = fotos.map(function (f) {
             return '<img src="' + escape(STORAGE + '/' + f.pfad) + '" alt="" loading="lazy">';
         }).join('');
-        el('d-keine').classList.toggle('verborgen', fotos.length > 0);
+        el('p-schon-da-titel').classList.toggle('verborgen', fotos.length === 0);
     }
 
-    function zurueckZurListe() {
-        gewaehlt = null;
-        el('ansicht-detail').classList.add('verborgen');
-        el('ansicht-liste').classList.remove('verborgen');
-        el('zurueck').classList.add('verborgen');
-        el('titel').textContent = 'Fotodokumentation';
-        zeichneListe();
+    function haengeAn(knopfId, feldId) {
+        var feld = el(feldId);
+        el(knopfId).addEventListener('click', function () { feld.value = ''; feld.click(); });
+        feld.addEventListener('change', function () {
+            var dateien = Array.prototype.slice.call(feld.files);
+            if (dateien.length) { zumPruefen(dateien); }
+        });
     }
-    el('zurueck').addEventListener('click', zurueckZurListe);
+    haengeAn('knopf-kamera', 'feld-kamera');
+    haengeAn('knopf-galerie', 'feld-galerie');
 
-    // ---------- Foto verkleinern ----------
-    // Ein Handyfoto hat 3-5 MB. Verkleinert sind es rund 300 KB - das ist
-    // im Shop-WLAN der Unterschied zwischen "geht" und "bricht ab", und
-    // die Aufloesung reicht fuer die Dokumentation allemal.
+    // ---------- Verkleinern ----------
+    // Ein Handyfoto hat 3-5 MB, verkleinert rund 300 KB. Im Shop-WLAN
+    // ist das der Unterschied zwischen "geht" und "bricht ab", und die
+    // Aufloesung reicht fuer die Dokumentation allemal.
     function verkleinere(datei) {
         return new Promise(function (fertig, scheitert) {
             var bild = new Image();
@@ -332,8 +356,8 @@ input[type="search"] {
                 leinwand.height = Math.round(bild.height * faktor);
                 leinwand.getContext('2d').drawImage(bild, 0, 0, leinwand.width, leinwand.height);
                 leinwand.toBlob(function (blob) {
-                    // Scheitert das Verkleinern, lieber das Original hochladen
-                    // als gar nichts - das Limit im Backend sind 15 MB.
+                    // Scheitert das Verkleinern, lieber das Original -
+                    // das Limit im Backend sind 15 MB.
                     fertig(blob || datei);
                 }, 'image/jpeg', QUALITAET);
             };
@@ -342,45 +366,88 @@ input[type="search"] {
         });
     }
 
-    // ---------- Hochladen ----------
-    async function ladeHoch(dateien) {
-        if (!gewaehlt || !dateien.length) { return; }
-        var ziel = gewaehlt;                      // festhalten: der Benutzer kann zurueckblaettern
-        var ok = 0;
-        el('knopf-kamera').disabled = true;
-        el('knopf-galerie').disabled = true;
+    // ---------- 3. Ansehen und bestätigen ----------
+    async function zumPruefen(dateien) {
+        meldungWeg();
+        melde('weg', dateien.length > 1 ? 'Fotos werden vorbereitet…' : 'Foto wird vorbereitet…');
+        try {
+            wartend = [];
+            for (var i = 0; i < dateien.length; i++) {
+                wartend.push({
+                    blob: await verkleinere(dateien[i]),
+                    name: (dateien[i].name || 'foto').replace(/\.[^.]+$/, '') + '.jpg'
+                });
+            }
+        } catch (e) {
+            return melde('fehl', 'Foto konnte nicht gelesen werden: ' + e.message);
+        }
+        meldungWeg();
 
-        for (var i = 0; i < dateien.length; i++) {
-            melde('weg', 'Foto ' + (i + 1) + ' von ' + dateien.length + ' wird hochgeladen…');
+        if (vorschauUrl) { URL.revokeObjectURL(vorschauUrl); }
+        vorschauUrl = URL.createObjectURL(wartend[0].blob);
+        el('pruef-bild').src = vorschauUrl;
+        el('pruef-text').textContent = wartend.length > 1
+            ? wartend.length + ' Fotos für „' + (gewaehlt.objekt || '') + '“'
+            : 'für „' + (gewaehlt.objekt || '') + '“';
+        el('knopf-hochladen-text').textContent = wartend.length > 1
+            ? wartend.length + ' Fotos hochladen' : 'Hochladen';
+        el('knopf-hochladen').disabled = false;
+        el('knopf-nochmal').disabled = false;
+        zeige('pruefen');
+    }
+
+    el('knopf-nochmal').addEventListener('click', function () {
+        wartend = [];
+        zeige('foto');
+    });
+
+    el('knopf-hochladen').addEventListener('click', async function () {
+        if (!gewaehlt || !wartend.length) { return; }
+        var ziel = gewaehlt;                 // festhalten: der Benutzer kann zurueckblaettern
+        var ok = 0;
+        el('knopf-hochladen').disabled = true;
+        el('knopf-nochmal').disabled = true;
+
+        for (var i = 0; i < wartend.length; i++) {
+            el('knopf-hochladen-text').textContent = wartend.length > 1
+                ? ('Lädt… ' + (i + 1) + ' von ' + wartend.length) : 'Lädt…';
             try {
-                var blob = await verkleinere(dateien[i]);
                 var formular = new FormData();
-                formular.append('foto', blob, (dateien[i].name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
+                formular.append('foto', wartend[i].blob, wartend[i].name);
                 var neu = await hole('/shop-listen/fotos/' + ziel.liste + '/' + ziel.id,
                     { method: 'POST', body: formular });
                 ziel.fotos = (ziel.fotos || []).concat([{ id: neu.id, pfad: neu.pfad }]);
                 ok++;
-                if (gewaehlt === ziel) { zeichneFotos(); }
             } catch (e) {
                 melde('fehl', 'Foto ' + (i + 1) + ': ' + e.message);
                 break;
             }
         }
-        el('knopf-kamera').disabled = !darfSchreiben;
-        el('knopf-galerie').disabled = !darfSchreiben;
-        if (ok) { melde('ok', ok === 1 ? 'Foto gespeichert.' : ok + ' Fotos gespeichert.'); }
-    }
 
-    function haengeAn(knopfId, feldId) {
-        var feld = el(feldId);
-        el(knopfId).addEventListener('click', function () { feld.value = ''; feld.click(); });
-        feld.addEventListener('change', function () { ladeHoch(Array.prototype.slice.call(feld.files)); });
-    }
-    haengeAn('knopf-kamera', 'feld-kamera');
-    haengeAn('knopf-galerie', 'feld-galerie');
+        wartend = [];
+        el('knopf-hochladen').disabled = false;
+        el('knopf-nochmal').disabled = false;
+        el('knopf-hochladen-text').textContent = 'Hochladen';
 
-    // Zurück-Taste des Handys schliesst erst das Objekt, dann die Seite
-    window.addEventListener('popstate', function () { if (gewaehlt) { zurueckZurListe(); } });
+        if (ok) {
+            if (gewaehlt === ziel) { zeichneSchonDa(); }
+            melde('ok', ok === 1 ? 'Foto gespeichert.' : ok + ' Fotos gespeichert.');
+            zeichneListe();
+            zeige('foto');
+        }
+    });
+
+    // ---------- Zurück ----------
+    el('zurueck').addEventListener('click', function () {
+        if (!el('schritt-pruefen').classList.contains('verborgen')) {
+            wartend = [];
+            return zeige('foto');
+        }
+        gewaehlt = null;
+        meldungWeg();
+        zeige('produkt');
+    });
+    window.addEventListener('popstate', function () { el('zurueck').click(); });
 
     start();
 })();

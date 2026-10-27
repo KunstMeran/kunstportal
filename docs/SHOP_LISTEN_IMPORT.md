@@ -139,10 +139,18 @@ der jeweilige Ordner noch nicht eingespielt.
 
 `https://portal.kunstmeranoarte.org/foto.html`
 
-Eine eigene, bewusst karge Seite neben der Hauptanwendung: Objekt
-suchen, antippen, Foto aufnehmen. Mehr kann sie nicht, und das ist der
-Punkt — im Shop steht man mit dem Handy in der Hand und will nicht
-durch eine 20-spaltige Excel-Tabelle scrollen.
+Eine eigene, bewusst karge Seite neben der Hauptanwendung. **Drei
+Schritte, mehr nicht:**
+
+1. **Produkt auswählen** — ein Suchfeld, eine Liste, sonst nichts.
+2. **Foto aufnehmen** — ein Hauptknopf; die Galerie ist ein Link
+   darunter, kein gleichwertiger zweiter Weg.
+3. **Ansehen und bestätigen** — das Bild groß, darunter „Hochladen"
+   und „Verwerfen". Erst der Druck auf „Hochladen" schickt es weg.
+
+Die erste Fassung hatte Filterchips, einen Trefferzähler, zwei
+gleichwertige Knöpfe und lud sofort hoch, ohne das Bild zu zeigen.
+Rückmeldung: *„ist leider nicht so angenehm"*.
 
 - **Anmeldung** wie im Portal (Microsoft). Wer nicht angemeldet ist,
   landet auf der Anmeldeseite und kommt danach hierher zurück

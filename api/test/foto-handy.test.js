@@ -53,8 +53,9 @@ test('foto.html escaped, was aus der Datenbank kommt', () => {
         'Escape-Funktion fehlt');
 
     // Jede Stelle, die Daten in innerHTML steckt, muss escape() benutzen.
-    // Die Liste baut genau drei Werte ein: objekt, person/zusatz, Foto-URL.
-    for (const feld of ['e.objekt', 'untertitel', "f.pfad"]) {
+    // Die Liste baut drei Werte ein: Objekt, Person/Zusatz und die
+    // Foto-URL; die Vorschau der vorhandenen Fotos noch einmal die URL.
+    for (const feld of ['e.objekt', 'unter', 'f.pfad', 'erstes']) {
         const muster = new RegExp(`escape\\([^)]*${feld.replace(/\./g, '\\.')}`);
         assert.match(seite, muster, `${feld} wird ohne escape() eingebaut`);
     }
@@ -84,4 +85,31 @@ test('index.html laedt auth.js mit aktuellem Versionsparameter', () => {
     assert.ok(auth, 'auth.js wird ohne Versionsparameter geladen');
     assert.notEqual(auth[1], '20261026c',
         'Versionsparameter muss nach der Aenderung an auth.js hochgezaehlt werden');
+});
+
+test('die Seite fuehrt durch drei Schritte und laedt erst nach dem Bestaetigen hoch', () => {
+    const seite = lies('foto.html');
+
+    // Rueckmeldung vom 27.10.2026 abends: "ist leider nicht so
+    // angenehm ich dachte da an einfach nur a produkt auswaehlen und
+    // b foto raufladen und bestaetigen". Vorher lud die Seite sofort
+    // hoch, ohne das Bild zu zeigen.
+    for (const schritt of ['schritt-produkt', 'schritt-foto', 'schritt-pruefen']) {
+        assert.ok(seite.includes(`id="${schritt}"`), `${schritt} fehlt`);
+    }
+
+    assert.match(seite, /id="knopf-hochladen"/, 'der Bestaetigen-Knopf fehlt');
+    assert.match(seite, /id="knopf-nochmal"/, 'das Verwerfen fehlt');
+    assert.match(seite, /id="pruef-bild"/, 'das Bild wird vor dem Hochladen nicht gezeigt');
+
+    // Hochgeladen wird nur im Klick-Handler des Bestaetigen-Knopfs.
+    const uploads = seite.match(/\/shop-listen\/fotos\//g) || [];
+    assert.equal(uploads.length, 1, 'es gibt mehr als eine Stelle, die hochlaedt');
+    const handler = seite.slice(seite.indexOf("el('knopf-hochladen').addEventListener"));
+    assert.ok(handler.includes('/shop-listen/fotos/'),
+        'das Hochladen haengt nicht am Bestaetigen-Knopf');
+
+    // Kein zweiter gleichwertiger Hauptknopf mehr - die Galerie ist ein
+    // Link darunter.
+    assert.match(seite, /class="galerie-link"/, 'die Galerie ist kein Nebenweg');
 });
