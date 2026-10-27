@@ -8462,8 +8462,18 @@ const App = {
      */
     setProjektForRechnung: async function(rechnungId, projektId) {
         try {
-            // Bei leerem projektId wird null gesetzt (Projekt entfernen)
-            const updates = await addAuditMetadata({ projekt_id: projektId || null });
+            // Bei leerem projektId wird null gesetzt (Projekt entfernen).
+            //
+            // projekt_quelle haelt fest, woher die Zuordnung kommt:
+            // hier von Hand. Danach richtet sich, ob sie spaeter
+            // ueberschrieben werden darf - die Kontenregel fuellt nur
+            // Leeres, und eine Kostenstelle aus DATEV weicht von Hand
+            // Zugewiesenem ebenfalls aus (siehe
+            // 20261027c_projekt-quelle.sql).
+            const updates = await addAuditMetadata({
+                projekt_id: projektId || null,
+                projekt_quelle: projektId ? 'hand' : null
+            });
             const kennung = String(rechnungId === null || rechnungId === undefined ? '' : rechnungId);
             let geaendert = 0;
 

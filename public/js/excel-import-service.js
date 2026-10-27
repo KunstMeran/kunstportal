@@ -66,6 +66,61 @@ const ExcelImportService = {
      * @returns {Object} Import-Ergebnis mit detaillierter Statistik
      */
     /**
+     * Traegt Kostenstellen nach, die der Export jetzt mitbringt.
+     *
+     * Eine schon vorhandene Buchung wird beim Import uebersprungen -
+     * der Duplikat-Schluessel ist dokument_nr|datum|betrag|konto_nr und
+     * enthaelt die Kostenstelle nicht. Gibt der Buchhalter einer
+     * Buchung spaeter eine Kostenstelle, saehe die Zeile also auf ewig
+     * gleich aus, und die Zuordnung aus der Buchhaltung kaeme nie an.
+     *
+     * Ueberschrieben wird nur, was ueberschrieben werden darf:
+     *
+     *   leer    - noch keine Zuordnung, wird gesetzt
+     *   'regel' - von den Bilanzkonten eines Projekts eingesammelt;
+     *             DATEV ist naeher an der Buchhaltung und gewinnt
+     *   'hand'  - jemand hat sie zugewiesen, bleibt
+     *   null    - Herkunft unbekannt (Bestandsdaten), bleibt
+     *
+     * @param {Array} nachtrag Eintraege aus dem Duplikat-Zweig
+     * @returns {Promise<{aktualisiert: number, uebergangen: number}>}
+     */
+    async uebernimmKostenstellen(nachtrag) {
+        let aktualisiert = 0;
+        let uebergangen = 0;
+
+        for (const eintrag of nachtrag) {
+            const neueKostenstelle = eintrag.kostenstelle;
+            if (!neueKostenstelle) continue;
+
+            const alt = eintrag.vorhanden || {};
+            const bisher = alt.projekt_id === null || alt.projekt_id === undefined
+                ? '' : String(alt.projekt_id).trim();
+
+            if (bisher === String(neueKostenstelle).trim()) continue;
+
+            const quelle = alt.projekt_quelle || null;
+            const darfUeberschreiben = bisher === '' || quelle === 'regel';
+            if (!darfUeberschreiben) {
+                uebergangen++;
+                continue;
+            }
+
+            try {
+                await ApiClient.updateDatevBooking(alt.id, {
+                    projekt_id: neueKostenstelle,
+                    projekt_quelle: 'datev'
+                });
+                aktualisiert++;
+            } catch (fehler) {
+                console.warn('Kostenstelle konnte nicht nachgetragen werden:', alt.id, fehler);
+            }
+        }
+
+        return { aktualisiert, uebergangen };
+    },
+
+    /**
      * Sieht eine DATEV-Datei durch, ohne etwas zu schreiben.
      *
      * Gewuenscht am 27.10.2026: "man soll auswaehlen koennen welche
@@ -164,6 +219,10 @@ const ExcelImportService = {
         const skippedRows = [];
         const importedRows = [];
 
+        // Vorhandene Buchungen, deren Kostenstelle der Export jetzt
+        // mitbringt - siehe uebernimmKostenstellen().
+        const kostenstellenNachtrag = [];
+
         // Auswahl aus der Durchsicht. Leer oder nicht gesetzt heisst
         // "alles" - so verhaelt sich der Aufruf wie vor dem 27.10.2026.
         const nurKonten = Array.isArray(options.konten) && options.konten.length > 0
@@ -227,6 +286,10 @@ const ExcelImportService = {
             // Supabase hat ein Limit von 1000 Zeilen - daher paginiert laden
             // ============================================
             const existingKeys = new Set();
+            // Zu jedem Schluessel die Buchung selbst - fuer den Fall,
+            // dass der Export jetzt eine Kostenstelle mitbringt, die
+            // beim ersten Import noch nicht dabei war.
+            const existingByKey = new Map();
             const pageSize = 1000;
             let offset = 0;
             let totalLoaded = 0;
@@ -239,6 +302,7 @@ const ExcelImportService = {
                     existingBookings.forEach(b => {
                         const key = this.generateBookingKey(b);
                         existingKeys.add(key);
+                        if (!existingByKey.has(key)) existingByKey.set(key, b);
                     });
                     totalLoaded = existingBookings.length;
                     console.log(`📚 ${totalLoaded} Buchungen geladen`);
@@ -336,6 +400,24 @@ const ExcelImportService = {
                 // Duplikat-Check: Existiert diese Buchung bereits in der DB?
                 const bookingKey = this.generateBookingKey(booking);
                 if (existingKeys.has(bookingKey)) {
+                    // Die Zeile wird nicht noch einmal importiert -
+                    // aber wenn DATEV ihr inzwischen eine Kostenstelle
+                    // gegeben hat, gehoert die uebernommen. Der
+                    // Duplikat-Schluessel enthaelt die Kostenstelle
+                    // nicht, die Zeile saehe also auf ewig gleich aus
+                    // und die Zuordnung aus der Buchhaltung kaeme nie
+                    // an. "wenn es datev auf eine andere kostenstelle
+                    // verweist dann soll das verwendet werden"
+                    // (27.10.2026).
+                    const vorhanden = existingByKey.get(bookingKey);
+                    if (vorhanden) {
+                        kostenstellenNachtrag.push({
+                            vorhanden,
+                            kostenstelle: booking.projekt_id || null,
+                            rowNumber: excelRowNumber
+                        });
+                    }
+
                     skippedRows.push({
                         rowNumber: excelRowNumber,
                         reason: 'Bereits in Datenbank vorhanden',
@@ -370,6 +452,18 @@ const ExcelImportService = {
 
             console.log(`✅ ${bookingsToImport.length} neue Buchungen zum Import`);
             console.log(`⏭️ ${skippedRows.length} Zeilen übersprungen`);
+
+            // Kostenstellen nachtragen, bevor importiert wird: das
+            // betrifft Buchungen, die es schon gibt, und haengt nicht
+            // am Erfolg des Imports.
+            let kostenstellen = { aktualisiert: 0, uebergangen: 0 };
+            if (kostenstellenNachtrag.length > 0) {
+                onProgress(58, 'Kostenstellen aus dem Export abgleichen...');
+                kostenstellen = await this.uebernimmKostenstellen(kostenstellenNachtrag);
+                if (kostenstellen.aktualisiert > 0) {
+                    console.log(`${kostenstellen.aktualisiert} Kostenstellen nachgetragen`);
+                }
+            }
 
             onProgress(60, `${bookingsToImport.length} neue Buchungen werden importiert...`);
 
@@ -411,7 +505,11 @@ const ExcelImportService = {
                     skipped: skippedRows.length,
                     skippedRows: skippedRows,
                     excelTotal: totalRows,
+                    kostenstellen: kostenstellen,
                     message: `Keine neuen Buchungen. ${skippedRows.length} Zeilen übersprungen (bereits vorhanden oder ungültig).`
+                        + (kostenstellen.aktualisiert > 0
+                            ? ` ${kostenstellen.aktualisiert} Kostenstelle(n) aus dem Export nachgetragen.`
+                            : '')
                 };
             }
 
@@ -496,7 +594,14 @@ const ExcelImportService = {
                 excelTotal: totalRows,
                 importLaufId: importLaufId,
                 errors: importErrors.length > 0 ? importErrors : undefined,
+                kostenstellen: kostenstellen,
                 message: `${successCount} Buchungen importiert, ${skippedRows.length} übersprungen`
+                    + (kostenstellen.aktualisiert > 0
+                        ? `. ${kostenstellen.aktualisiert} Kostenstelle(n) aus dem Export nachgetragen`
+                        : '')
+                    + (kostenstellen.uebergangen > 0
+                        ? `, ${kostenstellen.uebergangen} von Hand zugewiesene Buchung(en) blieben unverändert`
+                        : '')
             };
 
         } catch (error) {
@@ -752,6 +857,10 @@ const ExcelImportService = {
                 datum_competenza: datumCompetenza,         // Bilanzdatum
 
                 projekt_id: row['Centro di costo'] || null,
+                // Woher die Zuordnung stammt - hier aus dem Export.
+                // Danach richtet sich, ob sie spaeter ueberschrieben
+                // werden darf (20261027c_projekt-quelle.sql).
+                projekt_quelle: row['Centro di costo'] ? 'datev' : null,
                 beschreibung: row['Descrizione movimento'] || null,
                 kategorie: row['Descrizione conto'] || null
             }

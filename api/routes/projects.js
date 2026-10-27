@@ -222,6 +222,7 @@ router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', '
         const ergebnis = await pool.query(
             `UPDATE datev_bookings b
                 SET projekt_id = COALESCE(p.datev_id, p.id::text),
+                    projekt_quelle = 'regel',
                     updated_at = now(),
                     updated_by = $2
                FROM projects p
