@@ -3946,6 +3946,7 @@
                         <p style="margin: 0 0 0.5rem 0; font-size: 0.75rem; color: #555;" data-i18n="modals.projectAccountsHint">
                             Buchungen auf diesen Konten werden dem Projekt zugeordnet – im Zeitraum von Start- bis Enddatum.
                             % als Platzhalter: 22% trifft alle Betriebsspesen.
+                            Oder ein Bereich von–bis: 600000 bis 679999 trifft alle Konten dazwischen.
                         </p>
                         <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; flex-wrap: wrap;">
                             <div class="form-group" style="flex: 2 1 240px; margin-bottom: 0;">
@@ -3957,6 +3958,15 @@
                                 <input type="text" id="project-konto-eingabe" class="form-control" placeholder="oder Muster, z.B. 22%">
                             </div>
                             <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontoHinzufuegen()" data-i18n="actions.add">Hinzufügen</button>
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                            <div class="form-group" style="flex: 1 1 130px; margin-bottom: 0;">
+                                <input type="text" id="project-konto-von" class="form-control" placeholder="Bereich von, z.B. 600000">
+                            </div>
+                            <div class="form-group" style="flex: 1 1 130px; margin-bottom: 0;">
+                                <input type="text" id="project-konto-bis" class="form-control" placeholder="bis, z.B. 679999">
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontoBereichHinzufuegen()">Bereich hinzufügen</button>
                         </div>
                         <div id="project-konten-liste" style="font-size: 0.8rem;"></div>
                         <div id="project-konten-zuordnen" style="margin-top: 0.75rem; display: none;">
@@ -7386,6 +7396,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027n"></script>
+    <script src="js/app.js?v=20261027o"></script>
 </body>
 </html>

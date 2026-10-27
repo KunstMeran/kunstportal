@@ -149,11 +149,14 @@ test('Konten hinzufuegen, sortieren, entfernen', () => {
     felder['project-konto-eingabe'].value = '2211';
     App.projektKontoHinzufuegen();
 
-    assert.equal(JSON.stringify(App.projektKonten), '["2211","2212"]');
+    // Seit 27.10.2026 ist ein Eintrag ein Objekt: entweder ein Muster
+    // oder ein Bereich von-bis (Migration 20261027d). Siehe
+    // api/test/projekt-konten-bereich.test.js.
+    assert.equal(App.projektKonten.map(k => App.kontenEintragText(k)).join(','), '2211,2212');
     assert.equal(felder['project-konto-eingabe'].value, '', 'das Feld muss leer sein fuer das naechste Konto');
 
     App.projektKontoEntfernen(0);
-    assert.equal(JSON.stringify(App.projektKonten), '["2212"]');
+    assert.equal(App.projektKonten.map(k => App.kontenEintragText(k)).join(','), '2212');
 });
 
 test('dasselbe Konto kommt nicht zweimal in die Liste', () => {

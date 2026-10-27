@@ -3424,7 +3424,42 @@ const App = {
         this.renderProjektKonten();
     },
 
-    /** Zeigt die gewaehlten Konten mit Entfernen-Knopf. */
+    /**
+     * Ein Eintrag der Kontenliste, einheitlich als Objekt.
+     *
+     * Gespeichert wird entweder ein Muster ("2211", "22%") oder ein
+     * Bereich ({von, bis}). Aeltere Projekte und die Einzelauswahl
+     * liefern eine blosse Zeichenkette - die wird hier aufgefangen,
+     * damit der Rest der Oberflaeche nur eine Form kennt.
+     *
+     * @param {Object|string} eintrag
+     * @returns {{muster: string|null, von: string|null, bis: string|null}}
+     */
+    kontenEintrag: function(eintrag) {
+        if (eintrag && typeof eintrag === 'object') {
+            if (eintrag.muster) return { muster: String(eintrag.muster), von: null, bis: null };
+            return {
+                muster: null,
+                von: eintrag.von === null || eintrag.von === undefined ? '' : String(eintrag.von),
+                bis: eintrag.bis === null || eintrag.bis === undefined ? '' : String(eintrag.bis)
+            };
+        }
+        return { muster: String(eintrag || ''), von: null, bis: null };
+    },
+
+    /** Beschriftung eines Eintrags - "2211" oder "600000 - 679999". */
+    kontenEintragText: function(eintrag) {
+        const e = this.kontenEintrag(eintrag);
+        return e.muster !== null ? e.muster : `${e.von} – ${e.bis}`;
+    },
+
+    /** Vergleichsschluessel, um Doppelte zu erkennen. */
+    kontenEintragSchluessel: function(eintrag) {
+        const e = this.kontenEintrag(eintrag);
+        return e.muster !== null ? `m:${e.muster}` : `b:${e.von}:${e.bis}`;
+    },
+
+    /** Zeigt die gewaehlten Konten und Bereiche mit Entfernen-Knopf. */
     renderProjektKonten: function() {
         const container = document.getElementById('project-konten-liste');
         if (!container) return;
@@ -3434,17 +3469,23 @@ const App = {
             return;
         }
 
-        container.innerHTML = this.projektKonten.map((konto, index) => {
+        container.innerHTML = this.projektKonten.map((eintrag, index) => {
+            const e = this.kontenEintrag(eintrag);
+            const text = this.kontenEintragText(eintrag);
             // Nach dem Hinzufuegen soll man noch sehen, was 2212 war.
-            const name = this.projektKontenNamen[konto] || '';
+            const name = e.muster !== null ? (this.projektKontenNamen[e.muster] || '') : '';
+            const marke = e.muster === null
+                ? '<span style="color: #2e7d32; font-size: 0.7rem; text-transform: uppercase;">Bereich</span>'
+                : '';
             return `
             <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: white; border: 1px solid #c8e6c9; border-radius: 12px; padding: 0.1rem 0.5rem; margin: 0 0.25rem 0.25rem 0;">
-                <span style="font-family: monospace;">${escapeHtml(konto)}</span>
+                ${marke}
+                <span style="font-family: monospace;">${escapeHtml(text)}</span>
                 ${name ? `<span style="color: #555;">${escapeHtml(name)}</span>` : ''}
                 <button type="button" class="btn btn-sm"
                         style="padding: 0; background: transparent; border: none; cursor: pointer; color: #c62828; line-height: 1;"
                         onclick="App.projektKontoEntfernen(${index})"
-                        title="Konto entfernen">&times;</button>
+                        title="Eintrag entfernen">&times;</button>
             </span>`;
         }).join('');
     },
@@ -3468,15 +3509,74 @@ const App = {
                 'Das Muster "%" allein würde jede Buchung treffen.');
             return;
         }
-        if (this.projektKonten.includes(konto)) {
+        if (this.projektKontenEnthalten({ muster: konto })) {
             this.showToast('warning', 'Schon gewählt', `${konto} steht schon in der Liste.`);
             return;
         }
 
-        this.projektKonten.push(konto);
-        this.projektKonten.sort((a, b) => a.localeCompare(b, 'de'));
+        this.projektKonten.push({ muster: konto, von: null, bis: null });
+        this.sortiereProjektKonten();
         if (auswahl) auswahl.value = '';
         if (feld) feld.value = '';
+        this.renderProjektKonten();
+    },
+
+    /** Steht dieser Eintrag schon in der Liste? */
+    projektKontenEnthalten: function(eintrag) {
+        const schluessel = this.kontenEintragSchluessel(eintrag);
+        return this.projektKonten.some(k => this.kontenEintragSchluessel(k) === schluessel);
+    },
+
+    /** Muster zuerst, Bereiche danach - beide nach Nummer. */
+    sortiereProjektKonten: function() {
+        this.projektKonten.sort((a, b) => {
+            const ea = this.kontenEintrag(a);
+            const eb = this.kontenEintrag(b);
+            if ((ea.muster === null) !== (eb.muster === null)) {
+                return ea.muster === null ? 1 : -1;
+            }
+            return this.kontenEintragText(a).localeCompare(this.kontenEintragText(b), 'de');
+        });
+    },
+
+    /**
+     * Kontenbereich hinzufuegen - von-bis.
+     *
+     * Gewuenscht am 27.10.2026: "hier sollte man eigentlich beim
+     * projekt intern eine range auswaehlen koennen konto von bis oder
+     * das konto das das und das".
+     *
+     * Verglichen wird ueber den Praefix, nicht numerisch - genau wie
+     * in projekt_konto_trifft() in der Datenbank. Kontonummern sind
+     * Text und unterschiedlich lang: 6800 waere als Zahl kleiner als
+     * 600151051, als Konto aber ein anderer Bereich.
+     */
+    projektKontoBereichHinzufuegen: function() {
+        const vonFeld = document.getElementById('project-konto-von');
+        const bisFeld = document.getElementById('project-konto-bis');
+        const von = (vonFeld?.value || '').trim();
+        const bis = (bisFeld?.value || '').trim();
+
+        if (!von || !bis) {
+            this.showToast('warning', 'Unvollständig',
+                'Ein Bereich braucht beide Grenzen - von und bis.');
+            return;
+        }
+        if (von.slice(0, bis.length) > bis) {
+            this.showToast('error', 'Verkehrt herum',
+                `${von} liegt hinter ${bis}.`);
+            return;
+        }
+        if (this.projektKontenEnthalten({ von, bis })) {
+            this.showToast('warning', 'Schon gewählt',
+                `Der Bereich ${von} – ${bis} steht schon in der Liste.`);
+            return;
+        }
+
+        this.projektKonten.push({ muster: null, von, bis });
+        this.sortiereProjektKonten();
+        if (vonFeld) vonFeld.value = '';
+        if (bisFeld) bisFeld.value = '';
         this.renderProjektKonten();
     },
 

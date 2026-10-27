@@ -81,7 +81,20 @@ router.get('/:id/budget-historie', requireAuth, requirePermission('projekte', 'r
 
 const KONTO_MAX = 50;
 
-/** Prueft und normalisiert die Kontenliste aus dem Body. */
+/**
+ * Prueft und normalisiert die Kontenliste aus dem Body.
+ *
+ * Ein Eintrag ist entweder ein Muster ("2211", "22%") oder ein
+ * Bereich ({ von: "600000", bis: "679999" }). Gewuenscht am
+ * 27.10.2026: "hier sollte man eigentlich beim projekt intern eine
+ * range auswaehlen koennen konto von bis oder das konto das das und
+ * das".
+ *
+ * Eine Zeichenkette bleibt weiterhin erlaubt - aeltere Aufrufe und
+ * die Einzelauswahl schicken genau das.
+ *
+ * @returns {Array<{muster: string|null, von: string|null, bis: string|null}>}
+ */
 function kontenAusBody(body) {
     const roh = Array.isArray(body && body.konten) ? body.konten : null;
     if (!roh) {
@@ -90,30 +103,60 @@ function kontenAusBody(body) {
         throw fehler;
     }
 
-    const konten = [...new Set(
-        roh.map((k) => String(k === null || k === undefined ? '' : k).trim())
-           .filter((k) => k !== '')
-    )];
-
-    if (konten.length > KONTO_MAX) {
-        const fehler = new Error(`Hoechstens ${KONTO_MAX} Konten pro Projekt`);
+    const fehlerMit = (text) => {
+        const fehler = new Error(text);
         fehler.status = 400;
-        throw fehler;
+        return fehler;
+    };
+
+    const text = (wert) => String(wert === null || wert === undefined ? '' : wert).trim();
+
+    const eintraege = [];
+    for (const k of roh) {
+        if (k && typeof k === 'object' && !Array.isArray(k)) {
+            const von = text(k.von);
+            const bis = text(k.bis);
+            if (von === '' && bis === '') continue;
+            if (von === '' || bis === '') {
+                throw fehlerMit('Ein Bereich braucht beide Grenzen - von und bis');
+            }
+            if (von.length > 40 || bis.length > 40) {
+                throw fehlerMit('Kontonummer zu lang');
+            }
+            // Praefixvergleich, wie in projekt_konto_trifft(): die
+            // Grenze bestimmt, wie weit verglichen wird.
+            if (von.slice(0, bis.length) > bis) {
+                throw fehlerMit(`Bereich verkehrt herum: ${von} liegt hinter ${bis}`);
+            }
+            eintraege.push({ muster: null, von, bis });
+            continue;
+        }
+
+        const muster = text(k);
+        if (muster === '') continue;
+        // Ein Muster aus nur '%' wuerde JEDE Buchung treffen - das ist
+        // keine Zuordnung mehr, sondern ein Unfall.
+        if (/^%+$/.test(muster)) {
+            throw fehlerMit('Das Muster "%" allein wuerde alle Buchungen treffen');
+        }
+        if (muster.length > 40) {
+            throw fehlerMit(`Konto zu lang: ${muster.slice(0, 20)}...`);
+        }
+        eintraege.push({ muster, von: null, bis: null });
     }
 
-    // Ein Muster aus nur '%' wuerde JEDE Buchung treffen - das ist
-    // keine Zuordnung mehr, sondern ein Unfall.
-    for (const konto of konten) {
-        if (/^%+$/.test(konto)) {
-            const fehler = new Error('Das Muster "%" allein wuerde alle Buchungen treffen');
-            fehler.status = 400;
-            throw fehler;
-        }
-        if (konto.length > 40) {
-            const fehler = new Error(`Konto zu lang: ${konto.slice(0, 20)}...`);
-            fehler.status = 400;
-            throw fehler;
-        }
+    // Doppelte raus - sonst laeuft das INSERT ins ON CONFLICT und die
+    // Antwort zeigt mehr Zeilen, als gespeichert sind.
+    const gesehen = new Set();
+    const konten = eintraege.filter((e) => {
+        const schluessel = e.muster !== null ? `m:${e.muster}` : `b:${e.von}:${e.bis}`;
+        if (gesehen.has(schluessel)) return false;
+        gesehen.add(schluessel);
+        return true;
+    });
+
+    if (konten.length > KONTO_MAX) {
+        throw fehlerMit(`Hoechstens ${KONTO_MAX} Eintraege pro Projekt`);
     }
 
     return konten;
@@ -123,11 +166,18 @@ router.get('/:id/konten', requireAuth, requirePermission('projekte', 'read'), as
     const pool = req.app.locals.pool;
     try {
         const result = await pool.query(
-            `SELECT konto_pattern FROM project_konten
-              WHERE project_id = $1 ORDER BY konto_pattern`,
+            `SELECT konto_pattern, konto_von, konto_bis FROM project_konten
+              WHERE project_id = $1
+              ORDER BY konto_pattern NULLS LAST, konto_von`,
             [req.params.id]
         );
-        res.json({ konten: result.rows.map((z) => z.konto_pattern) });
+        res.json({
+            konten: result.rows.map((z) => (
+                z.konto_pattern !== null
+                    ? { muster: z.konto_pattern, von: null, bis: null }
+                    : { muster: null, von: z.konto_von, bis: z.konto_bis }
+            ))
+        });
     } catch (err) {
         antworteFehler(res, err, 'GET projects/:id/konten');
     }
@@ -146,12 +196,21 @@ router.put('/:id/konten', requireAuth, requirePermission('projekte', 'write'), a
         await client.query('DELETE FROM project_konten WHERE project_id = $1', [req.params.id]);
 
         for (const konto of konten) {
-            await client.query(
-                `INSERT INTO project_konten (project_id, konto_pattern, created_by)
-                 VALUES ($1, $2, $3)
-                 ON CONFLICT (project_id, konto_pattern) DO NOTHING`,
-                [req.params.id, konto, req.user.id]
-            );
+            if (konto.muster !== null) {
+                await client.query(
+                    `INSERT INTO project_konten (project_id, konto_pattern, created_by)
+                     VALUES ($1, $2, $3)
+                     ON CONFLICT (project_id, konto_pattern) DO NOTHING`,
+                    [req.params.id, konto.muster, req.user.id]
+                );
+            } else {
+                await client.query(
+                    `INSERT INTO project_konten (project_id, konto_von, konto_bis, created_by)
+                     VALUES ($1, $2, $3, $4)
+                     ON CONFLICT DO NOTHING`,
+                    [req.params.id, konto.von, konto.bis, req.user.id]
+                );
+            }
         }
 
         await client.query('COMMIT');
@@ -215,7 +274,9 @@ router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', '
                 AND (p.start_date IS NULL OR b.datum >= p.start_date)
                 AND (p.end_date IS NULL OR b.datum <= p.end_date)
                 AND EXISTS (SELECT 1 FROM project_konten k
-                             WHERE k.project_id = p.id AND b.konto_nr LIKE k.konto_pattern)`,
+                             WHERE k.project_id = p.id
+                               AND projekt_konto_trifft(b.konto_nr, k.konto_pattern,
+                                                        k.konto_von, k.konto_bis))`,
             [req.params.id]
         );
 
@@ -232,7 +293,9 @@ router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', '
                 AND (p.start_date IS NULL OR b.datum >= p.start_date)
                 AND (p.end_date IS NULL OR b.datum <= p.end_date)
                 AND EXISTS (SELECT 1 FROM project_konten k
-                             WHERE k.project_id = p.id AND b.konto_nr LIKE k.konto_pattern)
+                             WHERE k.project_id = p.id
+                               AND projekt_konto_trifft(b.konto_nr, k.konto_pattern,
+                                                        k.konto_von, k.konto_bis))
               RETURNING b.id`,
             [req.params.id, req.user.id]
         );
