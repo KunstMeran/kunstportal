@@ -377,4 +377,62 @@ ein Klick öffnet die Lightbox.
 
 ---
 
-*Review und Umsetzung: 26.10.2026, Nachtrag 27.10.2026*
+## 10. Nachtrag 27.10.2026: Projekte, Bilanzkonten, Shop-Meldungen
+
+Drei Änderungen am selben Tag, unabhängig voneinander. Alle drei nur
+Frontend und API, **keine Migration**.
+
+### Projekte lassen sich löschen (`3210ee6`)
+
+Der Knopf gab es, er bewirkte nichts: keine Leseabfrage beachtete
+`deleted_at`. Der CRUD-Router kann jetzt Soft-Delete
+(`softDeleteSpalte`), eingeschaltet nur für `projects`.
+
+**Danach prüfen:** ein Testprojekt anlegen, löschen — es muss aus der
+Liste verschwinden und nach einem Neuladen verschwunden bleiben. In
+der Datenbank steht es weiterhin, mit `deleted_at` und `deleted_by`:
+
+```sql
+SELECT name, deleted_at, deleted_by FROM projects WHERE deleted_at IS NOT NULL;
+```
+
+Gegenprobe, dass sonst nichts betroffen ist: ein Lieferant und ein
+Mitglied lassen sich weiterhin löschen (dort bleibt es beim harten
+DELETE).
+
+### Bilanzkonten: Auswahl statt Auswendigwissen (`a61a829`)
+
+`GET /budget/konto-bezeichnungen` sortierte nach `konto` statt
+`konto_nr` und antwortete deshalb immer mit 500. Das Feld im
+Projektformular ist jetzt ein Auswahlfeld mit „Nummer – Bezeichnung";
+das Freitextfeld daneben bleibt für Muster wie `22%`.
+
+**Danach prüfen:** ein internes Projekt öffnen — im Auswahlfeld müssen
+die Konten des Kontenplans stehen. Eines wählen, „Hinzufügen": in der
+Liste darunter steht Nummer **und** Bezeichnung. Dann `22%` ins
+Freitextfeld, „Hinzufügen" — muss auch gehen.
+
+### Shop: keine falschen Erfolgsmeldungen mehr (`aa14fe1`)
+
+Kassenabschluss, Anfangsbestand, Excel-Import und „Einkauf bearbeiten"
+schrieben in den Browser-Speicher und meldeten Erfolg. Sie melden
+jetzt, dass es die Funktion im Portal nicht gibt. Warum nicht
+repariert: [SHOP_DURCHSICHT_20261027.md](SHOP_DURCHSICHT_20261027.md),
+Abschnitt 2.
+
+**Danach prüfen:** Shop → Kasse → „Abschließen" muss eine rote Meldung
+mit Grund bringen, keine grüne.
+
+### Deployment
+
+```bash
+cd /var/www/kunstmeran/app && git pull
+cd api && npm test
+pm2 restart kunstmeran-api
+```
+
+Der Versionsparameter in `public/app.html` steht auf `20261027m`.
+
+---
+
+*Review und Umsetzung: 26.10.2026, Nachträge 27.10.2026*
