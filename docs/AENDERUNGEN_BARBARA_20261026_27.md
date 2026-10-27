@@ -23,6 +23,9 @@ Nachträge vom 27.10.2026:
 | 10 | Projektart Ausstellung / intern | `528ca04` | – | ja |
 | 11 | Synchronisation: Konten und Zeitraum wählbar | `3d59045` | – | ja |
 | 12 | Interne Projekte ziehen Buchungen über Bilanzkonten | `9fce7ad` | `20261027b` | ja |
+| 13 | Kostentypen passen zur Art des Projekts | `0727f02` | – | ja |
+| 14 | Modul heißt „Bewegungen" statt „Rechnungen" | `c2d9aa3` | – | ja |
+| 15 | DATEV-Kostenstelle hat Vorrang | `051429b` | `20261027c` | ja |
 
 Die Begründung steht jeweils in der Commit-Nachricht, nicht hier —
 dort steht sie beim Code und veraltet nicht getrennt von ihm.
@@ -37,36 +40,37 @@ Frontend-Nutzung.** Grund steht unten.
 ```bash
 cd /var/www/kunstmeran/app && git pull
 cd api
-npm test                          # muss durchlaufen: 321 Tests, 3 übersprungen
+npm test                          # muss durchlaufen: 359 Tests, 3 übersprungen
 ../scripts/server/backup.sh       # oder der Cron-Stand von heute Nacht
-npm run migrate:status            # h, i, j, 20261027 und 20261027b müssen als "offen" stehen
+npm run migrate:status            # h, i, j, 20261027, 20261027b und 20261027c müssen als "offen" stehen
 npm run migrate
 pm2 restart kunstmeran-api
 ```
 
-Migration `h`, `j` und `20261027` brauchen `ALTER TABLE`, `i`
-zusätzlich `DROP COLUMN`, `20261027b` ein `CREATE TABLE` — das darf nur
-der Eigentümer der Tabelle. Wenn der Runner mit
+Migration `h`, `j`, `20261027` und `20261027c` brauchen `ALTER TABLE`,
+`i` zusätzlich `DROP COLUMN`, `20261027b` ein `CREATE TABLE` — das darf
+nur der Eigentümer der Tabelle. Wenn der Runner mit
 `must be owner of table` abbricht, den Weg mit eigener Verbindung
 nehmen, siehe `scripts/server/README-migrationen.md`.
 
 **Warum der Neustart nicht optional ist:** `api/middleware/spalten.js`
 cacht die Spalten jeder Tabelle pro Prozess. Ohne Neustart kennt die
-API `betrag_korrigiert`, `typ` und `gruppe` nicht und antwortet auf
-jeden Schreibversuch mit `400 Unbekannte Spalte`. Umgekehrt: läuft die API
+API `betrag_korrigiert`, `typ`, `gruppe` und `projekt_quelle` nicht
+und antwortet auf jeden Schreibversuch mit `400 Unbekannte Spalte`. Umgekehrt: läuft die API
 mit neuem Code gegen die alte Datenbank, scheitert das Speichern des
 korrigierten Betrags.
 
-**Frontend:** Versionsparameter steht auf `20261027f`
+**Frontend:** Versionsparameter steht auf `20261027i`
 (`public/app.html`). Ohne das Hochzählen holen Browser die alte
 Fassung aus dem Cache — die schreibt noch `bezahlt_am`, eine Spalte,
 die Migration `i` entfernt.
 
 ### Reihenfolge innerhalb der Migrationen
 
-`h`, `i`, `j`, `20261027` und `20261027b` sind voneinander unabhängig
-und mehrfach einspielbar. Alle fünf wurden zweimal hintereinander gegen
-eine PostgreSQL-16-Instanz mit nachgebautem Schema durchgespielt.
+`h`, `i`, `j`, `20261027`, `20261027b` und `20261027c` sind voneinander
+unabhängig und mehrfach einspielbar. Alle sechs wurden zweimal
+hintereinander gegen eine PostgreSQL-16-Instanz mit nachgebautem Schema
+durchgespielt.
 
 `20261027b` legt eine neue Tabelle an (`project_konten`) und vergibt
 die Rechte dafür ausdrücklich — ohne das ist sie für die Anwendung
@@ -135,6 +139,18 @@ Mit Barbara, in dieser Reihenfolge — die Punkte bauen aufeinander auf:
 10. **Projektart.** Ein Projekt auf „Intern" stellen: in der
     Projektliste steht „Intern" unter dem Namen, im Reporting steht es
     im eigenen Abschnitt mit Zwischensumme.
+13. **Kostentypen.** Eine Bewegung in einer Ausstellung öffnen: zur
+    Auswahl stehen nur die 5xxx. Eine Bewegung in einem internen
+    Projekt: nur die davor, plus 6000 Investitionen. Ohne Projekt
+    steht die ganze Liste da.
+14. **Bewegungen.** Der Menüpunkt und der Seitentitel heißen jetzt so,
+    ebenso die Massenaktionen. Papierkorb und Shop sprechen weiter von
+    Rechnungen — dort sind Rechnungen gemeint.
+15. **DATEV-Kostenstelle.** Eine Datei zweimal importieren, beim
+    zweiten Mal mit gefüllter Spalte „Centro di costo": die Buchung
+    wird nicht doppelt angelegt, aber die Kostenstelle wird
+    nachgetragen. Eine von Hand zugewiesene Bewegung bleibt, und die
+    Importmeldung sagt, wie viele übergangen wurden.
 12. **Interne Projekte und ihre Konten.** Ein internes Projekt
     öffnen: DATEV-ID und Verantwortlichkeiten sind weg, dafür stehen
     die Bilanzkonten da. Ein Konto hinzufügen (z. B. `22%` für alle
@@ -176,6 +192,10 @@ Aus dem Gespräch offen, bewusst nicht in diesen sechs Punkten:
   `datev_bookings`, nicht in `invoices`, und der Adapter liest sie auch
   nicht. Ein nicht fertig gebautes Feature; was es tun soll, muss erst
   geklärt werden.
+- **Bestandsdaten ohne bekannte Herkunft**: `projekt_quelle` ist bei
+  allen heute vorhandenen Zuordnungen `NULL` und wird deshalb nie von
+  DATEV überschrieben. Wenn eine dieser Zuordnungen falsch ist, muss
+  sie einmal von Hand korrigiert werden — danach steht `hand` drin.
 - **Deckungsbeitragsrechnung** rechnet weiter nur über Ausstellungen
   (`ist_ausstellung`). Seit Punkt 10 lässt sich das Merkmal überhaupt
   pflegen; ob interne Projekte dort mit hinein sollen, ist eine
