@@ -19,6 +19,33 @@ eingespielt.
 
 ---
 
+## Bricht der Runner ab: NICHT neu starten
+
+```
+Fehler: Migration 20261027e_... fehlgeschlagen: must be owner of table shop_kommission
+```
+
+Die abgebrochene Migration ist vollständig zurückgerollt — der
+Datenbankstand ist sauber. **Der Reflex, danach trotzdem
+`pm2 restart` zu tippen, ist der Fehler.** Dann läuft neuer Code gegen
+die alte Datenbank, und was die neue Spalte braucht, antwortet mit
+`400 Unbekannte Spalte` oder, wenn der Code auf die Spalte *filtert*,
+mit `500`. Am 27.10.2026 waren so zweimal Funktionen für eine
+Viertelstunde tot — beim zweiten Mal die kompletten Shop-Listen.
+
+Richtige Reihenfolge nach einem Abbruch:
+
+1. Den laufenden Prozess **in Ruhe lassen**. Er läuft mit dem alten
+   Code gegen die alte Datenbank und ist in sich stimmig.
+2. Die Migration nachziehen (siehe unten).
+3. Erst dann `pm2 restart kunstmeran-api`.
+
+Wer schon neu gestartet hat: nicht schlimm, nichts kaputt, aber bis
+die Migration durch ist, sind die betroffenen Funktionen nicht
+benutzbar. Also zügig Schritt 2.
+
+---
+
 ## Rechte: "must be owner of table"
 
 ```
