@@ -13,7 +13,7 @@ const translations_de = {
     nav: {
         dashboard: "Dashboard",
         projects: "Projekte",
-        invoices: "Rechnungen",
+        invoices: "Bewegungen",
         suppliers: "Lieferanten",
         personnel: "Personal & Stunden",
         inventory: "Inventar",
@@ -210,7 +210,7 @@ const translations_de = {
 
     // Invoices
     invoices: {
-        title: "EK-Rechnungen",
+        title: "Bewegungen",
         invoiceNumber: "Rechnungsnr.",
         date: "Datum",
         supplier: "Lieferant",
@@ -233,13 +233,13 @@ const translations_de = {
         csvExport: "CSV Export",
         linkPdf: "PDF verknüpfen",
         syncSuppliers: "Lieferanten sync",
-        noInvoices: "Keine Rechnungen gefunden",
+        noInvoices: "Keine Bewegungen gefunden",
         noInvoicesWithPdf: "Keine Rechnungen mit PDF für dieses Projekt",
         selected: "{count} ausgewählt",
         markAsNew: "Als neu",
         markAsChecked: "Als kontrolliert",
         markAsPaid: "Als bezahlt",
-        myInvoices: "Meine Rechnungen",
+        myInvoices: "Meine Bewegungen",
         pdfStatus: "PDF-Status",
         datevStatus: "DATEV-Bewegung"
     },
@@ -935,7 +935,7 @@ const translations_de = {
         read: "Lesen",
         edit: "Bearb.",
         delete: "Lsch.",
-        showOnlyAssignedInvoices: "Rechnungen: Nur zugewiesene anzeigen",
+        showOnlyAssignedInvoices: "Bewegungen: Nur zugewiesene anzeigen",
         usersInWorkspace: "Benutzer im Workspace",
         addUser: "Benutzer hinzufügen",
         userMustBeRegistered: "Der Benutzer muss sich bereits einmal angemeldet haben.",

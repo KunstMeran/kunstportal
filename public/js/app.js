@@ -7248,7 +7248,7 @@ const App = {
         const endIndex = Math.min(startIndex + this.rechnungenPerPage, totalCount);
 
         if (totalCount === 0) {
-            tbody.innerHTML = '<tr><td colspan="16" style="text-align: center; color: #666; padding: 2rem;">Keine Rechnungen gefunden. Bitte Import-Skript ausführen.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="16" style="text-align: center; color: #666; padding: 2rem;">Keine Bewegungen gefunden. Bitte Import-Skript ausführen.</td></tr>';
             document.getElementById('rechnungen-pagination').style.display = 'none';
             this.updateMassActionsBar();
             return;
@@ -7258,7 +7258,7 @@ const App = {
         const paginationDiv = document.getElementById('rechnungen-pagination');
         if (totalCount > this.rechnungenPerPage) {
             paginationDiv.style.display = 'flex';
-            document.getElementById('page-info').textContent = `Seite ${this.currentRechnungenPage} von ${totalPages} (${totalCount} Rechnungen)`;
+            document.getElementById('page-info').textContent = `Seite ${this.currentRechnungenPage} von ${totalPages} (${totalCount} Bewegungen)`;
         } else {
             paginationDiv.style.display = 'none';
         }
@@ -7518,7 +7518,7 @@ const App = {
         const sumRow = document.createElement('tr');
         sumRow.style = 'background: #f5f5f5; font-weight: bold; border-top: 2px solid #333;';
         sumRow.innerHTML = `
-            <td colspan="7" style="text-align: right; padding-right: 1rem;">Summe (${totalCount} Rechnungen):</td>
+            <td colspan="7" style="text-align: right; padding-right: 1rem;">Summe (${totalCount} Bewegungen):</td>
             <td style="text-align: right;">${this.formatCurrency(sumNetto)}</td>
             <td style="text-align: right;">${this.formatCurrency(sumMwst)}</td>
             <td style="text-align: right;">${this.formatCurrency(sumGesamt)}</td>
@@ -8318,7 +8318,7 @@ const App = {
 
         if (count > 0) {
             massActionsBar.style.display = 'block';
-            countSpan.textContent = count === 1 ? '1 Rechnung ausgewählt' : `${count} Rechnungen ausgewählt`;
+            countSpan.textContent = count === 1 ? '1 Bewegung ausgewählt' : `${count} Bewegungen ausgewählt`;
         } else {
             massActionsBar.style.display = 'none';
         }
@@ -8338,7 +8338,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Rechnung(en) als kontrolliert markieren?`)) return;
+        if (!confirm(`${count} Bewegung(en) als kontrolliert markieren?`)) return;
 
         try {
             const userId = Auth.getCurrentUserId();
@@ -8359,7 +8359,7 @@ const App = {
                 for (const rechnungId of this.selectedRechnungen) {
                     DataManager.markAsKontrolliert(rechnungId);
                 }
-                this.showToast('success', 'Erledigt', `${count} Rechnung(en) als kontrolliert markiert`);
+                this.showToast('success', 'Erledigt', `${count} Bewegung(en) als kontrolliert markiert`);
             } else {
                 throw new Error(result.error || 'Unbekannter Fehler');
             }
@@ -8376,7 +8376,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Rechnung(en) auf "neu" zurücksetzen?`)) return;
+        if (!confirm(`${count} Bewegung(en) auf "neu" zurücksetzen?`)) return;
 
         try {
             // Dokumente für Bulk-Update vorbereiten
@@ -8400,7 +8400,7 @@ const App = {
                         bezahltAm: null
                     });
                 }
-                this.showToast('success', 'Erledigt', `${count} Rechnung(en) auf "neu" zurückgesetzt`);
+                this.showToast('success', 'Erledigt', `${count} Bewegung(en) auf "neu" zurückgesetzt`);
             } else {
                 throw new Error(result.error || 'Unbekannter Fehler');
             }
@@ -8423,7 +8423,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Rechnung(en) als bezahlt markieren?`)) return;
+        if (!confirm(`${count} Bewegung(en) als bezahlt markieren?`)) return;
 
         try {
             const userId = Auth.getCurrentUserId();
@@ -8444,7 +8444,7 @@ const App = {
                 for (const rechnungId of this.selectedRechnungen) {
                     DataManager.markAsBezahlt(rechnungId);
                 }
-                this.showToast('success', 'Erledigt', `${count} Rechnung(en) als bezahlt markiert`);
+                this.showToast('success', 'Erledigt', `${count} Bewegung(en) als bezahlt markiert`);
             } else {
                 throw new Error(result.error || 'Unbekannter Fehler');
             }
@@ -8524,7 +8524,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Rechnung(en) archivieren?\n\nArchivierte Rechnungen werden ausgeblendet, können aber wiederhergestellt werden.`)) return;
+        if (!confirm(`${count} Bewegung(en) archivieren?\n\nArchivierte Bewegungen werden ausgeblendet, können aber wiederhergestellt werden.`)) return;
 
         try {
             const allRechnungen = this.filteredRechnungen || [];
@@ -8594,7 +8594,7 @@ const App = {
                 }
             }
 
-            this.showToast('success', 'Archiviert', `${totalArchived} Rechnung(en) archiviert`);
+            this.showToast('success', 'Archiviert', `${totalArchived} Bewegung(en) archiviert`);
         } catch (error) {
             console.error('Fehler beim Archivieren:', error);
             this.showToast('error', 'Fehler', 'Archivierung fehlgeschlagen');
@@ -8727,7 +8727,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`Abgabestelle "${abgabestelle}" für ${count} Rechnung(en) setzen?`)) return;
+        if (!confirm(`Abgabestelle "${abgabestelle}" für ${count} Bewegung(en) setzen?`)) return;
 
         try {
             const heute = new Date().toISOString().split('T')[0];
@@ -8764,7 +8764,7 @@ const App = {
                 DataManager.setAbgabestelle(rechnungId, abgabestelle);
             }
 
-            this.showToast('success', 'Erledigt', `Abgabestelle für ${count} Rechnung(en) gesetzt`);
+            this.showToast('success', 'Erledigt', `Abgabestelle für ${count} Bewegung(en) gesetzt`);
         } catch (error) {
             console.error('Fehler bei Abgabestelle:', error);
             this.showToast('error', 'Fehler', 'Abgabestelle konnte nicht gesetzt werden');
@@ -9338,7 +9338,7 @@ const App = {
         const rechnungen = this.filteredRechnungen || [];
 
         if (rechnungen.length === 0) {
-            this.showToast('warning', 'Keine Daten', 'Keine Rechnungen zum Exportieren vorhanden');
+            this.showToast('warning', 'Keine Daten', 'Keine Bewegungen zum Exportieren vorhanden');
             return;
         }
 

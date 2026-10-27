@@ -13,7 +13,7 @@ const translations_en = {
     nav: {
         dashboard: "Dashboard",
         projects: "Projects",
-        invoices: "Invoices",
+        invoices: "Movements",
         suppliers: "Suppliers",
         personnel: "Personnel & Hours",
         inventory: "Inventory",
@@ -210,7 +210,7 @@ const translations_en = {
 
     // Invoices
     invoices: {
-        title: "Purchase Invoices",
+        title: "Movements",
         invoiceNumber: "Invoice No.",
         date: "Date",
         supplier: "Supplier",
@@ -233,13 +233,13 @@ const translations_en = {
         csvExport: "CSV Export",
         linkPdf: "Link PDF",
         syncSuppliers: "Sync Suppliers",
-        noInvoices: "No invoices found",
+        noInvoices: "No movements found",
         noInvoicesWithPdf: "No invoices with PDF for this project",
         selected: "{count} selected",
         markAsNew: "Mark as new",
         markAsChecked: "Mark as checked",
         markAsPaid: "Mark as paid",
-        myInvoices: "My invoices",
+        myInvoices: "My movements",
         pdfStatus: "PDF Status",
         datevStatus: "DATEV Status"
     },
@@ -934,7 +934,7 @@ const translations_en = {
         read: "Read",
         edit: "Edit",
         delete: "Del.",
-        showOnlyAssignedInvoices: "Invoices: Show only assigned",
+        showOnlyAssignedInvoices: "Movements: show only assigned",
         usersInWorkspace: "Users in Workspace",
         addUser: "Add User",
         userMustBeRegistered: "The user must have logged in at least once.",

@@ -410,7 +410,7 @@
                 </a>
                 <a href="#" class="nav-item" data-view="rechnungen">
                     <img src="assets/icons/01-document.svg" alt="" class="icon">
-                    <span data-i18n="nav.invoices">Rechnungen</span>
+                    <span data-i18n="nav.invoices">Bewegungen</span>
                 </a>
                 <a href="#" class="nav-item" data-view="lieferanten">
                     <img src="assets/icons/05-company.svg" alt="" class="icon">
@@ -601,7 +601,7 @@
                 </div>
 
                 <div class="page-header" style="margin-bottom: 1rem;">
-                    <h1 class="page-title" data-i18n="invoices.title">EK-Rechnungen</h1>
+                    <h1 class="page-title" data-i18n="invoices.title">Bewegungen</h1>
                     <div style="display: flex; gap: 0.5rem; align-items: center;">
                         <span id="datev-last-update" style="font-size: 0.75rem; color: #666;"></span>
                         <button class="btn btn-outline btn-sm" onclick="App.refreshDatevData()" data-i18n="actions.refresh">
@@ -757,7 +757,7 @@
                         <div class="form-group" style="display: flex; align-items: center; padding-top: 1.5rem;">
                             <label class="form-label" style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; white-space: nowrap;">
                                 <input type="checkbox" id="rechnung-filter-meine" onchange="App.filterRechnungen()">
-                                <span data-i18n="invoices.myInvoices">Meine Rechnungen</span>
+                                <span data-i18n="invoices.myInvoices">Meine Bewegungen</span>
                             </label>
                         </div>
                     </div>
@@ -5612,8 +5612,8 @@
                             <div style="text-align: center;"><input type="radio" name="workspace-access-projekte" value="write"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-projekte" value="delete"></div>
 
-                            <!-- Rechnungen -->
-                            <div data-i18n="nav.invoices">Rechnungen</div>
+                            <!-- Bewegungen -->
+                            <div data-i18n="nav.invoices">Bewegungen</div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="none" checked></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="read"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="write"></div>
@@ -5687,7 +5687,7 @@
                     <div style="margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid #eee;">
                         <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.8rem;">
                             <input type="checkbox" id="workspace-rechnungen-nur-zugewiesene" style="width: 16px; height: 16px;">
-                            <span data-i18n="modals.showOnlyAssignedInvoices">Rechnungen: Nur zugewiesene anzeigen</span>
+                            <span data-i18n="modals.showOnlyAssignedInvoices">Bewegungen: Nur zugewiesene anzeigen</span>
                         </label>
                     </div>
                 </div>
@@ -7366,9 +7366,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261027f"></script>
-    <script src="js/translations/en.js?v=20261027f"></script>
-    <script src="js/translations/it.js?v=20261027f"></script>
+    <script src="js/translations/de.js?v=20261027h"></script>
+    <script src="js/translations/en.js?v=20261027h"></script>
+    <script src="js/translations/it.js?v=20261027h"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
@@ -7382,6 +7382,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027g"></script>
+    <script src="js/app.js?v=20261027h"></script>
 </body>
 </html>
