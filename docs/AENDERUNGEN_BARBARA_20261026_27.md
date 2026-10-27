@@ -26,6 +26,7 @@ Nachträge vom 27.10.2026:
 | 13 | Kostentypen passen zur Art des Projekts | `0727f02` | – | ja |
 | 14 | Modul heißt „Bewegungen" statt „Rechnungen" | `c2d9aa3` | – | ja |
 | 15 | DATEV-Kostenstelle hat Vorrang | `051429b` | `20261027c` | ja |
+| 16 | Projektkosten ohne Kostenstelle, Kostentyp in der Liste | `b89af10` | – | ja |
 
 Die Begründung steht jeweils in der Commit-Nachricht, nicht hier —
 dort steht sie beim Code und veraltet nicht getrennt von ihm.
@@ -40,7 +41,7 @@ Frontend-Nutzung.** Grund steht unten.
 ```bash
 cd /var/www/kunstmeran/app && git pull
 cd api
-npm test                          # muss durchlaufen: 359 Tests, 3 übersprungen
+npm test                          # muss durchlaufen: 390 Tests, 3 übersprungen
 ../scripts/server/backup.sh       # oder der Cron-Stand von heute Nacht
 npm run migrate:status            # h, i, j, 20261027, 20261027b und 20261027c müssen als "offen" stehen
 npm run migrate
@@ -60,7 +61,7 @@ und antwortet auf jeden Schreibversuch mit `400 Unbekannte Spalte`. Umgekehrt: l
 mit neuem Code gegen die alte Datenbank, scheitert das Speichern des
 korrigierten Betrags.
 
-**Frontend:** Versionsparameter steht auf `20261027i`
+**Frontend:** Versionsparameter steht auf `20261027j`
 (`public/app.html`). Ohne das Hochzählen holen Browser die alte
 Fassung aus dem Cache — die schreibt noch `bezahlt_am`, eine Spalte,
 die Migration `i` entfernt.
@@ -151,6 +152,13 @@ Mit Barbara, in dieser Reihenfolge — die Punkte bauen aufeinander auf:
     wird nicht doppelt angelegt, aber die Kostenstelle wird
     nachgetragen. Eine von Hand zugewiesene Bewegung bleibt, und die
     Importmeldung sagt, wie viele übergangen wurden.
+16. **Kosten eines internen Projekts.** Das Projekt „Strukturkosten"
+    öffnen: die zugewiesenen Bewegungen stehen jetzt als IST-Kosten
+    da — vorher 0, obwohl die Zuweisungen in der Liste zu sehen
+    waren. Dasselbe im Dashboard, in der Projektliste, im CSV-Export
+    und im Forecast. Und: in der Bewegungsliste ist der Kostentyp
+    direkt wählbar, bei einer Ausstellung nur die 5xxx, bei einem
+    internen Projekt alle.
 12. **Interne Projekte und ihre Konten.** Ein internes Projekt
     öffnen: DATEV-ID und Verantwortlichkeiten sind weg, dafür stehen
     die Bilanzkonten da. Ein Konto hinzufügen (z. B. `22%` für alle
