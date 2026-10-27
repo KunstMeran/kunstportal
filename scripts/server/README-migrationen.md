@@ -167,3 +167,52 @@ damit auch die Wiederholbarkeit geprüft ist. Am 26.10.2026 hat das zwei
 Fehler gefunden, die auf dem Server abgebrochen wären: eine
 Zählvariable, die mit einem Spaltenalias kollidierte, und eine fehlende
 Rechtevergabe.
+
+---
+
+## "Eingespielt" heisst nicht immer eingespielt
+
+`migrate:baseline` hakt **alle** Dateien im Ordner als eingespielt ab,
+ohne sie auszufuehren. Das ist beim Einfuehren des Runners auf einem
+bestehenden Server richtig — aber jede Datei, die damals im Ordner lag
+und noch *nicht* gelaufen war, gilt seither faelschlich als erledigt.
+`migrate:status` meldet sie nie wieder als offen.
+
+Am 27.10.2026 ist genau das aufgefallen: `create-shop-besitz.sql`
+(vom 05.10.) stand unter den 72 eingespielten, die Tabelle
+`shop_besitz` gab es aber nicht. Der Import der Besitz-Liste brach ab
+mit `relation "shop_besitz" does not exist`.
+
+### Gegenprobe
+
+Welche Tabellen fehlen, die laut den `create-*.sql` existieren
+muessten? Die Liste stammt aus den Migrationsdateien selbst:
+
+```bash
+cd /var/www/kunstmeran/app
+sudo -u postgres psql -d kunstmeran -v ON_ERROR_STOP=1 <<SQL
+SELECT t FROM unnest(ARRAY[$(
+    grep -h -o 'CREATE TABLE \(IF NOT EXISTS \)\?[a-z_]*' database/migrations/create-*.sql \
+      | sed 's/.*[ ]//' | sort -u | sed "s/.*/'&'/" | paste -sd,
+)]) AS t
+WHERE to_regclass(t) IS NULL;
+SQL
+```
+
+`(0 rows)` heisst: alles da. Sonst die genannte Migration von Hand
+einspielen — die `create-*.sql` legen mit `IF NOT EXISTS` an und sind
+gefahrlos wiederholbar:
+
+```bash
+sudo -u postgres psql -d kunstmeran -f database/migrations/create-<name>.sql
+```
+
+Ein Eintrag in `schema_migrations` ist danach nicht noetig: die Datei
+steht ja schon drin. Falsch ist nur gewesen, dass sie drinstand, bevor
+sie gelaufen war.
+
+### Beim naechsten Baseline
+
+`migrate:baseline` nur auf einem Stand aufrufen, von dem man weiss,
+dass er wirklich eingespielt ist — und danach einmal die Gegenprobe
+oben laufen lassen.
