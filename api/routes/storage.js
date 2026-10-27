@@ -44,7 +44,8 @@ const ERLAUBTE_ORDNER = new Set([
     "invoices",   // Rechnungs-PDFs
     "costs",      // Belege zu Kosten
     "inventar",   // Inventar
-    "documents"   // documents/inventar/<id>/...
+    "documents",  // documents/inventar/<id>/...
+    "shop-fotos"  // Fotodokumentation der Shop-Listen (Kommission/Besitz)
 ]);
 
 // Ein Segment: Buchstaben, Ziffern, Punkt, Unterstrich, Minus, Leerzeichen.
@@ -64,7 +65,10 @@ const ORDNER_MODUL = {
     invoices:  'rechnungen',
     costs:     'projekte',
     inventar:  'inventar',
-    documents: 'inventar'   // documents/inventar/<id>/...
+    documents: 'inventar',  // documents/inventar/<id>/...
+    // Die Fotos haengen an den Shop-Listen, die unter 'einnahmen' liegen -
+    // dieselbe Berechtigung, die api/routes/shop-listen.js beim Hochladen prueft.
+    'shop-fotos': 'einnahmen'
 };
 
 /**
@@ -194,7 +198,10 @@ const CONTENT_TYPES = {
     ".jpg": "image/jpeg",
     ".jpeg": "image/jpeg",
     ".png": "image/png",
-    ".gif": "image/gif"
+    ".gif": "image/gif",
+    // Die Fotodokumentation laedt WebP hoch (api/routes/shop-listen.js);
+    // ohne diesen Eintrag kaeme es als octet-stream und das <img> blieb leer.
+    ".webp": "image/webp"
 };
 
 /** Datei ausliefern - gemeinsam fuer beide GET-Routen. */

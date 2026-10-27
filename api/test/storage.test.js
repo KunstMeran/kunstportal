@@ -201,6 +201,21 @@ test('sichererPfad weist Ausbruchsversuche ab', () => {
     }
 });
 
+// Die Haertung vom 26.10.2026 liess nur invoices, costs, inventar und
+// documents zu. Die Fotodokumentation der Shop-Listen liegt aber in
+// shop-fotos (api/routes/shop-listen.js) und wurde seither mit
+// "Unbekannter Ordner" abgewiesen - im Portal blieben die Bilder leer.
+test('shop-fotos ist ein erlaubter Ordner', () => {
+    const { sichererPfad } = storageRouter;
+
+    assert.match(sichererPfad('shop-fotos', 'kom_a1b2c3d4_1761550000000.jpg'),
+        /storage[\/\\]shop-fotos[\/\\]kom_a1b2c3d4_1761550000000\.jpg$/);
+
+    // Die Pruefung der Segmente gilt im Ordner trotzdem weiter.
+    assert.throws(() => sichererPfad('shop-fotos', '../api/.env'),
+        (err) => err.status === 400);
+});
+
 // ---------------------------------------------------------------------
 // Berechtigungen (ergaenzt 26.10.2026)
 // ---------------------------------------------------------------------

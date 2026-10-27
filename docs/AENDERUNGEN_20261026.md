@@ -326,4 +326,55 @@ Nicht Teil dieser Änderung, aus dem Review:
 
 ---
 
-*Review und Umsetzung: 26.10.2026*
+## 9. Nachtrag 27.10.2026: Fotodokumentation im Shop blieb leer
+
+### Befund
+
+Die Härtung von `api/routes/storage.js` (Punkt 2) hat eine Positivliste
+der erlaubten Ordner eingeführt: `invoices`, `costs`, `inventar`,
+`documents`. Die Fotos der Shop-Listen liegen aber in `shop-fotos` —
+`api/routes/shop-listen.js` legt sie dort ab und das Portal lädt sie
+über `/api/v1/storage/shop-fotos/<datei>`. Dieser Ordner stand in
+keiner der beiden Listen, deshalb kam auf jedes Bild:
+
+```
+GET /api/v1/storage/shop-fotos/kom_a1b2c3d4_1761550000000.jpg
+→ 400 {"error":"Unbekannter Ordner: shop-fotos"}
+```
+
+Im Portal waren das die leeren Bild-Platzhalter in der Spalte
+FOTODOKUMENTATION. Hochgeladen wurden die Fotos weiterhin korrekt, nur
+das Ausliefern scheiterte — die Dateien auf dem Server sind alle da.
+
+Zweiter, kleinerer Punkt: der Upload nimmt WebP an, `CONTENT_TYPES`
+kannte die Endung nicht. Solche Fotos gingen als
+`application/octet-stream` raus und wurden vom Browser ebenfalls nicht
+angezeigt.
+
+### Behebung
+
+| Datei | Änderung |
+|-------|----------|
+| `api/routes/storage.js` | `shop-fotos` in `ERLAUBTE_ORDNER`, in `ORDNER_MODUL` auf das Modul `einnahmen` gelegt (dieselbe Berechtigung, die der Upload prüft), `.webp` in `CONTENT_TYPES` |
+| `api/test/storage.test.js` | Test „shop-fotos ist ein erlaubter Ordner" — inklusive Gegenprobe, dass der Ausbruch über `..` im Ordner weiterhin abgewiesen wird |
+
+Die Segment- und Pfadprüfungen gelten unverändert: `shop-fotos` ist nur
+ein weiterer erlaubter oberster Ordner, kein Weg daran vorbei.
+
+### Deployment
+
+Nur Backend, keine Migration:
+
+```bash
+cd /var/www/kunstmeran/app && git pull
+cd api && npm test
+pm2 restart kunstmeran-api
+```
+
+Danach im Portal unter Shop → Kommission bzw. Besitz prüfen: die
+vorhandenen Fotos müssen in der Spalte Fotodokumentation erscheinen,
+ein Klick öffnet die Lightbox.
+
+---
+
+*Review und Umsetzung: 26.10.2026, Nachtrag 27.10.2026*
