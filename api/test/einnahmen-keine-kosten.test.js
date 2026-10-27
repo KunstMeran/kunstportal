@@ -104,7 +104,7 @@ test('die Kostentabelle des Projekts bekommt nur Kosten', () => {
 
 test('die gebuchten Einnahmen landen in der Einnahmen-Tabelle', () => {
     const quelle = fs.readFileSync(APP_JS, 'utf8');
-    assert.ok(quelle.includes('this.ladeProjektEinnahmen(projectId, erloesBuchungen)'),
+    assert.ok(quelle.includes('this.ladeProjektEinnahmen(projectId, erloesBuchungen,'),
         'die Ertragsbuchungen werden der Einnahmen-Ansicht nicht uebergeben');
 });
 

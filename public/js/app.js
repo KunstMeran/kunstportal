@@ -1553,7 +1553,7 @@ const App = {
             this.renderProjectRechnungen(rechnungenMitPdf);
 
             // Zugeordnete Einnahmen anzeigen
-            this.ladeProjektEinnahmen(projectId, erloesBuchungen);
+            this.ladeProjektEinnahmen(projectId, erloesBuchungen, { budget, istTotal });
 
             // Budget-Protokoll anzeigen
             this.ladeBudgetProtokoll(projectId);
@@ -1573,7 +1573,7 @@ const App = {
      * mitgezeigt, aber nicht in die Summe gerechnet - sie sind kein
      * Geld, nur Dokumentation des Versuchs.
      */
-    ladeProjektEinnahmen: async function(projectId, datevErloese) {
+    ladeProjektEinnahmen: async function(projectId, datevErloese, kennzahlen) {
         const tbody = document.getElementById('fp-einnahmen-table');
         const summeEl = document.getElementById('fp-einnahmen-summe');
         if (!tbody) return;
@@ -1593,8 +1593,10 @@ const App = {
             return;
         }
 
+        this.renderProjektFinanzierung(einnahmen, gebucht, kennzahlen || {});
+
         if (einnahmen.length === 0 && gebucht.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">Keine Einnahmen zugeordnet. Die Zuordnung wird in der Einnahmenplanung gesetzt.</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">Keine Einnahmen zugeordnet. Die Zuordnung lässt sich hier oder in der Einnahmenplanung setzen.</td></tr>';
             return;
         }
 
@@ -1628,7 +1630,7 @@ const App = {
                         </span>
                     </td>
                     <td style="text-align: right;">${this.formatCurrency(e.amount || 0)}</td>
-                    <td><button class="btn btn-sm btn-outline" onclick="App.editEinnahme('${e.id}')">Bearbeiten</button></td>
+                    <td><button class="btn btn-sm btn-outline" onclick="App.editEinnahme('${e.id}', true)">Bearbeiten</button></td>
                 `;
                 tbody.appendChild(zeile);
             });
@@ -1682,6 +1684,109 @@ const App = {
             }
             summeEl.textContent = teile.join(' · ');
         }
+    },
+
+    /**
+     * Finanzierung des Projekts in der Budget-Uebersicht.
+     *
+     * Gewuenscht am 27.10.2026: "man sollte eine einnahmeplanung mit
+     * einem projekt synchronisieren koennen praktisch wenn ich eine
+     * projekt nummer mit einer einnahmeplanung finanzier dann soll ich
+     * im projekt sehen wie viel geld vom geldgeber geplant ist".
+     *
+     * Zwei verschiedene Zahlen, die man nicht verwechseln darf:
+     *   geplant  - was in der Einnahmenplanung steht (funding_sources),
+     *              also die Zusage des Geldgebers
+     *   gebucht  - was in DATEV auf einem Ertragskonto dieses Projekts
+     *              liegt, also tatsaechlich eingegangenes Geld
+     *
+     * Abgelehnte Einnahmen zaehlen nicht mit - sie sind kein Geld, nur
+     * die Dokumentation des Versuchs. Die Aufschluesselung nach
+     * Geldgeber beantwortet "wie viel kommt von wem".
+     *
+     * @param {Array} einnahmen Eintraege aus der Einnahmenplanung
+     * @param {Array} gebucht   DATEV-Buchungen auf Ertragskonten
+     * @param {{budget?: number, istTotal?: number}} kennzahlen
+     */
+    renderProjektFinanzierung: function(einnahmen, gebucht, kennzahlen) {
+        const block = document.getElementById('fp-finanzierung');
+        if (!block) return;
+
+        const liste = einnahmen || [];
+        const buchungen = gebucht || [];
+
+        if (liste.length === 0 && buchungen.length === 0) {
+            block.style.display = 'none';
+            return;
+        }
+        block.style.display = '';
+
+        const geplant = liste
+            .filter(e => e.status !== 'abgelehnt')
+            .reduce((summe, e) => summe + (e.amount || 0), 0);
+        const eingegangen = buchungen
+            .reduce((summe, b) => summe + Math.abs(b.betrag || 0), 0);
+
+        const setzen = (id, text, farbe) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.textContent = text;
+            if (farbe !== undefined) el.style.color = farbe;
+        };
+
+        setzen('fp-finanzierung-geplant', this.formatCurrency(geplant));
+        setzen('fp-finanzierung-gebucht', this.formatCurrency(eingegangen));
+
+        // Gedeckt wird gegen die IST-Kosten gerechnet, nicht gegen das
+        // Budget: die Frage ist, ob das ausgegebene Geld finanziert
+        // ist. Ohne Kosten ist der Anteil nicht aussagekraeftig.
+        const kosten = (kennzahlen && kennzahlen.istTotal) || 0;
+        if (kosten > 0) {
+            const anteil = (geplant / kosten) * 100;
+            setzen('fp-finanzierung-deckung', `${Math.round(anteil)} %`,
+                anteil >= 100 ? '#27ae60' : (anteil >= 50 ? '#f39c12' : '#e74c3c'));
+        } else {
+            setzen('fp-finanzierung-deckung', '-', '');
+        }
+
+        // Nach Geldgeber - "wie viel Geld vom Geldgeber geplant ist".
+        const nachGeldgeber = new Map();
+        liste.filter(e => e.status !== 'abgelehnt').forEach(e => {
+            const geldgeber = (e.source || '').trim() || (e.name || '').trim() || 'Ohne Angabe';
+            nachGeldgeber.set(geldgeber, (nachGeldgeber.get(geldgeber) || 0) + (e.amount || 0));
+        });
+
+        const detail = document.getElementById('fp-finanzierung-geldgeber');
+        if (detail) {
+            detail.innerHTML = [...nachGeldgeber.entries()]
+                .sort((a, b) => b[1] - a[1])
+                .map(([geldgeber, betrag]) => `
+                    <div style="display: flex; justify-content: space-between; gap: 0.5rem;">
+                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(geldgeber)}</span>
+                        <span style="white-space: nowrap;">${this.formatCurrency(betrag)}</span>
+                    </div>`)
+                .join('');
+        }
+    },
+
+    /**
+     * Legt eine Einnahme an, die gleich diesem Projekt gehoert.
+     *
+     * Die Zuordnung stand bisher nur in der Einnahmenplanung - man
+     * musste das Projekt verlassen, die Einnahme suchen und dort das
+     * Projekt waehlen. Der Weg von hier aus ist derselbe Datensatz,
+     * nur mit vorausgefuelltem Projekt.
+     */
+    einnahmeFuerProjektAnlegen: async function() {
+        const projectId = this.currentProjectId;
+        if (!projectId) return;
+
+        await this.showNewEinnahmeForm();
+        await this.befuelleEinnahmeProjektDropdown(String(projectId));
+
+        // Nach dem Speichern soll die Projektseite den neuen Eintrag
+        // zeigen, ohne dass man neu laden muss.
+        this.einnahmeZurueckZumProjekt = projectId;
     },
 
     /**
@@ -1742,6 +1847,10 @@ const App = {
 
     // Speicher für Projekt-Rechnungen mit PDF
     currentProjectRechnungenMitPdf: [],
+
+    // Projekt, zu dem nach dem Speichern einer Einnahme
+    // zurueckgesprungen wird - gesetzt von einnahmeFuerProjektAnlegen.
+    einnahmeZurueckZumProjekt: null,
 
     /**
      * Rendert die Rechnungen-Tabelle im Projekt-Fullpage mit Status und Notizen
@@ -16393,6 +16502,10 @@ const App = {
         const setHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
         const setChk = (id, chk) => { const el = document.getElementById(id); if (el) el.checked = chk; };
 
+        // Ein abgebrochener Aufruf von der Projektseite darf nicht
+        // dazu fuehren, dass die naechste Einnahme dorthin springt.
+        this.einnahmeZurueckZumProjekt = null;
+
         setTxt('einnahme-modal-title', 'Neue Einnahme');
         setVal('einnahme-id', '');
         setVal('einnahme-code', '');
@@ -16517,7 +16630,13 @@ const App = {
         document.getElementById('einnahme-code').value = `${jahr}-${String(maxNum + 1).padStart(2, '0')}`;
     },
 
-    editEinnahme: async function(id) {
+    /**
+     * @param {string} id
+     * @param {boolean} vomProjekt Von der Projektseite aus geoeffnet?
+     *        Dann nach dem Speichern dorthin zurueck statt in die
+     *        Einnahmenplanung.
+     */
+    editEinnahme: async function(id, vomProjekt) {
         try {
             const fs = await DataManager.getFundingSourceById(id);
             if (!fs) {
@@ -16525,6 +16644,7 @@ const App = {
                 return;
             }
 
+            this.einnahmeZurueckZumProjekt = vomProjekt ? (this.currentProjectId || null) : null;
             document.getElementById('einnahme-modal-title').textContent = 'Einnahme bearbeiten';
             document.getElementById('einnahme-id').value = fs.id;
             document.getElementById('einnahme-code').value = fs.code || '';
@@ -16625,7 +16745,20 @@ const App = {
             }
 
             this.hideModal('einnahme-form-modal');
-            await this.loadEinnahmen();
+
+            // Vom Projekt aus angelegt: dorthin zurueck, sonst sieht
+            // man die eigene Eingabe nicht. loadEinnahmen() wuerde die
+            // Einnahmenplanung im Hintergrund aufbauen - das ist von
+            // der Projektseite aus nur Arbeit ohne Wirkung.
+            const zurueck = this.einnahmeZurueckZumProjekt;
+            this.einnahmeZurueckZumProjekt = null;
+            if (zurueck) {
+                await DataManager.clearCache();
+                await this.loadProjectDetails(zurueck);
+            } else {
+                await this.loadEinnahmen();
+            }
+
             this.showToast('success', 'Gespeichert',
                 id ? 'Einnahme aktualisiert' : 'Einnahme angelegt');
         } catch (error) {

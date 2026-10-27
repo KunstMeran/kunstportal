@@ -3745,6 +3745,28 @@
                             <div style="font-size: 0.875rem; color: #666;" data-i18n="projects.available">Verfügbar</div>
                         </div>
 
+                        <!-- Finanzierung: was von Geldgebern geplant/zugesagt
+                             ist und was davon schon gebucht wurde. Gefuellt von
+                             App.renderProjektFinanzierung(). -->
+                        <div id="fp-finanzierung" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e0e0e0; display: none;">
+                            <div style="font-size: 0.75rem; color: #666; text-transform: uppercase; margin-bottom: 0.5rem;" data-i18n="projectDetails.funding">
+                                Finanzierung
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                                <span style="color: #666;" data-i18n="projectDetails.fundingPlanned">Geplant / zugesagt:</span>
+                                <span id="fp-finanzierung-geplant" style="font-weight: 600;">0 EUR</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.25rem;">
+                                <span style="color: #666;" data-i18n="projectDetails.fundingBooked">davon gebucht:</span>
+                                <span id="fp-finanzierung-gebucht" style="font-weight: 500;">0 EUR</span>
+                            </div>
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
+                                <span style="color: #666;" data-i18n="projectDetails.fundingCoverage">Deckung der Kosten:</span>
+                                <span id="fp-finanzierung-deckung" style="font-weight: 600;">-</span>
+                            </div>
+                            <div id="fp-finanzierung-geldgeber" style="font-size: 0.8rem; color: #555;"></div>
+                        </div>
+
                         <!-- Originalplanung vs Aktuell -->
                         <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #e0e0e0;">
                             <div style="font-size: 0.75rem; color: #666; text-transform: uppercase; margin-bottom: 0.5rem;" data-i18n="projectDetails.planComparison">
@@ -3794,12 +3816,19 @@
                     </div>
 
                     <!-- Einnahmen, die diesem Projekt zugeordnet sind.
-                         Die Zuordnung wird in der Einnahmenplanung gesetzt
-                         (Feld "Projekt"). -->
+                         Die Zuordnung steht in der Einnahmenplanung (Feld
+                         "Projekt") und laesst sich von hier aus setzen.
+                         Darunter die Buchungen des Projekts auf
+                         Ertragskonten - das tatsaechlich eingegangene Geld. -->
                     <div class="card fp-einnahmen">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.income">Zugeordnete Einnahmen</h3>
-                            <span id="fp-einnahmen-summe" style="font-weight: 600;"></span>
+                            <div style="display: flex; align-items: center; gap: 0.75rem;">
+                                <span id="fp-einnahmen-summe" style="font-weight: 600;"></span>
+                                <button type="button" class="btn btn-sm btn-outline" onclick="App.einnahmeFuerProjektAnlegen()">
+                                    Einnahme zuordnen
+                                </button>
+                            </div>
                         </div>
                         <div class="table-container">
                             <table>
@@ -7396,6 +7425,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027o"></script>
+    <script src="js/app.js?v=20261027p"></script>
 </body>
 </html>
