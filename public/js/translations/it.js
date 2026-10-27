@@ -1028,7 +1028,9 @@ const translations_it = {
         projectRelatedHint: "Se abilitato, le registrazioni su questo conto saranno assegnate a un progetto",
         // Workspace area names
         markAsPaid: "- Segna come pagato",
-        movements: "Movimenti",
+        movements: "Movimenti (DATEV)",
+        areaInvoices: "Movimenti (fatture)",
+        areaRevenueShop: "Pianificazione entrate e shop",
         timeTracking: "Rilevamento ore"
     },
 

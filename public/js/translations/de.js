@@ -1029,7 +1029,9 @@ const translations_de = {
         projectRelatedHint: "Wenn aktiviert, werden Buchungen auf dieses Konto einem Projekt zugeordnet",
         // Workspace area names
         markAsPaid: "- Als bezahlt markieren",
-        movements: "Bewegungen",
+        movements: "Bewegungen (DATEV)",
+        areaInvoices: "Bewegungen (Rechnungen)",
+        areaRevenueShop: "Einnahmenplanung & Shop",
         timeTracking: "Zeiterfassung"
     },
 

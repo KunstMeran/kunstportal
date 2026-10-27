@@ -1028,7 +1028,9 @@ const translations_en = {
         projectRelatedHint: "If enabled, bookings to this account will be assigned to a project",
         // Workspace area names
         markAsPaid: "- Mark as Paid",
-        movements: "Movements",
+        movements: "Movements (DATEV)",
+        areaInvoices: "Movements (invoices)",
+        areaRevenueShop: "Revenue planning & shop",
         timeTracking: "Time Tracking"
     },
 

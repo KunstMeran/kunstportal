@@ -5203,11 +5203,15 @@
                         </div>
                         <div>
                             <button type="button" class="btn btn-outline btn-sm" onclick="App.neueKommissionZeileDarunter()">+ Neue Zeile darunter (gleiche Kunsthandwerker*in)</button>
-                            <button type="button" class="btn btn-outline btn-sm" id="kom-loeschen-btn" style="color: #e74c3c;" onclick="App.loescheKommission()">Löschen</button>
                         </div>
                     </div>
                 </div>
+                <!-- Loeschen steht in der Fusszeile, nicht unten im
+                     Aktionsblock: die Maske ist 20 Spalten plus Fotos
+                     lang, und dort unten hat es niemand gefunden. Die
+                     Fusszeile ist immer sichtbar. -->
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline btn-sm" id="kom-loeschen-btn" style="color: #e74c3c; margin-right: auto;" onclick="App.loescheKommission()">Löschen</button>
                     <button type="button" class="btn btn-outline" onclick="App.hideModal('kommission-form-modal')">Abbrechen</button>
                     <button type="submit" class="btn btn-primary" id="kom-speichern-btn">Speichern</button>
                 </div>
@@ -5349,11 +5353,12 @@
                         </div>
                         <div>
                             <button type="button" class="btn btn-outline btn-sm" onclick="App.neueBesitzZeileDarunter()">+ Neue Zeile darunter (gleiche Hersteller*in)</button>
-                            <button type="button" class="btn btn-outline btn-sm" id="bes-loeschen-btn" style="color: #e74c3c;" onclick="App.loescheBesitz()">Löschen</button>
                         </div>
                     </div>
                 </div>
+                <!-- Siehe Kommission: Loeschen gehoert in die Fusszeile. -->
                 <div class="modal-footer">
+                    <button type="button" class="btn btn-outline btn-sm" id="bes-loeschen-btn" style="color: #e74c3c; margin-right: auto;" onclick="App.loescheBesitz()">Löschen</button>
                     <button type="button" class="btn btn-outline" onclick="App.hideModal('besitz-form-modal')">Abbrechen</button>
                     <button type="submit" class="btn btn-primary" id="bes-speichern-btn">Speichern</button>
                 </div>
@@ -5668,8 +5673,12 @@
                             <div style="text-align: center;"><input type="radio" name="workspace-access-projekte" value="write"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-projekte" value="delete"></div>
 
-                            <!-- Bewegungen -->
-                            <div data-i18n="nav.invoices">Bewegungen</div>
+                            <!-- Das Modul, das bis 27.10.2026 "Rechnungen" hiess.
+                                 Eigener Text statt nav.invoices: dort steht seit der
+                                 Umbenennung ebenfalls "Bewegungen", und im Rechtedialog
+                                 standen dann zwei gleich beschriftete Zeilen mit
+                                 verschiedener Wirkung untereinander. -->
+                            <div data-i18n="modals.areaInvoices">Bewegungen (Rechnungen)</div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="none" checked></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="read"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen" value="write"></div>
@@ -5682,8 +5691,8 @@
                             <div style="text-align: center;"><input type="radio" name="workspace-access-rechnungen-bezahlt" value="write"></div>
                             <div style="text-align: center;"></div>
 
-                            <!-- Bewegungen -->
-                            <div data-i18n="modals.movements">Bewegungen</div>
+                            <!-- Die DATEV-Bewegungen - siehe oben. -->
+                            <div data-i18n="modals.movements">Bewegungen (DATEV)</div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-bewegungen" value="none" checked></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-bewegungen" value="read"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-bewegungen" value="write"></div>
@@ -5703,8 +5712,11 @@
                             <div style="text-align: center;"><input type="radio" name="workspace-access-mitglieder" value="write"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-mitglieder" value="delete"></div>
 
-                            <!-- Einnahmen -->
-                            <div data-i18n="nav.revenue">Einnahmen</div>
+                            <!-- access_einnahmen steuert die Einnahmenplanung UND den
+                                 ganzen Shop (Kommission, Besitz, Inventar, Kasse). Die
+                                 Zeile hiess nur "Einnahmenplanung" - dass damit auch der
+                                 Shop gemeint ist, musste man wissen. -->
+                            <div data-i18n="modals.areaRevenueShop">Einnahmenplanung &amp; Shop</div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-einnahmen" value="none" checked></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-einnahmen" value="read"></div>
                             <div style="text-align: center;"><input type="radio" name="workspace-access-einnahmen" value="write"></div>
@@ -7422,9 +7434,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261027p"></script>
-    <script src="js/translations/en.js?v=20261027p"></script>
-    <script src="js/translations/it.js?v=20261027p"></script>
+    <script src="js/translations/de.js?v=20261027q"></script>
+    <script src="js/translations/en.js?v=20261027q"></script>
+    <script src="js/translations/it.js?v=20261027q"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
