@@ -760,6 +760,8 @@ const translations_en = {
         whatWasDonePlaceholder: "e.g. Heating maintenance, Electrical installation...",
         newCostType: "New Cost Type",
         costTypeLabel: "Cost Type",
+        costTypeGroup: "Group",
+        costTypeGroupHint: "Groups the selection lists. Leave empty if the cost type belongs to no group.",
         color: "Color",
         newAccount: "New Account",
         editAccount: "Edit Account",

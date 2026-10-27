@@ -2075,7 +2075,17 @@ const SupabaseDataAdapter = {
                 code: ct.id, // id ist gleichzeitig der Code (z.B. "5101")
                 name: ct.name,
                 description: ct.description || '',
-                active: ct.is_active !== false
+                active: ct.is_active !== false,
+                // Kostenstellen-Gruppe, z. B. "2200 Betriebsspesen".
+                // Seit 20261027_kostenstellen-ergaenzen.sql; nicht aus
+                // der Nummer errechnet, weil der Zusammenhang nur in
+                // Barbaras Excel steht und bei einer von Hand
+                // angelegten Kategorie gar nicht existiert.
+                gruppe: ct.gruppe || '',
+                created_at: ct.created_at || null,
+                created_by: ct.created_by || null,
+                updated_at: ct.updated_at || null,
+                updated_by: ct.updated_by || null
             }));
 
             console.log(`📋 ${this.costTypesCache.length} Kostentypen aus API geladen`);
@@ -2111,7 +2121,8 @@ const SupabaseDataAdapter = {
                 id: newId,
                 name: costTypeData.name,
                 description: costTypeData.description || costTypeData.name,
-                is_active: true
+                is_active: true,
+                gruppe: costTypeData.gruppe ? String(costTypeData.gruppe).trim() : null
             };
 
             // Audit-Trail: created_at und created_by hinzufügen
@@ -2143,6 +2154,11 @@ const SupabaseDataAdapter = {
                 description: updates.description,
                 is_active: updates.active
             };
+            // Nur setzen, wenn mitgeschickt - sonst wuerde ein Aufruf,
+            // der nur den Namen aendert, die Gruppe leeren.
+            if (updates.gruppe !== undefined) {
+                supabaseUpdates.gruppe = updates.gruppe ? String(updates.gruppe).trim() : null;
+            }
 
             // Audit-Trail: updated_at und updated_by hinzufügen
             supabaseUpdates = await this.addUpdateMetadata(supabaseUpdates);

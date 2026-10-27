@@ -2822,11 +2822,10 @@ const App = {
 
         // Wert ist immer die ID aus cost_types - nie der Name.
         // Gespeichert wird genau dieser Wert (siehe applyMassKostentyp).
-        const costTypes = DataManager.getActiveCostTypes();
-        select.innerHTML = '<option value="">Kostentyp zuweisen...</option>';
-        costTypes.forEach(ct => {
-            select.innerHTML += `<option value="${escapeHtml(String(ct.id))}">${escapeHtml(ct.name)}</option>`;
-        });
+        // Nach Gruppen, wie die anderen Kostentyp-Listen.
+        const optionen = DataManager.getKostentypOptionen();
+        select.innerHTML = '<option value="">Kostentyp zuweisen...</option>'
+            + this.kostentypOptionenHtml(optionen);
     },
 
     toggleCostSelection(id) {
@@ -5548,7 +5547,30 @@ const App = {
             return;
         }
 
-        costTypes.forEach(ct => {
+        // Nach Gruppe, darin nach Nummer - dieselbe Ordnung wie in den
+        // Auswahllisten. Bei ueber 60 Eintraegen ist eine flache Liste
+        // nicht mehr lesbar.
+        const sortiert = [...costTypes].sort((a, b) => {
+            const ga = a.gruppe || '\uffff';
+            const gb = b.gruppe || '\uffff';
+            if (ga !== gb) return ga.localeCompare(gb, 'de');
+            const za = parseInt(a.id, 10);
+            const zb = parseInt(b.id, 10);
+            if (!isNaN(za) && !isNaN(zb) && za !== zb) return za - zb;
+            return String(a.name || '').localeCompare(String(b.name || ''), 'de');
+        });
+
+        let letzteGruppe = null;
+        sortiert.forEach(ct => {
+            const gruppe = ct.gruppe || '';
+            if (gruppe !== letzteGruppe) {
+                letzteGruppe = gruppe;
+                container.innerHTML += `
+                    <div style="padding: 0.75rem 0.5rem 0.25rem; font-weight: 600; color: #555; font-size: 0.85rem;">
+                        ${gruppe ? escapeHtml(gruppe) : 'Ohne Gruppe'}
+                    </div>`;
+            }
+
             // Audit-Info für Geändert-Anzeige
             const auditInfo = formatAuditInfo(ct.created_by, ct.created_at, ct.updated_by, ct.updated_at);
             const updatedByName = resolveUserName(ct.updated_by || ct.created_by);
@@ -5573,10 +5595,32 @@ const App = {
         });
     },
 
+    /**
+     * Fuellt die Vorschlagsliste der Kostenstellen-Gruppen.
+     *
+     * Freitext mit Vorschlaegen statt Dropdown: eine neue Gruppe soll
+     * sich anlegen lassen, ohne sie vorher irgendwo zu pflegen.
+     */
+    befuelleKostentypGruppen: function() {
+        const liste = document.getElementById('costtype-gruppen-liste');
+        if (!liste) return;
+
+        const gruppen = [...new Set(
+            (SupabaseDataAdapter.costTypesCache || [])
+                .map(ct => ct.gruppe)
+                .filter(Boolean)
+        )].sort((a, b) => a.localeCompare(b, 'de'));
+
+        liste.innerHTML = gruppen
+            .map(g => `<option value="${escapeAttr(g)}"></option>`)
+            .join('');
+    },
+
     showNewCostTypeForm: function() {
         document.getElementById('costtype-form').reset();
         document.getElementById('costtype-form-id').value = '';
         document.getElementById('costtype-modal-title').textContent = 'Neuer Kostentyp';
+        this.befuelleKostentypGruppen();
         this.showModal('costtype-form-modal');
     },
 
@@ -5588,6 +5632,9 @@ const App = {
         document.getElementById('costtype-form-id').value = ct.id;
         document.getElementById('costtype-code').value = ct.code || ct.id;
         document.getElementById('costtype-name').value = ct.name;
+        this.befuelleKostentypGruppen();
+        const gruppeFeld = document.getElementById('costtype-gruppe');
+        if (gruppeFeld) gruppeFeld.value = ct.gruppe || '';
 
         document.getElementById('costtype-modal-title').textContent = 'Kostentyp bearbeiten';
         this.showModal('costtype-form-modal');
@@ -5597,11 +5644,34 @@ const App = {
         event.preventDefault();
 
         const id = document.getElementById('costtype-form-id').value;
+        const code = (document.getElementById('costtype-code')?.value || '').trim();
+        const name = (document.getElementById('costtype-name').value || '').trim();
         const costTypeData = {
-            code: document.getElementById('costtype-code')?.value || '',
-            name: document.getElementById('costtype-name').value,
-            description: document.getElementById('costtype-name').value
+            code: code,
+            name: name,
+            description: name,
+            // Immer mitschicken, auch leer: so laesst sich eine Gruppe
+            // auch wieder entfernen.
+            gruppe: (document.getElementById('costtype-gruppe')?.value || '').trim()
         };
+
+        if (!code || !name) {
+            this.showToast('error', 'Fehler', 'Code und Name sind Pflichtfelder');
+            return;
+        }
+
+        // Der Code ist der Primaerschluessel und steht so in den
+        // Buchungen. Ein zweiter Eintrag mit demselben Code laeuft in
+        // einen Datenbankfehler - vorher fragen und sagen, wer ihn hat.
+        if (!id) {
+            const schonDa = (SupabaseDataAdapter.costTypesCache || [])
+                .find(ct => String(ct.id) === code);
+            if (schonDa) {
+                this.showToast('error', 'Code gibt es schon',
+                    `${code} ist schon vergeben: "${schonDa.name}".`);
+                return;
+            }
+        }
 
         try {
             if (id) {
@@ -5612,8 +5682,13 @@ const App = {
 
             this.hideModal('costtype-form-modal');
             await this.loadCostTypes();
+            // Die Auswahllisten haengen an denselben Daten
+            await this.befuelleKostentypDropdowns();
+            this.showToast('success', 'Gespeichert',
+                id ? 'Kostentyp aktualisiert' : `Kostentyp ${code} angelegt`);
         } catch (error) {
-            alert('Fehler beim Speichern: ' + error.message);
+            console.error('Fehler beim Speichern des Kostentyps:', error);
+            this.showToast('error', 'Nicht gespeichert', error.message);
         }
     },
 
@@ -6566,14 +6641,13 @@ const App = {
 
         const optionen = DataManager.getKostentypOptionen(vorhandene);
 
+        const gruppenHtml = this.kostentypOptionenHtml(optionen);
+
         // Filter in der Rechnungsliste
         const filter = document.getElementById('rechnung-filter-kostentyp');
         if (filter) {
             const vorher = filter.value;
-            filter.innerHTML = '<option value="">Alle Konten</option>';
-            optionen.forEach(o => {
-                filter.innerHTML += `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)}</option>`;
-            });
+            filter.innerHTML = '<option value="">Alle Konten</option>' + gruppenHtml;
             // Auswahl erhalten, sonst springt der Filter beim Neuladen
             // der Liste auf "Alle Konten" zurück.
             if (vorher) filter.value = vorher;
@@ -6583,14 +6657,46 @@ const App = {
         const detail = document.getElementById('rd-kostentyp');
         if (detail) {
             const vorher = detail.value;
-            detail.innerHTML = '<option value="">-- Nicht zugeordnet --</option>';
-            optionen.forEach(o => {
-                detail.innerHTML += `<option value="${escapeHtml(o.id)}">${escapeHtml(o.name)}</option>`;
-            });
+            detail.innerHTML = '<option value="">-- Nicht zugeordnet --</option>' + gruppenHtml;
             if (vorher) detail.value = vorher;
         }
 
         this.kostentypOptionen = optionen;
+    },
+
+    /**
+     * Baut die Optionen fuer ein Kostentyp-Dropdown, nach Gruppen.
+     *
+     * Seit den Kostenstellen aus Barbaras Excel
+     * (20261027_kostenstellen-ergaenzen.sql) sind es ueber 60
+     * Eintraege. Als flache Liste ist das nicht benutzbar: man sucht
+     * "Strom" zwischen "Stempelgebuehren" und "Software/EDV" aus drei
+     * verschiedenen Bereichen. Die Gruppen sind die Ordnung, die in
+     * der Buchhaltung ohnehin gilt.
+     *
+     * Eine Gruppe mit nur einem Eintrag bekommt keine Ueberschrift -
+     * das waere mehr Rahmen als Inhalt.
+     *
+     * @param {Array} optionen Ergebnis von DataManager.getKostentypOptionen
+     * @returns {string} option- und optgroup-Elemente
+     */
+    kostentypOptionenHtml: function(optionen) {
+        const gruppen = DataManager.getKostentypGruppen(optionen || []);
+        let html = '';
+
+        gruppen.forEach(g => {
+            const inhalt = g.optionen.map(o =>
+                `<option value="${escapeAttr(o.id)}">${escapeHtml(o.id)} ${escapeHtml(o.name)}</option>`
+            ).join('');
+
+            if (g.gruppe && g.optionen.length > 1) {
+                html += `<optgroup label="${escapeAttr(g.gruppe)}">${inhalt}</optgroup>`;
+            } else {
+                html += inhalt;
+            }
+        });
+
+        return html;
     },
 
     // Erstellt die Massenaktions-Buttons für Abgabestellen (nur aus Einnahmenplanung)

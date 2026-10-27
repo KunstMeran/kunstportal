@@ -761,6 +761,8 @@ const translations_de = {
         whatWasDonePlaceholder: "z.B. Wartung Heizung, Elektroinstallation...",
         newCostType: "Neuer Kostentyp",
         costTypeLabel: "Kostentyp",
+        costTypeGroup: "Gruppe",
+        costTypeGroupHint: "Fasst die Auswahllisten zusammen. Leer lassen, wenn der Kostentyp zu keiner Gruppe gehört.",
         color: "Farbe",
         newAccount: "Neues Konto",
         editAccount: "Konto bearbeiten",

@@ -760,6 +760,8 @@ const translations_it = {
         whatWasDonePlaceholder: "es. Manutenzione riscaldamento, Installazione elettrica...",
         newCostType: "Nuovo tipo di costo",
         costTypeLabel: "Tipo di costo",
+        costTypeGroup: "Gruppo",
+        costTypeGroupHint: "Raggruppa gli elenchi di selezione. Lasciare vuoto se il tipo di costo non appartiene a nessun gruppo.",
         color: "Colore",
         newAccount: "Nuovo conto",
         editAccount: "Modifica conto",

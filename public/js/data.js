@@ -1877,7 +1877,13 @@ const DataManager = {
         const optionen = new Map();
 
         ausDb.forEach(ct => {
-            if (ct && ct.id) optionen.set(String(ct.id), { id: String(ct.id), name: ct.name || String(ct.id) });
+            if (ct && ct.id) {
+                optionen.set(String(ct.id), {
+                    id: String(ct.id),
+                    name: ct.name || String(ct.id),
+                    gruppe: ct.gruppe || ''
+                });
+            }
         });
 
         vorhandeneWerte.forEach(wert => {
@@ -1888,10 +1894,51 @@ const DataManager = {
             // abgedeckt ist - sonst stünde derselbe Kostentyp zweimal da.
             const name = this.getKostentypName(schluessel);
             const schonDa = [...optionen.values()].some(o => o.name === name);
-            if (!schonDa) optionen.set(schluessel, { id: schluessel, name: name || schluessel });
+            if (!schonDa) optionen.set(schluessel, { id: schluessel, name: name || schluessel, gruppe: '' });
         });
 
-        return [...optionen.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        // Nach Gruppe, darin nach Kostenstellennummer.
+        //
+        // Vorher wurde rein alphabetisch nach Namen sortiert. Mit den
+        // 5xxx allein ging das; seit den Kostenstellen aus Barbaras
+        // Excel sind es ueber 60 Eintraege, und alphabetisch stehen
+        // dann "Aufzug", "Abos und Bibliothek" und "Anzeigen in
+        // Zeitungen" aus drei verschiedenen Bereichen nebeneinander.
+        // Die Nummer ist die Ordnung, die Barbara kennt.
+        return [...optionen.values()].sort((a, b) => {
+            // Ohne Gruppe nach unten, nicht nach oben
+            const ga = a.gruppe || '\uffff';
+            const gb = b.gruppe || '\uffff';
+            if (ga !== gb) return ga.localeCompare(gb, 'de');
+            const za = parseInt(a.id, 10);
+            const zb = parseInt(b.id, 10);
+            if (!isNaN(za) && !isNaN(zb) && za !== zb) return za - zb;
+            return String(a.name).localeCompare(String(b.name), 'de');
+        });
+    },
+
+    /**
+     * Gruppiert Kostentyp-Optionen fuer eine Auswahlliste.
+     *
+     * @param {Array} optionen Ergebnis von getKostentypOptionen
+     * @returns {Array<{gruppe: string, optionen: Array}>} in der
+     *          Reihenfolge, in der sie angezeigt werden sollen
+     */
+    getKostentypGruppen: function(optionen = []) {
+        const gruppen = [];
+        const nachName = new Map();
+
+        optionen.forEach(o => {
+            const schluessel = o.gruppe || '';
+            if (!nachName.has(schluessel)) {
+                const eintrag = { gruppe: schluessel, optionen: [] };
+                nachName.set(schluessel, eintrag);
+                gruppen.push(eintrag);
+            }
+            nachName.get(schluessel).optionen.push(o);
+        });
+
+        return gruppen;
     },
 
     /**
