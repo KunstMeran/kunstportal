@@ -934,7 +934,9 @@ const App = {
             // Projekt-Summaries berechnen
             const summaries = projects.map(project => {
                 // DATEV-Buchungen für dieses Projekt (über datevId/Kostenstelle matchen)
-                const projektRechnungen = this.buchungenZuProjekt(rechnungen, project);
+                // Nur Kosten - Buchungen auf Ertragskonten sind
+                // Einnahmen und gehoeren nicht in die IST-Summe.
+                const projektRechnungen = this.kostenZuProjekt(rechnungen, project);
                 const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
 
                 // Budget aus Projekt (falls vorhanden)
@@ -1036,7 +1038,7 @@ const App = {
 
         // Projekte mit berechneten IST-Kosten anreichern
         this.allProjectsUnfiltered = projects.map(project => {
-            const projektRechnungen = this.buchungenZuProjekt(rechnungen, project);
+            const projektRechnungen = this.kostenZuProjekt(rechnungen, project);
             const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
             const budget = project.budget || 0;
 
@@ -1489,8 +1491,10 @@ const App = {
             this.currentProjectRechnungen = projektRechnungen;
             this.currentProjectManuelleKosten = manuelleKosten;
 
-            // IST-Summe berechnen
-            const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
+            // IST-Summe berechnen - ohne Einnahmen
+            const kostenBuchungen = projektRechnungen.filter(r => !this.istErloesBuchung(r));
+            const erloesBuchungen = projektRechnungen.filter(r => this.istErloesBuchung(r));
+            const istTotal = kostenBuchungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
             const budget = project.budget || 0;
             const verfuegbar = budget - istTotal - geplanteTotal;
 
@@ -1525,10 +1529,11 @@ const App = {
             }
 
             // Kategorie-Zusammenfassung berechnen und anzeigen
-            this.renderCategoryBreakdown(projektRechnungen);
+            // (ohne Einnahmen - die stehen in der Einnahmen-Tabelle)
+            this.renderCategoryBreakdown(kostenBuchungen);
 
             // PL-Budget-Übersicht anzeigen (manuelle Kosten + DATEV-Buchungen)
-            this.renderPlBudgetBreakdown(project, manuelleKosten, projektRechnungen);
+            this.renderPlBudgetBreakdown(project, manuelleKosten, kostenBuchungen);
 
             // Verknüpfungen für dieses Projekt laden
             let costLinks = [];
@@ -1540,7 +1545,7 @@ const App = {
             this.currentProjectCostLinks = costLinks || [];
 
             // Kosten-Tabelle befüllen (DATEV + manuelle IST + geplante Kosten)
-            this.displayProjectCosts(projektRechnungen, geplanteKosten, manuelleIstKosten);
+            this.displayProjectCosts(kostenBuchungen, geplanteKosten, manuelleIstKosten);
 
             // Rechnungen mit PDF laden und anzeigen (nur die mit verknüpften PDFs)
             const rechnungenMitPdf = projektRechnungen.filter(r => r.pdfExists || r.invoiceId);
@@ -1548,7 +1553,7 @@ const App = {
             this.renderProjectRechnungen(rechnungenMitPdf);
 
             // Zugeordnete Einnahmen anzeigen
-            this.ladeProjektEinnahmen(projectId);
+            this.ladeProjektEinnahmen(projectId, erloesBuchungen);
 
             // Budget-Protokoll anzeigen
             this.ladeBudgetProtokoll(projectId);
@@ -1568,13 +1573,16 @@ const App = {
      * mitgezeigt, aber nicht in die Summe gerechnet - sie sind kein
      * Geld, nur Dokumentation des Versuchs.
      */
-    ladeProjektEinnahmen: async function(projectId) {
+    ladeProjektEinnahmen: async function(projectId, datevErloese) {
         const tbody = document.getElementById('fp-einnahmen-table');
         const summeEl = document.getElementById('fp-einnahmen-summe');
         if (!tbody) return;
 
         tbody.innerHTML = '';
         if (summeEl) summeEl.textContent = '';
+
+        const gebucht = (datevErloese || []).slice()
+            .sort((a, b) => String(b.datum || '').localeCompare(String(a.datum || '')));
 
         let einnahmen = [];
         try {
@@ -1585,7 +1593,7 @@ const App = {
             return;
         }
 
-        if (einnahmen.length === 0) {
+        if (einnahmen.length === 0 && gebucht.length === 0) {
             tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">Keine Einnahmen zugeordnet. Die Zuordnung wird in der Einnahmenplanung gesetzt.</td></tr>';
             return;
         }
@@ -1625,8 +1633,54 @@ const App = {
                 tbody.appendChild(zeile);
             });
 
+        // Einnahmen aus DATEV: Buchungen des Projekts auf Ertragskonten.
+        //
+        // Gemeldet am 27.10.2026 zu einer Buchung der Aut.Prov.Bozen
+        // ueber 36.100 EUR, die in der Kostenliste des Projekts stand:
+        // "das sind einnahmen keine kosten". Sie zaehlen jetzt nicht
+        // mehr ins IST, sondern stehen hier.
+        let summeGebucht = 0;
+        if (gebucht.length > 0) {
+            const trenner = document.createElement('tr');
+            trenner.innerHTML = `
+                <td colspan="6" style="padding-top: 1rem; color: #555; font-size: 0.85rem;">
+                    <strong>Gebuchte Einnahmen (DATEV)</strong>
+                    - Buchungen dieses Projekts auf Ertragskonten
+                </td>`;
+            tbody.appendChild(trenner);
+
+            gebucht.forEach(b => {
+                const betrag = Math.abs(b.betrag || 0);
+                summeGebucht += betrag;
+                const jahr = String(b.datum || '').substring(0, 4) || '-';
+                const zeile = document.createElement('tr');
+                zeile.innerHTML = `
+                    <td><strong>${escapeHtml(b.kontoNr || b.konto_nr || '-')}</strong></td>
+                    <td>
+                        <div>${escapeHtml(b.fornitoreName || b.beschreibung || '-')}</div>
+                        ${b.beschreibung && b.fornitoreName
+                            ? `<small style="color: #666;">${escapeHtml(b.beschreibung)}</small>`
+                            : ''}
+                    </td>
+                    <td>${escapeHtml(jahr)}</td>
+                    <td>
+                        <span style="background: #2e7d32; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
+                            Gebucht
+                        </span>
+                    </td>
+                    <td style="text-align: right;">${this.formatCurrency(betrag)}</td>
+                    <td style="color: #999; font-size: 0.8rem;">aus DATEV</td>
+                `;
+                tbody.appendChild(zeile);
+            });
+        }
+
         if (summeEl) {
-            summeEl.textContent = `${this.formatCurrency(summe)} zugesagt/geplant`;
+            const teile = [`${this.formatCurrency(summe)} zugesagt/geplant`];
+            if (gebucht.length > 0) {
+                teile.push(`${this.formatCurrency(summeGebucht)} gebucht (${gebucht.length})`);
+            }
+            summeEl.textContent = teile.join(' · ');
         }
     },
 
@@ -6671,9 +6725,12 @@ const App = {
                 return;
             }
 
-            // DATEV-Buchungen für Export laden
+            // DATEV-Buchungen für Export laden - Kosten und Einnahmen
+            // getrennt, Ertragskonten gehoeren nicht in die Kostensumme.
             const allRechnungen = await DataManager.getRechnungenMitStatus();
-            const projektRechnungen = this.buchungenZuProjekt(allRechnungen, project);
+            const alleBuchungen = this.buchungenZuProjekt(allRechnungen, project);
+            const projektRechnungen = alleBuchungen.filter(r => !this.istErloesBuchung(r));
+            const projektEinnahmen = alleBuchungen.filter(r => this.istErloesBuchung(r));
 
             // CSV erstellen
             let csv = '\ufeff'; // BOM für Excel UTF-8
@@ -6704,6 +6761,23 @@ const App = {
             });
 
             csv += `;;SUMME;;${sumNetto.toFixed(2).replace('.', ',')};${sumMwst.toFixed(2).replace('.', ',')};${sumBrutto.toFixed(2).replace('.', ',')}\n`;
+
+            if (projektEinnahmen.length > 0) {
+                csv += `\nEINNAHMEN (Ertragskonten)\n`;
+                csv += 'Datum;Konto;Lieferant;Beschreibung;Dokumentnr;Betrag\n';
+                let sumEinnahmen = 0;
+                projektEinnahmen.forEach(r => {
+                    const betrag = Math.abs(r.betrag || 0);
+                    sumEinnahmen += betrag;
+                    csv += `${r.datum || ''};`;
+                    csv += `${r.kontoNr || r.konto_nr || ''};`;
+                    csv += `"${(r.fornitoreName || '').replace(/"/g, '""')}";`;
+                    csv += `"${(r.beschreibung || '').replace(/"/g, '""')}";`;
+                    csv += `${r.dokumentNr || ''};`;
+                    csv += `${betrag.toFixed(2).replace('.', ',')}\n`;
+                });
+                csv += `;;;;SUMME;${sumEinnahmen.toFixed(2).replace('.', ',')}\n`;
+            }
 
             const filename = `${project.name.replace(/[^a-zA-Z0-9äöüÄÖÜß]/g, '_')}_Export_${new Date().toISOString().split('T')[0]}.csv`;
             this.downloadCSV(csv, filename);
@@ -6995,6 +7069,56 @@ const App = {
             && r.projektId !== null && r.projektId !== undefined
             && kennungen.includes(String(r.projektId).trim())
         );
+    },
+
+    /**
+     * Ist das eine Einnahme statt einer Kosten-Buchung?
+     *
+     * Ertragskonten sind 600-679 (Erloese) und 840-849
+     * (Finanzertraege) - dieselbe Abgrenzung wie in der
+     * Liquiditaetsplanung (api/routes/liquiditaet.js) und in der
+     * Faerbung der Bewegungsliste.
+     *
+     * Gemeldet am 27.10.2026 zu einer Buchung der Aut.Prov.Bozen
+     * ueber 36.100 EUR ("Foerderung kulturellen Investitionen"), die
+     * im Projekt als IST-Kosten gezaehlt wurde: "das sind einnahmen
+     * keine kosten".
+     *
+     * @param {Object} buchung
+     * @returns {boolean}
+     */
+    istErloesBuchung: function(buchung) {
+        if (!buchung) return false;
+        const konto = String(buchung.kontoNr || buchung.konto_nr || '').trim();
+        if (konto.length < 2) return false;
+        const zwei = parseInt(konto.substring(0, 2), 10);
+        if (Number.isNaN(zwei)) return false;
+        return (zwei >= 60 && zwei <= 67) || zwei === 84;
+    },
+
+    /**
+     * Die Kosten-Buchungen eines Projekts - ohne Einnahmen.
+     * Fuer jede IST-Summe.
+     *
+     * @param {Array} rechnungen
+     * @param {Object} project
+     * @returns {Array}
+     */
+    kostenZuProjekt: function(rechnungen, project) {
+        return this.buchungenZuProjekt(rechnungen, project)
+            .filter(r => !this.istErloesBuchung(r));
+    },
+
+    /**
+     * Die Einnahmen eines Projekts - Buchungen auf Ertragskonten.
+     *
+     * @param {Array} rechnungen
+     * @param {Object} project
+     * @returns {Array}
+     */
+    erloeseZuProjekt: function(rechnungen, project) {
+        return this.buchungenZuProjekt(rechnungen, project)
+            .filter(r => this.istErloesBuchung(r));
     },
 
     /**
@@ -14770,7 +14894,9 @@ const App = {
 
               for (const project of abschnitt.projekte) {
                 // Kosten für dieses Projekt im Jahr berechnen
-                const costs = await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate);
+                const alleBuchungen = await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate);
+                // Buchungen auf Ertragskonten sind Einnahmen, keine Kosten
+                const costs = alleBuchungen.filter(c => !c.ist_erloes);
                 const ist = costs.reduce((sum, c) => sum + Math.abs(parseFloat(c.betrag_brutto || c.betrag_gesamt || 0)), 0);
                 const budget = parseFloat(project.budget) || 0;
                 const verfuegbar = budget - ist;
@@ -14852,7 +14978,8 @@ const App = {
                 tbody.appendChild(trenner);
 
                 for (const project of nichtImVergleich) {
-                    const costs = await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate);
+                    const costs = (await SupabaseDataAdapter.getProjectCosts(project.id, startDate, endDate))
+                        .filter(c => !c.ist_erloes);
                     const ist = costs.reduce((sum, c) => sum + Math.abs(parseFloat(c.betrag_brutto || c.betrag_gesamt || 0)), 0);
                     const budget = parseFloat(project.budget) || 0;
                     summeAusserhalb += ist;

@@ -3180,6 +3180,22 @@ const SupabaseDataAdapter = {
      * @param {string} endDate - Enddatum (YYYY-MM-DD)
      * @returns {Array} Array von Buchungen mit betrag_brutto/betrag_gesamt
      */
+    /**
+     * Ertragskonto? 600-679 (Erloese) und 840-849 (Finanzertraege) -
+     * dieselbe Abgrenzung wie in api/routes/liquiditaet.js und in
+     * App.istErloesBuchung.
+     *
+     * @param {string} kontoNr
+     * @returns {boolean}
+     */
+    istErloesKonto(kontoNr) {
+        const konto = String(kontoNr || '').trim();
+        if (konto.length < 2) return false;
+        const zwei = parseInt(konto.substring(0, 2), 10);
+        if (Number.isNaN(zwei)) return false;
+        return (zwei >= 60 && zwei <= 67) || zwei === 84;
+    },
+
     async getProjectCosts(projectId, startDate, endDate) {
         try {
             // Projekt laden um datev_id zu bekommen
@@ -3253,6 +3269,7 @@ const SupabaseDataAdapter = {
                     betrag_netto: netto,
                     betrag_brutto: brutto,
                     betrag_gesamt: brutto,
+                    ist_erloes: SupabaseDataAdapter.istErloesKonto(kontoNr),
                     konto_name: kontoName || b.kategorie || b.beschreibung || ''
                 };
             });
