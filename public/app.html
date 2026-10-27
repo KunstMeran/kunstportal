@@ -3885,7 +3885,7 @@
                             <label class="form-label" data-i18n="modals.projectName">Projektname *</label>
                             <input type="text" id="project-name" class="form-control" required>
                         </div>
-                        <div class="form-group" style="flex: 1;">
+                        <div class="form-group" id="project-datev-gruppe" style="flex: 1;">
                             <label class="form-label" data-i18n="modals.datevId">DATEV-ID</label>
                             <input type="text" id="project-datev-id" class="form-control" data-i18n-placeholder="modals.datevIdPlaceholder" placeholder="z.B. 2601">
                         </div>
@@ -3926,7 +3926,7 @@
                     <div style="background: #fff3e0; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
                         <div class="form-group" style="margin-bottom: 0.75rem;">
                             <label class="form-label" data-i18n="modals.projectKind">Art</label>
-                            <select id="project-art" class="form-control">
+                            <select id="project-art" class="form-control" onchange="App.projektArtGewechselt()">
                                 <option value="ausstellung" selected data-i18n="modals.projectKindExhibition">Ausstellung / Projekt</option>
                                 <option value="intern" data-i18n="modals.projectKindInternal">Intern (Strukturkosten, Shop, Verwaltung)</option>
                             </select>
@@ -3937,8 +3937,35 @@
                             <span style="font-size: 0.9rem;"><strong data-i18n="modals.hideInReporting">Nicht im Reporting anzeigen</strong> – <span data-i18n="modals.hideInReportingHint">für Shop, Strukturkosten etc.</span></span>
                         </label>
                     </div>
+                    <!-- Bilanzkonten: nur fuer interne Projekte.
+                         Sie haben keine DATEV-Kostenstelle; ihre
+                         Buchungen kommen ueber diese Konten, im
+                         Zeitraum des Projekts. -->
+                    <div id="project-konten-block" style="display: none; background: #eef7ee; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                        <h4 style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #2e7d32;" data-i18n="modals.projectAccounts">Bilanzkonten</h4>
+                        <p style="margin: 0 0 0.5rem 0; font-size: 0.75rem; color: #555;" data-i18n="modals.projectAccountsHint">
+                            Buchungen auf diesen Konten werden dem Projekt zugeordnet – im Zeitraum von Start- bis Enddatum.
+                            % als Platzhalter: 22% trifft alle Betriebsspesen.
+                        </p>
+                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem;">
+                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                <input type="text" id="project-konto-eingabe" class="form-control" list="project-konten-vorschlaege" placeholder="z.B. 2212 oder 22%">
+                                <datalist id="project-konten-vorschlaege"></datalist>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontoHinzufuegen()" data-i18n="actions.add">Hinzufügen</button>
+                        </div>
+                        <div id="project-konten-liste" style="font-size: 0.8rem;"></div>
+                        <div id="project-konten-zuordnen" style="margin-top: 0.75rem; display: none;">
+                            <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontenZuordnen()">
+                                Buchungen jetzt zuordnen
+                            </button>
+                            <small style="color: #666; display: block; margin-top: 0.25rem;">
+                                Läuft auch nach jedem DATEV-Import automatisch. Bereits zugeordnete Buchungen bleiben unverändert.
+                            </small>
+                        </div>
+                    </div>
                     <!-- Verantwortlichkeiten -->
-                    <div style="background: #e3f2fd; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
+                    <div id="project-verantwortlichkeiten" style="background: #e3f2fd; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
                         <h4 style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #1565c0;" data-i18n="modals.responsibilities">Verantwortlichkeiten</h4>
                         <div class="form-row" style="gap: 0.5rem;">
                             <div class="form-group" style="margin-bottom: 0;">
@@ -7339,22 +7366,22 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261027d"></script>
-    <script src="js/translations/en.js?v=20261027d"></script>
-    <script src="js/translations/it.js?v=20261027d"></script>
+    <script src="js/translations/de.js?v=20261027f"></script>
+    <script src="js/translations/en.js?v=20261027f"></script>
+    <script src="js/translations/it.js?v=20261027f"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261026c"></script>
+    <script src="js/api-client.js?v=20261027f"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027e"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261027d"></script>
+    <script src="js/data-adapter.js?v=20261027f"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027e"></script>
+    <script src="js/app.js?v=20261027f"></script>
 </body>
 </html>

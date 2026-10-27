@@ -735,6 +735,8 @@ const translations_it = {
         projectKindExhibition: "Mostra / progetto",
         projectKindInternal: "Interno (costi di struttura, shop, amministrazione)",
         projectKindHint: "Le mostre entrano nel confronto tra progetti e nel calcolo del margine di contribuzione, i progetti interni vengono esposti separatamente.",
+        projectAccounts: "Conti di bilancio",
+        projectAccountsHint: "I movimenti su questi conti vengono assegnati al progetto, nel periodo tra data di inizio e data di fine. % come carattere jolly: 22% comprende tutte le spese di esercizio.",
         responsibilities: "Responsabilità",
         pl1Exhibition: "PL1 - Mostra",
         pl2Communication: "PL2 - Comunicazione",

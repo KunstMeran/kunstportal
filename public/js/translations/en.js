@@ -735,6 +735,8 @@ const translations_en = {
         projectKindExhibition: "Exhibition / project",
         projectKindInternal: "Internal (structural costs, shop, administration)",
         projectKindHint: "Exhibitions go into the project comparison and the contribution margin, internal projects are shown separately.",
+        projectAccounts: "Balance sheet accounts",
+        projectAccountsHint: "Bookings on these accounts are assigned to the project, within the period from start to end date. % as wildcard: 22% covers all operating expenses.",
         responsibilities: "Responsibilities",
         pl1Exhibition: "PL1 - Exhibition",
         pl2Communication: "PL2 - Communication",

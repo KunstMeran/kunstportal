@@ -3195,6 +3195,13 @@ const App = {
 
     showNewProjectForm: async function() {
         document.getElementById('project-form').reset();
+
+        // Kontenauswahl eines internen Projekts zuruecksetzen und die
+        // Felder zur gewaehlten Art zeigen.
+        this.projektKonten = [];
+        this.renderProjektKonten();
+        this.befuelleProjektKontenVorschlaege();
+        this.projektArtGewechselt();
         document.getElementById('project-form-id').value = '';
         document.getElementById('project-modal-title').textContent = 'Neues Projekt';
 
@@ -3256,11 +3263,206 @@ const App = {
         const artFeld = document.getElementById('project-art');
         if (artFeld) artFeld.value = project.istAusstellung === false ? 'intern' : 'ausstellung';
 
+        // Bilanzkonten des Projekts laden. Schlaegt das fehl, bleibt
+        // die Liste leer - dann darf das Speichern sie aber nicht
+        // loeschen, darum merken wir uns das.
+        this.projektKonten = [];
+        this.projektKontenGeladen = false;
+        this.befuelleProjektKontenVorschlaege();
+        try {
+            const antwort = await ApiClient.getProjektKonten(project.id);
+            this.projektKonten = (antwort && antwort.konten) || [];
+            this.projektKontenGeladen = true;
+        } catch (error) {
+            console.warn('Bilanzkonten des Projekts nicht ladbar:', error);
+        }
+        this.renderProjektKonten();
+        this.projektArtGewechselt();
+
         document.getElementById('project-modal-title').textContent = 'Projekt bearbeiten';
         this.showModal('project-form-modal');
 
         // Restbudget berechnen
         this.updatePlBudgetRest();
+    },
+
+    // Kontenauswahl eines internen Projekts, waehrend das Formular
+    // offen ist. Gespeichert wird erst beim Speichern des Projekts.
+    projektKonten: [],
+
+    /**
+     * Art gewechselt: Ausstellung <-> intern.
+     *
+     * Gewuenscht am 27.10.2026: "wenn es als internes projekt
+     * gekennzeichnet wird brauchen wir keine verantwortlichen und auch
+     * keinen datev-id aber hier sollte man die bilanzkonten irgendwo
+     * auswaehlen".
+     *
+     * Eine Ausstellung hat in DATEV eine Kostenstelle, darueber laeuft
+     * die Zuordnung ihrer Buchungen. Ein internes Projekt hat keine;
+     * was es ausmacht, sind seine Konten. Entsprechend zeigt das
+     * Formular entweder das eine oder das andere - nicht beides, und
+     * nichts, was fuer die gewaehlte Art bedeutungslos ist.
+     */
+    projektArtGewechselt: function() {
+        const intern = (document.getElementById('project-art')?.value || '') === 'intern';
+
+        const umschalten = (id, zeigen) => {
+            const el = document.getElementById(id);
+            if (el) el.style.display = zeigen ? '' : 'none';
+        };
+
+        umschalten('project-konten-block', intern);
+        umschalten('project-verantwortlichkeiten', !intern);
+        umschalten('project-datev-gruppe', !intern);
+
+        // Der Knopf zum Zuordnen ergibt nur bei einem gespeicherten
+        // Projekt Sinn - vorher gibt es keine Id, auf die er zeigen
+        // koennte.
+        const gespeichert = !!document.getElementById('project-form-id')?.value;
+        umschalten('project-konten-zuordnen', intern && gespeichert);
+    },
+
+    /**
+     * Fuellt die Vorschlagsliste der Konten aus dem Kontenplan.
+     */
+    befuelleProjektKontenVorschlaege: async function() {
+        const liste = document.getElementById('project-konten-vorschlaege');
+        if (!liste) return;
+
+        let konten = [];
+        try {
+            konten = await ApiClient.getKontoBezeichnungen() || [];
+        } catch (error) {
+            console.warn('Kontobezeichnungen nicht ladbar:', error);
+        }
+
+        liste.innerHTML = konten
+            .filter(k => k.konto_nr)
+            .map(k => {
+                const name = k.beschreibung_de || k.beschreibung_it || '';
+                return `<option value="${escapeAttr(k.konto_nr)}">${escapeAttr(name)}</option>`;
+            })
+            .join('');
+    },
+
+    /** Zeigt die gewaehlten Konten mit Entfernen-Knopf. */
+    renderProjektKonten: function() {
+        const container = document.getElementById('project-konten-liste');
+        if (!container) return;
+
+        if (this.projektKonten.length === 0) {
+            container.innerHTML = '<em style="color: #666;">Noch keine Konten gewählt - dann wird nichts automatisch zugeordnet.</em>';
+            return;
+        }
+
+        container.innerHTML = this.projektKonten.map((konto, index) => `
+            <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: white; border: 1px solid #c8e6c9; border-radius: 12px; padding: 0.1rem 0.5rem; margin: 0 0.25rem 0.25rem 0;">
+                <span style="font-family: monospace;">${escapeHtml(konto)}</span>
+                <button type="button" class="btn btn-sm"
+                        style="padding: 0; background: transparent; border: none; cursor: pointer; color: #c62828; line-height: 1;"
+                        onclick="App.projektKontoEntfernen(${index})"
+                        title="Konto entfernen">&times;</button>
+            </span>`).join('');
+    },
+
+    /** Konto aus dem Eingabefeld zur Auswahl hinzufuegen. */
+    projektKontoHinzufuegen: function() {
+        const feld = document.getElementById('project-konto-eingabe');
+        const konto = (feld?.value || '').trim();
+        if (!konto) return;
+
+        if (/^%+$/.test(konto)) {
+            this.showToast('error', 'Zu weit',
+                'Das Muster "%" allein würde jede Buchung treffen.');
+            return;
+        }
+        if (this.projektKonten.includes(konto)) {
+            this.showToast('warning', 'Schon gewählt', `${konto} steht schon in der Liste.`);
+            return;
+        }
+
+        this.projektKonten.push(konto);
+        this.projektKonten.sort((a, b) => a.localeCompare(b, 'de'));
+        feld.value = '';
+        this.renderProjektKonten();
+    },
+
+    /** Konto aus der Auswahl entfernen. */
+    projektKontoEntfernen: function(index) {
+        this.projektKonten.splice(index, 1);
+        this.renderProjektKonten();
+    },
+
+    /**
+     * Ordnet die Buchungen auf den Konten des Projekts zu.
+     *
+     * Die Zuordnung selbst laeuft in der API in einem SQL-Befehl - es
+     * geht um tausende Zeilen, und eine Schleife ueber die API koennte
+     * mitten drin abbrechen und die Haelfte zugeordnet hinterlassen.
+     */
+    projektKontenZuordnen: async function() {
+        const id = document.getElementById('project-form-id')?.value;
+        if (!id) return;
+
+        try {
+            // Erst die Auswahl speichern, sonst ordnet die API nach dem
+            // alten Stand zu.
+            await ApiClient.setProjektKonten(id, this.projektKonten);
+            const ergebnis = await ApiClient.projektKontenZuordnen(id);
+
+            if (ergebnis.hinweis) {
+                this.showToast('warning', 'Nichts zugeordnet', ergebnis.hinweis);
+                return;
+            }
+
+            const nachsatz = ergebnis.schonZugeordnet > 0
+                ? ` ${ergebnis.schonZugeordnet} Buchungen gehören schon zu einem anderen Projekt und bleiben dort.`
+                : '';
+            this.showToast('success', 'Zugeordnet',
+                `${ergebnis.zugeordnet} Buchungen diesem Projekt zugeordnet.${nachsatz}`);
+
+            await DataManager.clearCache();
+        } catch (error) {
+            console.error('Fehler beim Zuordnen der Buchungen:', error);
+            this.showToast('error', 'Fehler', `Zuordnung fehlgeschlagen: ${error.message}`);
+        }
+    },
+
+    /**
+     * Ordnet nach einem Import alle internen Projekte zu.
+     *
+     * "dann werden alle bewegungen anhand vom bilanzkonto hier
+     * synchronisiert" - das soll beim Synchronisieren passieren, nicht
+     * erst, wenn jemand daran denkt. Ein Fehler hier darf den Import
+     * nicht als gescheitert aussehen lassen, der ist dann schon durch.
+     *
+     * @returns {Object} { zugeordnet, projekte }
+     */
+    interneProjekteZuordnen: async function() {
+        let zugeordnet = 0;
+        let projekte = 0;
+
+        try {
+            const alle = await SupabaseDataAdapter.getProjects();
+            const intern = (alle || []).filter(p => p.istAusstellung === false);
+
+            for (const projekt of intern) {
+                try {
+                    const ergebnis = await ApiClient.projektKontenZuordnen(projekt.id);
+                    if (ergebnis.zugeordnet > 0) {
+                        zugeordnet += ergebnis.zugeordnet;
+                        projekte++;
+                    }
+                } catch (error) {
+                    console.warn(`Zuordnung fuer Projekt ${projekt.name} fehlgeschlagen:`, error);
+                }
+            }
+        } catch (error) {
+            console.warn('Interne Projekte fuer die Zuordnung nicht ladbar:', error);
+        }
+
+        return { zugeordnet, projekte };
     },
 
     /**
@@ -3473,13 +3675,30 @@ const App = {
         }
 
         try {
+            let projektId = id;
             if (id) {
                 // ID direkt verwenden (UUID für Supabase, Nummer für localStorage)
                 await DataManager.updateProject(id, projectData);
                 this.showToast('success', 'Gespeichert', 'Projekt wurde aktualisiert');
             } else {
-                await DataManager.addProject(projectData);
+                const neuesProjekt = await DataManager.addProject(projectData);
+                projektId = neuesProjekt && neuesProjekt.id ? neuesProjekt.id : null;
                 this.showToast('success', 'Erstellt', 'Neues Projekt wurde angelegt');
+            }
+
+            // Bilanzkonten speichern - nur bei internen Projekten und
+            // nur, wenn sie auch geladen werden konnten. Sonst wuerde
+            // eine fehlgeschlagene Abfrage beim Oeffnen beim Speichern
+            // zum Loeschen der Konten fuehren.
+            const intern = projectData.istAusstellung === false;
+            if (projektId && intern && (this.projektKontenGeladen || !id)) {
+                try {
+                    await ApiClient.setProjektKonten(projektId, this.projektKonten);
+                } catch (error) {
+                    console.error('Bilanzkonten konnten nicht gespeichert werden:', error);
+                    this.showToast('warning', 'Konten nicht gespeichert',
+                        `Das Projekt ist gespeichert, die Bilanzkonten nicht: ${error.message}`);
+                }
             }
 
             this.hideModal('project-form-modal');
@@ -18685,11 +18904,26 @@ const App = {
 
             // Erfolg wenn Buchungen importiert wurden (auch bei teilweisen Fehlern/Duplikaten)
             if (result.success || result.imported > 0) {
+                // Interne Projekte ziehen ihre Buchungen ueber
+                // Bilanzkonten - "dann werden alle bewegungen anhand
+                // vom bilanzkonto hier synchronisiert". Das soll beim
+                // Synchronisieren passieren, nicht erst, wenn jemand
+                // daran denkt.
+                let zuordnung = { zugeordnet: 0, projekte: 0 };
+                if (result.imported > 0) {
+                    updateProgress(97, 'Buchungen den internen Projekten zuordnen...');
+                    zuordnung = await this.interneProjekteZuordnen();
+                }
+
                 // Basis-Erfolgsmeldung
                 let resultHtml = `
                     <div style="padding: 1rem; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 6px; color: #155724; margin-bottom: 1rem;">
                         <strong>${Icons.success} Import erfolgreich</strong><br>
                         ${result.message}
+                        ${zuordnung.zugeordnet > 0
+                            ? `<br>${zuordnung.zugeordnet} Buchungen wurden über die Bilanzkonten `
+                              + `${zuordnung.projekte} internen Projekt(en) zugeordnet.`
+                            : ''}
                     </div>`;
 
                 // Wenn es übersprungene Zeilen gibt, zeige Tabelle

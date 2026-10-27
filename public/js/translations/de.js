@@ -736,6 +736,8 @@ const translations_de = {
         projectKindExhibition: "Ausstellung / Projekt",
         projectKindInternal: "Intern (Strukturkosten, Shop, Verwaltung)",
         projectKindHint: "Ausstellungen gehen in den Projektvergleich und in die Deckungsbeitragsrechnung, interne Projekte werden getrennt ausgewiesen.",
+        projectAccounts: "Bilanzkonten",
+        projectAccountsHint: "Buchungen auf diesen Konten werden dem Projekt zugeordnet – im Zeitraum von Start- bis Enddatum. % als Platzhalter: 22% trifft alle Betriebsspesen.",
         responsibilities: "Verantwortlichkeiten",
         pl1Exhibition: "PL1 - Ausstellung",
         pl2Communication: "PL2 - Kommunikation",

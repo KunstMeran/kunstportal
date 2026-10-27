@@ -149,6 +149,23 @@ const ApiClient = {
         return await this.request(`/projects/${id}`, { method: 'DELETE' });
     },
 
+    // Bilanzkonten eines Projekts. Ein internes Projekt hat keine
+    // DATEV-Kostenstelle; seine Buchungen kommen ueber diese Konten.
+    async getProjektKonten(id) {
+        return await this.request(`/projects/${id}/konten`);
+    },
+
+    async setProjektKonten(id, konten) {
+        return await this.request(`/projects/${id}/konten`, {
+            method: 'PUT',
+            body: JSON.stringify({ konten })
+        });
+    },
+
+    async projektKontenZuordnen(id) {
+        return await this.request(`/projects/${id}/konten-zuordnen`, { method: 'POST' });
+    },
+
     // ========== INVOICES ==========
 
     async getInvoices(filters = {}) {

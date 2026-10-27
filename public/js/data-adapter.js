@@ -3168,14 +3168,28 @@ const SupabaseDataAdapter = {
             // Projekt laden um datev_id zu bekommen
             const project = await ApiClient.getProjectById(projectId);
 
-            if (!project || !project.datev_id) {
-                console.log(`⚠️ Projekt ${projectId} hat keine DATEV-ID`);
+            if (!project) {
+                console.log(`Projekt ${projectId} nicht gefunden`);
                 return [];
             }
 
+            // Welcher Wert steht in datev_bookings.projekt_id?
+            //
+            // Die Spalte ist text und enthaelt die DATEV-Kostenstelle -
+            // bei einem Projekt ohne Kostenstelle aber dessen UUID, denn
+            // genau das schreibt das Dropdown in der Rechnungsliste
+            // (getProjektOptionsHtml: project.datevId || project.id).
+            //
+            // Hier wurde bis zum 27.10.2026 nur ueber datev_id gesucht,
+            // und ohne sie brach die Funktion ab. Ein internes Projekt
+            // wie "Strukturkosten" liess sich also zuordnen, aber seine
+            // Kosten waren nie zu sehen - weder in der Projektuebersicht
+            // noch im Reporting.
+            const projektKennung = project.datev_id || project.id;
+
             // DATEV-Buchungen für dieses Projekt laden
             const buchungen = await ApiClient.getDatevBookings({
-                projekt_id: project.datev_id,
+                projekt_id: projektKennung,
                 start_date: startDate,
                 end_date: endDate,
                 limit: 5000
