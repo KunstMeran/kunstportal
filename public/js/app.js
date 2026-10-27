@@ -9791,11 +9791,27 @@ const App = {
     getLieferantCell: function(r) {
         const name = r.fornitoreName || '';
         const partitaIva = r.partitaIva || '';
-        const sponsorInfo = r.partitaIvaCliente ? `<br><small style="color:#666;">Sponsor: ${r.partitaIvaCliente}</small>` : '';
-        // Verwende DB-ID wenn vorhanden (zuverlässiger), sonst safeRechnungId für HTML-IDs
-        const safeRechnungId = (r.rechnungId || '').replace(/[^a-zA-Z0-9-]/g, '');
+        const sponsorInfo = r.partitaIvaCliente
+            ? `<br><small style="color:#666;">Sponsor: ${escapeHtml(r.partitaIvaCliente)}</small>`
+            : '';
+        // Element-Ids pro ZEILE, nicht pro Rechnung.
+        //
+        // Hier stand bis zum 27.10.2026 rechnungId - also
+        // partitaIva_dokumentNr, fuer alle Buchungen derselben Rechnung
+        // gleich. Zwei Felder mit derselben Id, und getElementById
+        // liefert das erste: das Autocomplete ging in einer anderen
+        // Zeile auf als angeklickt. Derselbe Fehler wie bei der
+        // Rechnungsnummer (To-do 2 vom 26.10.2026), nur hier nicht
+        // mitgeaendert, weil das Dropdown sein Ziel aus dem
+        // DOM-Namen zurueckgelesen hat.
+        const zeilenId = this.getZeilenId(r);
         // Die tatsächliche DB-ID für Updates
         const dbId = r.id || null;
+        // Wohin geschrieben wird. Wird ueberall mitgegeben, statt
+        // irgendwo aus einer Element-Id zurueckgerechnet zu werden -
+        // genau das lief auseinander: beim Aufklappen war es die
+        // Buchungs-Id, nach dem ersten Tastendruck die rechnungId.
+        const ziel = dbId !== null && dbId !== undefined ? String(dbId) : (r.rechnungId || '');
 
         // Prüfe ob der Name ein Kontoname ist (z.B. "Costi altri servizi")
         const isKontoName = name.toLowerCase().startsWith('costi ') ||
@@ -9806,41 +9822,41 @@ const App = {
 
         if (isKontoName) {
             // Bearbeitbares Feld mit Autocomplete anzeigen
-            const inputId = `lieferant-input-${safeRechnungId}`;
-            const dropdownId = `lieferant-dropdown-${safeRechnungId}`;
+            const inputId = `lieferant-input-${zeilenId}`;
+            const dropdownId = `lieferant-dropdown-${zeilenId}`;
             const beschreibungHint = r.beschreibung ? r.beschreibung.substring(0, 50) : '';
             return `
                 <div style="position: relative;">
                     <input type="text"
                            id="${inputId}"
                            class="form-control lieferant-autocomplete"
-                           data-db-id="${dbId || ''}"
+                           data-db-id="${escapeAttr(dbId || '')}"
                            style="font-size: 0.75rem; padding: 0.25rem; min-width: 150px;"
-                           placeholder="${beschreibungHint || 'Lieferant suchen...'}"
+                           placeholder="${escapeAttr(beschreibungHint || 'Lieferant suchen...')}"
                            value=""
                            autocomplete="off"
-                           onfocus="App.showLieferantDropdown('${inputId}', '${dropdownId}', '${dbId || safeRechnungId}')"
+                           onfocus="App.showLieferantDropdown('${inputId}', '${dropdownId}', ${jsArg(ziel)})"
                            oninput="App.filterLieferantDropdown('${dropdownId}', this.value)"
                            onblur="setTimeout(() => App.hideLieferantDropdown('${dropdownId}'), 200)">
-                    <div id="${dropdownId}" class="lieferant-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
-                    <small style="color: #999; font-size: 0.65rem;">${name || 'Kein Lieferant'}</small>
+                    <div id="${dropdownId}" class="lieferant-dropdown" data-ziel="${escapeAttr(ziel)}" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
+                    <small style="color: #999; font-size: 0.65rem;">${escapeHtml(name || 'Kein Lieferant')}</small>
                 </div>${sponsorInfo}`;
         } else {
             // Normaler Name mit Bearbeitungs-Icon und Autocomplete bei Klick
-            const inputId = `lieferant-edit-${safeRechnungId}`;
-            const dropdownId = `lieferant-dropdown-${safeRechnungId}`;
+            const inputId = `lieferant-edit-${zeilenId}`;
+            const dropdownId = `lieferant-dropdown-${zeilenId}`;
             return `
                 <div style="position: relative;">
-                    <div id="${inputId}-display" style="display: flex; align-items: center; gap: 0.25rem;">
-                        <span>${name}</span>
+                    <div id="${inputId}-display" data-name="${escapeAttr(name)}" style="display: flex; align-items: center; gap: 0.25rem;">
+                        <span>${escapeHtml(name)}</span>
                         <button class="btn btn-sm"
                                 style="padding: 0.1rem 0.2rem; font-size: 0.6rem; background: transparent; border: none; cursor: pointer;"
-                                onclick="App.showLieferantEditWithAutocomplete('${inputId}', '${dropdownId}', '${dbId || safeRechnungId}', '${name.replace(/'/g, "\\'")}')"
+                                onclick="App.showLieferantEditWithAutocomplete('${inputId}', '${dropdownId}', ${jsArg(ziel)})"
                                 title="Lieferant bearbeiten">
                             ${Icons.edit}
                         </button>
                     </div>
-                    <div id="${dropdownId}" class="lieferant-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
+                    <div id="${dropdownId}" class="lieferant-dropdown" data-ziel="${escapeAttr(ziel)}" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
                 </div>${sponsorInfo}`;
         }
     },
@@ -9867,12 +9883,18 @@ const App = {
     /**
      * Zeigt Lieferanten-Dropdown
      */
-    showLieferantDropdown: async function(inputId, dropdownId, rechnungId) {
+    showLieferantDropdown: async function(inputId, dropdownId, ziel) {
         const dropdown = document.getElementById(dropdownId);
         if (!dropdown) return;
 
+        // Das Schreibziel haengt am Dropdown, damit das Filtern beim
+        // Tippen es nicht verliert.
+        if (ziel !== undefined && ziel !== null && ziel !== '') {
+            dropdown.dataset.ziel = String(ziel);
+        }
+
         const suppliers = await this.loadSuppliersForAutocomplete();
-        this.renderLieferantDropdown(dropdown, suppliers, rechnungId, '');
+        this.renderLieferantDropdown(dropdown, suppliers, dropdown.dataset.ziel || '', '');
         dropdown.style.display = 'block';
     },
 
@@ -9891,30 +9913,56 @@ const App = {
             (s.partita_iva && s.partita_iva.toLowerCase().includes(search))
         );
 
-        // Extrahiere rechnungId aus dropdownId
-        const rechnungId = dropdownId.replace('lieferant-dropdown-', '');
-        this.renderLieferantDropdown(dropdown, filtered.slice(0, 20), rechnungId, searchText);
+        // Das Ziel steht am Dropdown. Vorher wurde es hier aus dem
+        // Namen des Elements zurueckgerechnet
+        // (dropdownId.replace('lieferant-dropdown-', '')) - und das
+        // ergab die bereinigte rechnungId, nicht die Buchungs-Id, mit
+        // der das Dropdown aufgeklappt wurde. Beim Aufklappen wurde
+        // also die richtige Buchung geschrieben, nach dem ersten
+        // Tastendruck eine andere.
+        this.renderLieferantDropdown(dropdown, filtered.slice(0, 20),
+            dropdown.dataset.ziel || '', searchText);
     },
 
     /**
      * Rendert Lieferanten-Dropdown Inhalt
      */
-    renderLieferantDropdown: function(dropdown, suppliers, rechnungId, searchText) {
+    renderLieferantDropdown: function(dropdown, suppliers, ziel, searchText) {
         if (suppliers.length === 0) {
             dropdown.innerHTML = `<div style="padding: 0.5rem; color: #666; font-size: 0.75rem;">Keine Lieferanten gefunden</div>`;
             return;
         }
 
+        // Lieferantennamen kommen aus dem Excel-Import und gehoeren
+        // deshalb nicht in ein onclick-Attribut: dort landen sie in
+        // einem JavaScript-String innerhalb von HTML, und ein
+        // Anfuehrungszeichen bricht aus beiden aus. Der Name steht in
+        // data-Attributen, geklickt wird ueber einen Handler am
+        // Dropdown (siehe api/test/xss-escaping.test.js).
         dropdown.innerHTML = suppliers.map(s => `
             <div class="lieferant-option"
                  style="padding: 0.5rem; cursor: pointer; border-bottom: 1px solid #eee; font-size: 0.75rem;"
                  onmouseover="this.style.background='#f0f0f0'"
                  onmouseout="this.style.background='white'"
-                 onclick="App.selectLieferant('${rechnungId}', '${(s.fornitore_name || '').replace(/'/g, "\\'")}', '${s.partita_iva || ''}')">
-                <div style="font-weight: 500;">${s.fornitore_name || 'Unbekannt'}</div>
-                <div style="color: #666; font-size: 0.65rem;">${s.partita_iva || '-'}</div>
+                 data-name="${escapeAttr(s.fornitore_name || '')}"
+                 data-piva="${escapeAttr(s.partita_iva || '')}">
+                <div style="font-weight: 500;">${escapeHtml(s.fornitore_name || 'Unbekannt')}</div>
+                <div style="color: #666; font-size: 0.65rem;">${escapeHtml(s.partita_iva || '-')}</div>
             </div>
         `).join('');
+
+        dropdown.onclick = (ereignis) => {
+            const option = ereignis.target && ereignis.target.closest
+                ? ereignis.target.closest('.lieferant-option')
+                : null;
+            if (!option) return;
+            this.selectLieferant(
+                dropdown.dataset.ziel || '',
+                option.dataset.name || '',
+                option.dataset.piva || '',
+                dropdown.id
+            );
+        };
     },
 
     /**
@@ -9928,18 +9976,24 @@ const App = {
     /**
      * Wählt einen Lieferanten aus dem Dropdown
      */
-    selectLieferant: async function(rechnungId, name, partitaIva) {
-        // Dropdown verstecken
-        const dropdown = document.getElementById(`lieferant-dropdown-${rechnungId}`);
+    selectLieferant: async function(ziel, name, partitaIva, dropdownId) {
+        // Dropdown verstecken. Vorher wurde seine Id aus dem Ziel
+        // zusammengesetzt ("lieferant-dropdown-" + rechnungId) - beim
+        // Aufklappen war das Ziel aber die Buchungs-Id, und die
+        // Element-Id lautete anders. Das Dropdown blieb offen stehen.
+        const dropdown = dropdownId ? document.getElementById(dropdownId) : null;
         if (dropdown) dropdown.style.display = 'none';
 
-        // Input-Feld aktualisieren falls vorhanden
-        const input = document.getElementById(`lieferant-input-${rechnungId}`) ||
-                     document.getElementById(`lieferant-edit-${rechnungId}`);
-        if (input) input.value = name;
+        // Input-Feld der Zeile aktualisieren, falls vorhanden
+        if (dropdownId) {
+            const zeile = dropdownId.replace('lieferant-dropdown-', '');
+            const input = document.getElementById(`lieferant-input-${zeile}`) ||
+                         document.getElementById(`lieferant-edit-${zeile}`);
+            if (input) input.value = name;
+        }
 
         // In Datenbank speichern
-        await this.updateLieferantWithPartitaIva(rechnungId, name, partitaIva);
+        await this.updateLieferantWithPartitaIva(ziel, name, partitaIva);
     },
 
     /**
@@ -9987,22 +10041,29 @@ const App = {
                 success = true;
 
             } else {
-                // Suche in filteredRechnungen
-                const rechnung = (this.filteredRechnungen || []).find(r => {
-                    const rIdStr = String(r.id || '');
-                    const rRechnungIdSafe = (r.rechnungId || '').replace(/[^a-zA-Z0-9-]/g, '');
-                    return rIdStr === idStr || rRechnungIdSafe === idStr || r.rechnungId === idStr;
-                });
+                // partitaIva_dokumentNr: alle Buchungen dieser Rechnung.
+                //
+                // Vorher wurde hier in filteredRechnungen die ERSTE
+                // passende Zeile gesucht und nur die geschrieben - bei
+                // einer Rechnung auf mehreren Konten blieb der
+                // Lieferant in den anderen Zeilen stehen.
+                const buchungen = await SupabaseDataAdapter.buchungenZuRechnungId(idStr);
 
-                if (rechnung && rechnung.id) {
-                    // Rekursiv mit gefundener ID aufrufen
-                    await this.updateLieferantWithPartitaIva(rechnung.id, name, partitaIva);
-                    return;
-                } else {
-                    console.warn('Keine ID gefunden für:', idOrRechnungId);
-                    this.showToast('warning', 'Hinweis', 'Buchung nicht gefunden');
+                if (buchungen.length === 0) {
+                    console.warn('Keine Buchung gefunden für:', idOrRechnungId);
+                    this.showToast('warning', 'Nicht gespeichert',
+                        'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden.');
                     return;
                 }
+
+                const updateData = { fornitore_name: name || null };
+                if (partitaIva && String(partitaIva).trim() !== '') {
+                    updateData.partita_iva = String(partitaIva).trim();
+                }
+                for (const buchung of buchungen) {
+                    await ApiClient.updateDatevBooking(buchung.id, updateData);
+                }
+                success = true;
             }
 
             if (success) {
@@ -10024,9 +10085,17 @@ const App = {
     /**
      * Zeigt Bearbeitungsfeld mit Autocomplete für Lieferant
      */
-    showLieferantEditWithAutocomplete: async function(inputId, dropdownId, rechnungId, currentName) {
+    showLieferantEditWithAutocomplete: async function(inputId, dropdownId, ziel, nameFallback) {
         const displayEl = document.getElementById(`${inputId}-display`);
         if (!displayEl) return;
+
+        // Der Name steht am Element, nicht im onclick-Attribut: dort
+        // waere er Fremdtext in einem JavaScript-String innerhalb von
+        // HTML. Das zweite Argument gibt es nur noch fuer Aufrufer, die
+        // den Namen selbst kennen.
+        const currentName = (displayEl.dataset && displayEl.dataset.name !== undefined)
+            ? displayEl.dataset.name
+            : (nameFallback || '');
 
         const parentDiv = displayEl.parentElement;
         parentDiv.innerHTML = `
@@ -10034,11 +10103,11 @@ const App = {
                    id="${inputId}"
                    class="form-control lieferant-autocomplete"
                    style="font-size: 0.75rem; padding: 0.25rem; min-width: 150px;"
-                   value="${currentName}"
+                   value="${escapeAttr(currentName)}"
                    autocomplete="off"
                    oninput="App.filterLieferantDropdown('${dropdownId}', this.value)"
-                   onblur="setTimeout(() => { App.hideLieferantDropdown('${dropdownId}'); App.saveLieferantIfChanged('${rechnungId}', this.value, '${currentName.replace(/'/g, "\\'")}'); }, 200)">
-            <div id="${dropdownId}" class="lieferant-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
+                   onblur="setTimeout(() => { App.hideLieferantDropdown('${dropdownId}'); App.saveLieferantIfChanged(${jsArg(String(ziel || ''))}, this.value, ${jsArg(currentName)}); }, 200)">
+            <div id="${dropdownId}" class="lieferant-dropdown" data-ziel="${escapeAttr(ziel || '')}" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
         `;
 
         const input = document.getElementById(inputId);
@@ -10046,7 +10115,7 @@ const App = {
         input.select();
 
         // Dropdown anzeigen
-        await this.showLieferantDropdown(inputId, dropdownId, rechnungId);
+        await this.showLieferantDropdown(inputId, dropdownId, ziel);
     },
 
     /**
@@ -10324,28 +10393,41 @@ const App = {
     /**
      * Aktualisiert Lieferantenname in Supabase
      */
-    updateLieferantName: async function(rechnungId, newName) {
-        if (!newName || !newName.trim()) return;
+    updateLieferantName: async function(ziel, newName) {
+        const name = (newName || '').trim();
+        if (!name) return;
 
         try {
-            // rechnungId Format: partitaIva_dokumentNr
-            const [partitaIva, ...dokumentNrParts] = rechnungId.split('_');
-            const dokumentNr = dokumentNrParts.join('_');
+            // Das Ziel ist entweder eine Buchungs-Id oder
+            // partitaIva_dokumentNr. buchungenZuRechnungId loest beide
+            // auf; vorher wurde hier blind an '_' getrennt, und eine
+            // Buchungs-Id ergab dabei einen leeren Lieferanten-Filter.
+            const buchungen = await SupabaseDataAdapter.buchungenZuRechnungId(ziel);
 
-            // DATEV-Buchungen finden und aktualisieren
-            const bookings = await ApiClient.getDatevBookings({ partita_iva: partitaIva, dokument_nr: dokumentNr });
-            for (const booking of bookings) {
-                await ApiClient.updateDatevBooking(booking.id, { fornitore_name: newName.trim() });
+            for (const buchung of buchungen) {
+                await ApiClient.updateDatevBooking(buchung.id, { fornitore_name: name });
             }
-
-            this.showToast('success', 'Gespeichert', `Lieferant: ${newName.trim()}`);
 
             // Cache leeren und neu laden (Seite und Filter bleiben erhalten)
             await DataManager.clearCache();
-            this.reloadRechnungenKeepState();
+            await this.reloadRechnungenKeepState();
+
+            if (buchungen.length === 0) {
+                // Vorher kam auch hier "Gespeichert" - die Schleife lief
+                // einfach nicht.
+                console.warn('updateLieferantName: keine Buchung getroffen', { ziel, name });
+                this.showToast('warning', 'Nicht gespeichert',
+                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                return;
+            }
+
+            const hinweis = buchungen.length > 1
+                ? ` (${buchungen.length} Buchungen derselben Rechnung)` : '';
+            this.showToast('success', 'Gespeichert', `Lieferant: ${name}${hinweis}`);
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Lieferantennamens:', error);
-            this.showToast('error', 'Fehler', 'Lieferant konnte nicht gespeichert werden');
+            this.showToast('error', 'Fehler',
+                `Lieferant konnte nicht gespeichert werden: ${error.message}`);
         }
     },
 
