@@ -3505,30 +3505,124 @@ const App = {
     projektKontenNamen: {},
 
     befuelleProjektKontenVorschlaege: async function() {
-        const auswahl = document.getElementById('project-konto-auswahl');
-        if (!auswahl) return;
+        const liste = document.getElementById('project-konten-auswahl');
+        if (!liste) return;
 
         let konten = [];
         try {
             konten = await ApiClient.getKontoBezeichnungen() || [];
         } catch (error) {
             console.warn('Kontobezeichnungen nicht ladbar:', error);
-            auswahl.innerHTML = '<option value="">Kontenplan nicht ladbar – bitte Nummer eintippen</option>';
+            liste.innerHTML = '<em style="color: #c62828;">Kontenplan nicht ladbar – Konten lassen sich als Muster eintippen.</em>';
             return;
         }
 
         this.projektKontenNamen = {};
-        const zeilen = konten.filter(k => k.konto_nr);
-        zeilen.forEach(k => {
+        this.projektKontenplan = konten.filter(k => k.konto_nr);
+        this.projektKontenplan.forEach(k => {
             this.projektKontenNamen[k.konto_nr] = k.beschreibung_de || k.beschreibung_it || '';
         });
 
-        auswahl.innerHTML = '<option value="">Konto wählen…</option>'
-            + zeilen.map(k => {
-                const name = this.projektKontenNamen[k.konto_nr];
-                const beschriftung = name ? `${k.konto_nr} – ${name}` : k.konto_nr;
-                return `<option value="${escapeAttr(k.konto_nr)}">${escapeHtml(beschriftung)}</option>`;
-            }).join('');
+        this.renderProjektKontenAuswahl();
+        this.renderProjektKonten();
+    },
+
+    // Der Kontenplan, aus dem angekreuzt wird.
+    projektKontenplan: [],
+
+    /**
+     * Die Ankreuzliste der Konten.
+     *
+     * Gewuenscht am 27.10.2026: "warum geht nicht ein auswaehlen? dass
+     * man bestimmte konten einfach nur auswaehlen kann mit flag".
+     * Vorher war es ein Auswahlfeld plus ein Knopf "Hinzufuegen" -
+     * zwei Schritte fuer eine Entscheidung, und wer zehn Konten
+     * brauchte, machte das zehnmal. Der Haken ist jetzt die Auswahl.
+     *
+     * Muster und Bereiche bleiben daneben: die stehen in keinem
+     * Kontenplan und lassen sich nicht ankreuzen.
+     */
+    renderProjektKontenAuswahl: function() {
+        const liste = document.getElementById('project-konten-auswahl');
+        if (!liste) return;
+
+        const suche = (document.getElementById('project-konto-suche')?.value || '')
+            .trim().toLowerCase();
+
+        const gewaehlt = new Set(
+            this.projektKonten
+                .map(k => this.kontenEintrag(k).muster)
+                .filter(m => m !== null)
+        );
+
+        const treffer = (this.projektKontenplan || []).filter(k => {
+            if (!suche) return true;
+            const name = this.projektKontenNamen[k.konto_nr] || '';
+            return String(k.konto_nr).toLowerCase().includes(suche)
+                || name.toLowerCase().includes(suche);
+        });
+
+        if (treffer.length === 0) {
+            liste.innerHTML = suche
+                ? '<em style="color: #666;">Kein Konto passt zur Suche.</em>'
+                : '<em style="color: #666;">Kontenplan ist leer.</em>';
+            return;
+        }
+
+        // Angekreuzte zuerst - sonst sucht man seine eigene Auswahl in
+        // einer Liste mit hunderten Konten.
+        const sortiert = [...treffer].sort((a, b) => {
+            const aAn = gewaehlt.has(String(a.konto_nr));
+            const bAn = gewaehlt.has(String(b.konto_nr));
+            if (aAn !== bAn) return aAn ? -1 : 1;
+            return String(a.konto_nr).localeCompare(String(b.konto_nr), 'de');
+        });
+
+        // Mehr als das bringt den Browser ins Stocken und hilft
+        // niemandem - dafuer gibt es die Suche darueber.
+        const GRENZE = 300;
+        liste.innerHTML = sortiert.slice(0, GRENZE).map(k => {
+            const nr = String(k.konto_nr);
+            const name = this.projektKontenNamen[nr] || '';
+            const an = gewaehlt.has(nr) ? ' checked' : '';
+            return `
+            <label style="display: flex; align-items: center; gap: 0.5rem; padding: 0.15rem 0; cursor: pointer;">
+                <input type="checkbox" data-konto="${escapeAttr(nr)}"${an}
+                       onchange="App.projektKontoAngekreuzt(this)" style="width: 15px; height: 15px;">
+                <span style="font-family: monospace;">${escapeHtml(nr)}</span>
+                <span style="color: #555; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(name)}</span>
+            </label>`;
+        }).join('')
+            + (sortiert.length > GRENZE
+                ? `<div style="color: #666; padding-top: 0.3rem;">… ${sortiert.length - GRENZE} weitere – bitte suchen</div>`
+                : '');
+    },
+
+    /** Suche in der Ankreuzliste. */
+    filtereProjektKontenAuswahl: function() {
+        this.renderProjektKontenAuswahl();
+    },
+
+    /**
+     * Haken gesetzt oder entfernt.
+     *
+     * Die Kontonummer steht im data-Attribut, nicht im onclick -
+     * siehe api/test/xss-escaping.test.js.
+     */
+    projektKontoAngekreuzt: function(kaestchen) {
+        const konto = kaestchen?.dataset?.konto;
+        if (!konto) return;
+
+        if (kaestchen.checked) {
+            if (!this.projektKontenEnthalten({ muster: konto })) {
+                this.projektKonten.push({ muster: konto, von: null, bis: null });
+                this.sortiereProjektKonten();
+            }
+        } else {
+            const schluessel = this.kontenEintragSchluessel({ muster: konto });
+            this.projektKonten = this.projektKonten
+                .filter(k => this.kontenEintragSchluessel(k) !== schluessel);
+        }
 
         this.renderProjektKonten();
     },
@@ -3537,9 +3631,9 @@ const App = {
      * Ein Eintrag der Kontenliste, einheitlich als Objekt.
      *
      * Gespeichert wird entweder ein Muster ("2211", "22%") oder ein
-     * Bereich ({von, bis}). Aeltere Projekte und die Einzelauswahl
-     * liefern eine blosse Zeichenkette - die wird hier aufgefangen,
-     * damit der Rest der Oberflaeche nur eine Form kennt.
+     * Bereich ({von, bis}). Aeltere Projekte liefern eine blosse
+     * Zeichenkette - die wird hier aufgefangen, damit der Rest der
+     * Oberflaeche nur eine Form kennt.
      *
      * @param {Object|string} eintrag
      * @returns {{muster: string|null, von: string|null, bis: string|null}}
@@ -3570,6 +3664,10 @@ const App = {
 
     /** Zeigt die gewaehlten Konten und Bereiche mit Entfernen-Knopf. */
     renderProjektKonten: function() {
+        // Die Haken in der Liste darueber zeigen dieselbe Auswahl -
+        // wer hier ein Konto entfernt, muss es dort abgewaehlt sehen.
+        this.synchronisiereProjektKontenHaken();
+
         const container = document.getElementById('project-konten-liste');
         if (!container) return;
 
@@ -3604,12 +3702,11 @@ const App = {
      * Muster wie "22%", aus dem Freitextfeld daneben.
      */
     projektKontoHinzufuegen: function() {
-        const auswahl = document.getElementById('project-konto-auswahl');
         const feld = document.getElementById('project-konto-eingabe');
-        const konto = ((auswahl?.value || '') || (feld?.value || '')).trim();
+        const konto = (feld?.value || '').trim();
         if (!konto) {
-            this.showToast('warning', 'Nichts gewählt',
-                'Bitte ein Konto auswählen oder ein Muster eintippen.');
+            this.showToast('warning', 'Nichts eingegeben',
+                'Konten kreuzt man oben an; hier gehören Muster wie 22% hin.');
             return;
         }
 
@@ -3625,7 +3722,6 @@ const App = {
 
         this.projektKonten.push({ muster: konto, von: null, bis: null });
         this.sortiereProjektKonten();
-        if (auswahl) auswahl.value = '';
         if (feld) feld.value = '';
         this.renderProjektKonten();
     },
@@ -3689,10 +3785,26 @@ const App = {
         this.renderProjektKonten();
     },
 
-    /** Konto aus der Auswahl entfernen. */
+    /** Konto oder Bereich aus der Auswahl entfernen. */
     projektKontoEntfernen: function(index) {
         this.projektKonten.splice(index, 1);
         this.renderProjektKonten();
+    },
+
+    /** Setzt die Haken in der Ankreuzliste auf die aktuelle Auswahl. */
+    synchronisiereProjektKontenHaken: function() {
+        const liste = document.getElementById('project-konten-auswahl');
+        if (!liste || typeof liste.querySelectorAll !== 'function') return;
+
+        const gewaehlt = new Set(
+            this.projektKonten
+                .map(k => this.kontenEintrag(k).muster)
+                .filter(m => m !== null)
+        );
+
+        liste.querySelectorAll('input[type="checkbox"][data-konto]').forEach(kaestchen => {
+            kaestchen.checked = gewaehlt.has(kaestchen.dataset.konto);
+        });
     },
 
     /**
@@ -3702,6 +3814,53 @@ const App = {
      * geht um tausende Zeilen, und eine Schleife ueber die API koennte
      * mitten drin abbrechen und die Haelfte zugeordnet hinterlassen.
      */
+    /**
+     * Fragt nach, ob Buchungen, die nicht mehr zu den Konten passen,
+     * vom Projekt geloest werden sollen.
+     *
+     * Gemeldet am 27.10.2026: "man sollte wenn man eine verknuepfung
+     * aendert auswaehlen bereits verknuepfte entfernen ja oder nein
+     * weil ich hab testweise mal hinzugefuegt und jetzt hab ichs
+     * entfernt aber die kosten sind noch drin".
+     *
+     * Beides stillschweigend zu tun waere falsch: wer eine Regel zum
+     * Ausprobieren angelegt hat, will die Buchungen zurueck; wer ein
+     * Konto nur umbenannt hat, nicht. Also wird gefragt.
+     *
+     * Geloest wird ausschliesslich, was diese Regeln selbst zugeordnet
+     * haben. Von Hand zugeordnete Buchungen und die aus der
+     * DATEV-Kostenstelle bleiben unberuehrt - dafuer sorgt die API.
+     *
+     * @param {string} id Projekt
+     * @param {number} verwaist Anzahl aus der Antwort der API
+     */
+    projektKontenAufraeumen: async function(id, verwaist) {
+        const anzahl = Number(verwaist) || 0;
+        if (anzahl === 0) return;
+
+        const frage = anzahl === 1
+            ? 'Eine Buchung ist diesem Projekt über eine Konten-Regel zugeordnet, '
+              + 'passt aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n'
+              + 'Zuordnung entfernen?'
+            : `${anzahl} Buchungen sind diesem Projekt über eine Konten-Regel zugeordnet, `
+              + 'passen aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n'
+              + 'Zuordnung entfernen?';
+
+        if (!confirm(frage + '\n\nVon Hand zugeordnete Buchungen bleiben unberührt.')) {
+            return;
+        }
+
+        try {
+            const ergebnis = await ApiClient.projektKontenLoesen(id);
+            this.showToast('success', 'Gelöst',
+                `${ergebnis.geloest} Buchungen sind wieder ohne Projekt.`);
+            await DataManager.clearCache();
+        } catch (error) {
+            console.error('Fehler beim Lösen der Zuordnung:', error);
+            this.showToast('error', 'Fehler', `Lösen fehlgeschlagen: ${error.message}`);
+        }
+    },
+
     projektKontenZuordnen: async function() {
         const id = document.getElementById('project-form-id')?.value;
         if (!id) return;
@@ -3713,6 +3872,9 @@ const App = {
             const ergebnis = await ApiClient.projektKontenZuordnen(id);
 
             if (ergebnis.hinweis) {
+                // Auch ohne Konten kann noch etwas aus einer frueheren
+                // Regel haengen - genau der gemeldete Fall.
+                await this.projektKontenAufraeumen(id, ergebnis.verwaist);
                 this.showToast('warning', 'Nichts zugeordnet', ergebnis.hinweis);
                 return;
             }
@@ -3723,6 +3885,7 @@ const App = {
             this.showToast('success', 'Zugeordnet',
                 `${ergebnis.zugeordnet} Buchungen diesem Projekt zugeordnet.${nachsatz}`);
 
+            await this.projektKontenAufraeumen(id, ergebnis.verwaist);
             await DataManager.clearCache();
         } catch (error) {
             console.error('Fehler beim Zuordnen der Buchungen:', error);
@@ -3995,6 +4158,12 @@ const App = {
             if (projektId && intern && (this.projektKontenGeladen || !id)) {
                 try {
                     await ApiClient.setProjektKonten(projektId, this.projektKonten);
+
+                    // Eine entfernte Regel laesst die Buchungen nicht
+                    // von selbst los - danach fragen, statt sie still
+                    // haengen zu lassen (gemeldet am 27.10.2026).
+                    const offen = await ApiClient.projektKontenVerwaist(projektId);
+                    await this.projektKontenAufraeumen(projektId, offen && offen.verwaist);
                 } catch (error) {
                     console.error('Bilanzkonten konnten nicht gespeichert werden:', error);
                     this.showToast('warning', 'Konten nicht gespeichert',

@@ -166,6 +166,16 @@ const ApiClient = {
         return await this.request(`/projects/${id}/konten-zuordnen`, { method: 'POST' });
     },
 
+    /** Wie viele Buchungen passen nicht mehr zu den Konten des Projekts? */
+    async projektKontenVerwaist(id) {
+        return await this.request(`/projects/${id}/konten-verwaist`);
+    },
+
+    /** Loest genau diese Buchungen wieder vom Projekt. */
+    async projektKontenLoesen(id) {
+        return await this.request(`/projects/${id}/konten-loesen`, { method: 'POST' });
+    },
+
     // ========== INVOICES ==========
 
     async getInvoices(filters = {}) {
@@ -355,6 +365,18 @@ const ApiClient = {
     async papierkorbDatevWiederherstellen(id) {
         return await this.request(`/papierkorb/datev/${encodeURIComponent(id)}/wiederherstellen`, {
             method: 'POST',
+        });
+    },
+
+    // Shop-Listen: Kommission und Besitz, seit 27.10.2026
+    async getPapierkorbShopListen(liste = null) {
+        const q = liste ? `?liste=${encodeURIComponent(liste)}` : '';
+        return await this.request(`/papierkorb/shop-listen${q}`);
+    },
+
+    async papierkorbShopListeWiederherstellen(liste, id) {
+        return await this.request(`/papierkorb/shop-listen/${encodeURIComponent(liste)}/${id}/wiederherstellen`, {
+            method: 'POST'
         });
     },
 

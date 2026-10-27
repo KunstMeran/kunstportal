@@ -300,13 +300,99 @@ router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', '
             [req.params.id, req.user.id]
         );
 
+        const verwaist = await pool.query(VERWAIST_ZAEHLEN, [req.params.id]);
+
         res.json({
             zugeordnet: ergebnis.rowCount,
             schonZugeordnet: liegenbleibt.rows[0].anzahl,
+            verwaist: verwaist.rows[0].anzahl,
             projekt: projekt.rows[0].name
         });
     } catch (err) {
         antworteFehler(res, err, 'POST projects/:id/konten-zuordnen');
+    }
+});
+
+// ---------------------------------------------------------------------
+// Buchungen, die nicht mehr zu den Konten des Projekts passen
+// ---------------------------------------------------------------------
+//
+// Gemeldet am 27.10.2026: "man sollte wenn man eine verknuepfung
+// aendert auswaehlen bereits verknuepfte entfernen ja oder nein weil
+// ich hab testweise mal hinzugefuegt und jetzt hab ichs entfernt aber
+// die kosten sind noch drin".
+//
+// Eine Regel zu loeschen hat die Buchungen bisher nicht losgelassen -
+// die Zuordnung stand ja schon in der Zeile. Das Aufraeumen ist
+// deshalb ein eigener Schritt, und einer, der gefragt wird: ein
+// stilles Entfernen waere genauso ueberraschend wie das Liegenbleiben.
+//
+// Angefasst wird NUR, was diese Regeln selbst zugeordnet haben
+// (projekt_quelle = 'regel'). Von Hand zugeordnete Buchungen, solche
+// aus der DATEV-Kostenstelle und alte Zeilen ohne vermerkte Herkunft
+// (projekt_quelle IS NULL) bleiben, wo sie sind - bei denen weiss
+// niemand, warum sie dort stehen, und das Raten faengt man besser gar
+// nicht erst an.
+const VERWAIST_ZAEHLEN = `
+    SELECT count(*)::int AS anzahl
+      FROM datev_bookings b, projects p
+     WHERE p.id = $1
+       AND b.deleted_at IS NULL
+       AND b.projekt_quelle = 'regel'
+       AND COALESCE(b.projekt_id, '') = COALESCE(p.datev_id, p.id::text)
+       AND NOT (
+            (p.start_date IS NULL OR b.datum >= p.start_date)
+        AND (p.end_date IS NULL OR b.datum <= p.end_date)
+        AND EXISTS (SELECT 1 FROM project_konten k
+                     WHERE k.project_id = p.id
+                       AND projekt_konto_trifft(b.konto_nr, k.konto_pattern,
+                                                k.konto_von, k.konto_bis))
+       )`;
+
+router.get('/:id/konten-verwaist', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const ergebnis = await pool.query(VERWAIST_ZAEHLEN, [req.params.id]);
+        res.json({ verwaist: ergebnis.rows[0].anzahl });
+    } catch (err) {
+        antworteFehler(res, err, 'GET projects/:id/konten-verwaist');
+    }
+});
+
+router.post('/:id/konten-loesen', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const ergebnis = await pool.query(
+            `UPDATE datev_bookings b
+                SET projekt_id = NULL,
+                    projekt_quelle = NULL,
+                    updated_at = now(),
+                    updated_by = $2
+               FROM projects p
+              WHERE p.id = $1
+                AND b.id IN (
+                    SELECT b2.id
+                      FROM datev_bookings b2, projects p2
+                     WHERE p2.id = $1
+                       AND b2.deleted_at IS NULL
+                       AND b2.projekt_quelle = 'regel'
+                       AND COALESCE(b2.projekt_id, '') = COALESCE(p2.datev_id, p2.id::text)
+                       AND NOT (
+                            (p2.start_date IS NULL OR b2.datum >= p2.start_date)
+                        AND (p2.end_date IS NULL OR b2.datum <= p2.end_date)
+                        AND EXISTS (SELECT 1 FROM project_konten k
+                                     WHERE k.project_id = p2.id
+                                       AND projekt_konto_trifft(b2.konto_nr, k.konto_pattern,
+                                                                k.konto_von, k.konto_bis))
+                       )
+                )
+              RETURNING b.id`,
+            [req.params.id, req.user.id]
+        );
+
+        res.json({ geloest: ergebnis.rowCount });
+    } catch (err) {
+        antworteFehler(res, err, 'POST projects/:id/konten-loesen');
     }
 });
 

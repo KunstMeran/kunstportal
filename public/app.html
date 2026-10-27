@@ -3481,6 +3481,11 @@
                     <h2 data-i18n="trash.invoices">Rechnungen</h2>
                     <div id="papierkorb-rechnungen"></div>
                 </div>
+
+                <div id="papierkorb-abschnitt-shoplisten" class="card">
+                    <h2 data-i18n="trash.shopLists">Shop-Listen</h2>
+                    <div id="papierkorb-shoplisten"></div>
+                </div>
             </div>
 
         </main>
@@ -3977,14 +3982,22 @@
                             % als Platzhalter: 22% trifft alle Betriebsspesen.
                             Oder ein Bereich von–bis: 600000 bis 679999 trifft alle Konten dazwischen.
                         </p>
-                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; flex-wrap: wrap;">
-                            <div class="form-group" style="flex: 2 1 240px; margin-bottom: 0;">
-                                <select id="project-konto-auswahl" class="form-control">
-                                    <option value="">Konto wählen…</option>
-                                </select>
+                        <!-- Konten ankreuzen. Der Haken ist die Auswahl -
+                             kein Hinzufuegen-Knopf, kein zweiter Schritt.
+                             Gewuenscht am 27.10.2026: "warum geht nicht ein
+                             auswaehlen? dass man bestimmte konten einfach nur
+                             auswaehlen kann mit flag". -->
+                        <div style="margin-bottom: 0.5rem;">
+                            <input type="text" id="project-konto-suche" class="form-control"
+                                   placeholder="Konto suchen – Nummer oder Bezeichnung"
+                                   oninput="App.filtereProjektKontenAuswahl()">
+                            <div id="project-konten-auswahl" style="max-height: 180px; overflow-y: auto; border: 1px solid #c8e6c9; border-radius: 6px; background: white; margin-top: 0.4rem; padding: 0.25rem 0.5rem; font-size: 0.8rem;">
+                                <em style="color: #666;">Kontenplan wird geladen…</em>
                             </div>
-                            <div class="form-group" style="flex: 1 1 130px; margin-bottom: 0;">
-                                <input type="text" id="project-konto-eingabe" class="form-control" placeholder="oder Muster, z.B. 22%">
+                        </div>
+                        <div style="display: flex; gap: 0.5rem; align-items: flex-end; margin-bottom: 0.5rem; flex-wrap: wrap;">
+                            <div class="form-group" style="flex: 1 1 160px; margin-bottom: 0;">
+                                <input type="text" id="project-konto-eingabe" class="form-control" placeholder="Muster, z.B. 22%">
                             </div>
                             <button type="button" class="btn btn-sm btn-outline" onclick="App.projektKontoHinzufuegen()" data-i18n="actions.add">Hinzufügen</button>
                         </div>
@@ -7409,22 +7422,22 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261027h"></script>
-    <script src="js/translations/en.js?v=20261027h"></script>
-    <script src="js/translations/it.js?v=20261027h"></script>
+    <script src="js/translations/de.js?v=20261027p"></script>
+    <script src="js/translations/en.js?v=20261027p"></script>
+    <script src="js/translations/it.js?v=20261027p"></script>
     <script src="js/i18n.js?v=20260825"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261027f"></script>
+    <script src="js/api-client.js?v=20261027q"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261027o"></script>
+    <script src="js/data-adapter.js?v=20261027p"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
-    <script src="js/papierkorb.js?v=20261026c"></script>
-    <script src="js/app.js?v=20261027p"></script>
+    <script src="js/papierkorb.js?v=20261027p"></script>
+    <script src="js/app.js?v=20261027q"></script>
 </body>
 </html>
