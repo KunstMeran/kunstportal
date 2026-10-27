@@ -2827,8 +2827,17 @@ const App = {
 
         // Wert ist immer die ID aus cost_types - nie der Name.
         // Gespeichert wird genau dieser Wert (siehe applyMassKostentyp).
-        // Nach Gruppen, wie die anderen Kostentyp-Listen.
-        const optionen = DataManager.getKostentypOptionen();
+        // Nach Gruppen, wie die anderen Kostentyp-Listen, und gefiltert
+        // nach der Art des Projekts: bei einer Ausstellung die 5xxx,
+        // bei einem internen Projekt alles davor.
+        const projekt = (this.cachedProjekteForRechnungen || [])
+            .find(p => String(p.id) === String(this.currentProjectId))
+            || (typeof DataManager.getProjectById === 'function'
+                ? DataManager.getProjectById(this.currentProjectId)
+                : null);
+
+        const optionen = this.kostentypOptionenFuerProjekt(
+            projekt, DataManager.getKostentypOptionen());
         select.innerHTML = '<option value="">Kostentyp zuweisen...</option>'
             + this.kostentypOptionenHtml(optionen);
     },
@@ -6894,6 +6903,58 @@ const App = {
     },
 
     /**
+     * Sucht das Projekt zu dem, was in datev_bookings.projekt_id steht.
+     *
+     * Die Spalte ist text und enthaelt die DATEV-Kostenstelle - bei
+     * einem Projekt ohne Kostenstelle dessen UUID (so schreibt es
+     * getProjektOptionsHtml). Beides muss hier treffen.
+     *
+     * @param {string} kennung Wert aus projekt_id
+     * @returns {Object|null}
+     */
+    projektZuKennung: function(kennung) {
+        if (kennung === null || kennung === undefined || kennung === '') return null;
+        const gesucht = String(kennung);
+        const projekte = this.cachedProjekteForRechnungen || [];
+        return projekte.find(p =>
+            String(p.datevId || '') === gesucht || String(p.id) === gesucht
+        ) || null;
+    },
+
+    /**
+     * Welche Kostentypen zu einem Projekt passen.
+     *
+     * Gewuenscht am 27.10.2026: "immer wenns eine ausstellung ist dann
+     * bei kostentyp die kostenstelle mit 5 und bei internen die vor
+     * 5".
+     *
+     * Die 5xxx sind die Kosten einer Ausstellung (Kuratorenhonorare,
+     * Transport, Publikation), alles davor sind die laufenden Kosten
+     * des Hauses (Personal, Miete, Betriebsspesen, Beratungen, Spesen,
+     * Werbung, Shop) und 6000 die Investitionen. Ein Kuratorenhonorar
+     * in der Verwaltung oder eine Miete in einer Ausstellung ist ein
+     * Vertipper, kein Sonderfall - also stehen sie gar nicht erst zur
+     * Auswahl.
+     *
+     * Ohne Projekt wird nicht gefiltert: dann ist nicht entschieden,
+     * worum es geht.
+     *
+     * @param {Object|null} projekt
+     * @param {Array} optionen Ergebnis von getKostentypOptionen
+     * @returns {Array}
+     */
+    kostentypOptionenFuerProjekt: function(projekt, optionen) {
+        const alle = optionen || DataManager.getKostentypOptionen();
+        if (!projekt) return alle;
+
+        const istAusstellung = projekt.istAusstellung !== false;
+        return alle.filter(o => {
+            const istAusstellungsKostenstelle = /^5/.test(String(o.id));
+            return istAusstellung ? istAusstellungsKostenstelle : !istAusstellungsKostenstelle;
+        });
+    },
+
+    /**
      * Baut die Optionen fuer ein Kostentyp-Dropdown, nach Gruppen.
      *
      * Seit den Kostenstellen aus Barbaras Excel
@@ -8803,10 +8864,23 @@ const App = {
 
         // Kostentyp mit Datum
         const kostentypSelect = document.getElementById('rd-kostentyp');
+
+        // Zur Auswahl steht, was zum Projekt der Rechnung passt: bei
+        // einer Ausstellung die 5xxx, bei einem internen Projekt alles
+        // davor. Ohne Projekt bleibt die ganze Liste - dann ist nicht
+        // entschieden, worum es geht.
+        const projektDerRechnung = this.projektZuKennung(rechnung.projektId);
+        const passende = this.kostentypOptionenFuerProjekt(
+            projektDerRechnung, DataManager.getKostentypOptionen());
+        kostentypSelect.innerHTML = '<option value="">-- Nicht zugeordnet --</option>'
+            + this.kostentypOptionenHtml(passende);
+
         // Ein gespeicherter Wert, für den es keine Option gibt, würde
         // beim Setzen still zu "" - das Feld zeigte "nicht zugeordnet"
         // und ein Speichern würde den Kostentyp loeschen. Deshalb hier
-        // nachtragen, bevor der Wert gesetzt wird.
+        // nachtragen, bevor der Wert gesetzt wird. Das betrifft jetzt
+        // auch einen Kostentyp, der nicht zur Art des Projekts passt:
+        // er bleibt sichtbar, statt stillschweigend zu verschwinden.
         if (rechnung.kostentyp && !kostentypSelect.querySelector(`option[value="${CSS.escape(rechnung.kostentyp)}"]`)) {
             const option = document.createElement('option');
             option.value = rechnung.kostentyp;
