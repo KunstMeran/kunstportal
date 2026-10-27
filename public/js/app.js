@@ -8068,36 +8068,49 @@ const App = {
         try {
             // Bei leerem projektId wird null gesetzt (Projekt entfernen)
             const updates = await addAuditMetadata({ projekt_id: projektId || null });
+            const kennung = String(rechnungId === null || rechnungId === undefined ? '' : rechnungId);
+            let geaendert = 0;
 
-            // Format 1: "id:123" - Datenbank-ID direkt
-            if (rechnungId.startsWith('id:')) {
-                const dbId = rechnungId.substring(3);
-                await ApiClient.updateDatevBooking(dbId, updates);
+            // Ein PDF ohne DATEV-Buchung ist eine Zeile in invoices, und
+            // dort heisst die Spalte project_id. Die Detailmaske kann
+            // mit so einer Zeile aufgerufen werden (rechnungId ist dann
+            // die Invoice-UUID); ohne diesen Zweig landete die UUID im
+            // Lieferanten-Filter der Buchungssuche und traf nichts.
+            const istUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(kennung);
+
+            if (istUuid) {
+                await ApiClient.updateInvoice(kennung, { project_id: projektId || null });
+                geaendert = 1;
             } else {
-                // Format 2: partitaIva_dokumentNr - über bulk endpoint
-                const [partitaIva, ...dokumentNrParts] = rechnungId.split('_');
-                const dokumentNr = dokumentNrParts.join('_');
-
-                // Erst Buchung(en) mit dieser partita_iva/dokument_nr finden
-                const bookings = await ApiClient.getDatevBookings({
-                    partita_iva: partitaIva,
-                    dokument_nr: dokumentNr
-                });
-
-                // Alle gefundenen Buchungen aktualisieren
-                for (const booking of bookings) {
-                    await ApiClient.updateDatevBooking(booking.id, updates);
+                // Buchungs-Id oder partitaIva_dokumentNr - eine Rechnung
+                // steht oft auf mehreren Konten, das Projekt gilt fuer
+                // alle diese Buchungen.
+                const buchungen = await SupabaseDataAdapter.buchungenZuRechnungId(kennung);
+                for (const buchung of buchungen) {
+                    await ApiClient.updateDatevBooking(buchung.id, updates);
                 }
+                geaendert = buchungen.length;
             }
 
+            if (geaendert === 0) {
+                // Vorher kam auch hier "Projekt gesetzt" - die Schleife
+                // lief einfach nicht.
+                console.warn('setProjektForRechnung: keine Buchung getroffen', { rechnungId, projektId });
+                this.showToast('warning', 'Nicht gespeichert',
+                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                return;
+            }
+
+            const hinweis = geaendert > 1 ? ` (${geaendert} Buchungen derselben Rechnung)` : '';
             if (projektId) {
-                this.showToast('success', 'Projekt gesetzt', `Projekt wurde zugewiesen`);
+                this.showToast('success', 'Projekt gesetzt', `Projekt wurde zugewiesen${hinweis}`);
             } else {
-                this.showToast('success', 'Projekt entfernt', `Projektzuweisung wurde aufgehoben`);
+                this.showToast('success', 'Projekt entfernt', `Projektzuweisung wurde aufgehoben${hinweis}`);
             }
         } catch (error) {
             console.error('Fehler beim Setzen des Projekts:', error);
-            this.showToast('error', 'Fehler', 'Projekt konnte nicht gesetzt werden');
+            this.showToast('error', 'Fehler',
+                `Projekt konnte nicht gesetzt werden: ${error.message}`);
             return;
         }
 
@@ -8848,11 +8861,25 @@ const App = {
                 </select>`;
     },
 
-    updateRechnungProjekt: function() {
+    /**
+     * Projekt aus der Detailmaske zuweisen
+     *
+     * Ging bis zum 27.10.2026 ueber DataManager.setRechnungStatus mit
+     * { projektId }. Diese Funktion bildet die Felder einzeln auf
+     * Spalten ab und kennt projektId nicht - der Wert fiel durch, das
+     * PUT ging ohne Spalten raus und die API antwortete mit 400
+     * "Keine Daten uebergeben". In der Maske sah man nichts davon:
+     * das Dropdown stand auf dem neuen Projekt, und beim naechsten
+     * Laden stand wieder das alte da.
+     *
+     * Die Rechnungsliste hat denselben Vorgang schon richtig
+     * implementiert - der Weg geht jetzt dort durch, statt ein zweites
+     * Mal gebaut zu werden.
+     */
+    updateRechnungProjekt: async function() {
         const rechnungId = document.getElementById('rd-rechnung-id').value;
         const projektId = document.getElementById('rd-projekt').value;
-        DataManager.setRechnungStatus(rechnungId, { projektId: projektId || null });
-        this.loadRechnungen();
+        await this.setProjektForRechnung(rechnungId, projektId || null);
     },
 
     updateRechnungGeteilt: function() {
