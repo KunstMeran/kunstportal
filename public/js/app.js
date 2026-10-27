@@ -18453,13 +18453,207 @@ const App = {
     /**
      * Import DATEV Buchungen von Excel
      */
-    importDatevBookings: async function() {
+    /**
+     * Schritt 1 der Synchronisation: die Datei durchsehen.
+     *
+     * Gewuenscht am 27.10.2026: "man soll auswaehlen koennen welche
+     * konten und welchen zeitraum man synchronisieren moechte und dann
+     * da die kosten sehen". Vorher ging alles aus der Datei in die
+     * Datenbank, und was drin war, sah man erst danach.
+     *
+     * Hier wird nichts geschrieben. Angezeigt wird je Konto die Anzahl
+     * der Zeilen, die Summe und wie viele davon noch nicht in der
+     * Datenbank stehen - danach entscheidet man, was importiert wird.
+     */
+    datevDateiPruefen: async function() {
+        const fileInput = document.getElementById('datev-file-input');
+        const auswahlDiv = document.getElementById('datev-auswahl');
+        const resultDiv = document.getElementById('datev-import-result');
+
+        if (!fileInput.files || fileInput.files.length === 0) {
+            this.showToast('error', 'Fehler', 'Bitte wählen Sie eine Excel-Datei aus');
+            return;
+        }
+
+        if (resultDiv) resultDiv.style.display = 'none';
+        auswahlDiv.style.display = 'block';
+        auswahlDiv.innerHTML = '<div style="color: #666;">Datei wird durchgesehen...</div>';
+
+        const analyse = await ExcelImportService.analysiereDatevDatei(fileInput.files[0], {
+            onProgress: (prozent, text) => {
+                auswahlDiv.innerHTML = `<div style="color: #666;">${escapeHtml(text)} (${prozent}%)</div>`;
+            }
+        });
+
+        if (!analyse.success) {
+            auswahlDiv.innerHTML = `
+                <div style="padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; color: #721c24;">
+                    <strong>Datei konnte nicht gelesen werden</strong><br>${escapeHtml(analyse.error || '')}
+                </div>`;
+            return;
+        }
+
+        this.datevAnalyse = analyse;
+        this.renderDatevAuswahl(analyse);
+    },
+
+    /**
+     * Zeigt die Konten aus der Datei zur Auswahl.
+     */
+    renderDatevAuswahl: function(analyse) {
+        const auswahlDiv = document.getElementById('datev-auswahl');
+        if (!auswahlDiv) return;
+
+        // Kontobezeichnungen aus dem Kontenplan, damit nicht nur
+        // Nummern dastehen. Fehlt der Kontenplan, bleibt die Nummer.
+        const namen = new Map();
+        (this.kontenplanCache || []).forEach(k => {
+            const muster = String(k.konto_pattern || '').replace('%', '');
+            if (muster) namen.set(muster, k.name || k.bezeichnung || '');
+        });
+        const kontoName = (konto) => {
+            if (namen.has(konto)) return namen.get(konto);
+            // Laengstes passendes Praefix (680% deckt 680123)
+            let treffer = '';
+            let laenge = 0;
+            namen.forEach((name, muster) => {
+                if (konto.startsWith(muster) && muster.length > laenge) {
+                    laenge = muster.length;
+                    treffer = name;
+                }
+            });
+            return treffer;
+        };
+
+        const zeilen = analyse.konten.map(k => `
+            <tr>
+                <td style="padding: 4px 6px; border-bottom: 1px solid #eee;">
+                    <label style="display: flex; align-items: center; gap: 0.4rem; cursor: pointer; margin: 0;">
+                        <input type="checkbox" class="datev-konto-auswahl" value="${escapeAttr(k.konto)}"
+                               ${k.neu > 0 ? 'checked' : ''}
+                               onchange="App.datevAuswahlGeaendert()">
+                        <span style="font-family: monospace;">${escapeHtml(k.konto)}</span>
+                    </label>
+                </td>
+                <td style="padding: 4px 6px; border-bottom: 1px solid #eee; color: #555;">${escapeHtml(kontoName(k.konto))}</td>
+                <td style="padding: 4px 6px; border-bottom: 1px solid #eee; text-align: right;">${k.anzahl}</td>
+                <td style="padding: 4px 6px; border-bottom: 1px solid #eee; text-align: right;">${this.formatCurrency(k.summe)}</td>
+                <td style="padding: 4px 6px; border-bottom: 1px solid #eee; text-align: right; ${k.neu === 0 ? 'color: #999;' : ''}">
+                    ${k.neu === 0 ? 'keine' : k.neu}
+                </td>
+            </tr>`).join('');
+
+        auswahlDiv.innerHTML = `
+            <div style="padding: 0.75rem; background: #f8f9fa; border: 1px solid #ddd; border-radius: 6px;">
+                <div style="margin-bottom: 0.75rem;">
+                    <strong>${analyse.zeilen} Zeilen</strong> in der Datei,
+                    davon <strong>${analyse.neu}</strong> noch nicht in der Datenbank.
+                    ${analyse.ungueltig > 0
+                        ? `<span style="color: #b36b00;">${analyse.ungueltig} Zeilen ohne Datum oder Betrag werden nicht importiert.</span>`
+                        : ''}
+                </div>
+
+                <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+                    <div>
+                        <label class="form-label" style="font-size: 0.75rem;">Zeitraum von</label>
+                        <input type="date" id="datev-zeitraum-von" class="form-control" style="padding: 0.25rem;"
+                               value="${escapeAttr(analyse.datumVon || '')}">
+                    </div>
+                    <div>
+                        <label class="form-label" style="font-size: 0.75rem;">bis</label>
+                        <input type="date" id="datev-zeitraum-bis" class="form-control" style="padding: 0.25rem;"
+                               value="${escapeAttr(analyse.datumBis || '')}">
+                    </div>
+                    <div style="align-self: flex-end;">
+                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(true)">Alle</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(false)">Keine</button>
+                    </div>
+                </div>
+
+                <div style="max-height: 320px; overflow-y: auto; border: 1px solid #ddd; border-radius: 4px; background: white;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                        <thead style="position: sticky; top: 0; background: #f8f9fa;">
+                            <tr>
+                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">Konto</th>
+                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">Bezeichnung</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">Zeilen</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">Summe</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">davon neu</th>
+                            </tr>
+                        </thead>
+                        <tbody>${zeilen}</tbody>
+                    </table>
+                </div>
+
+                <div id="datev-auswahl-summe" style="margin: 0.75rem 0; color: #555;"></div>
+
+                <button class="btn btn-primary" onclick="App.importDatevBookings(true)">
+                    Auswahl importieren
+                </button>
+            </div>`;
+
+        this.datevAuswahlGeaendert();
+    },
+
+    /** Alle Konten an- oder abwählen. */
+    datevKontenAlle: function(an) {
+        document.querySelectorAll('.datev-konto-auswahl').forEach(cb => { cb.checked = !!an; });
+        this.datevAuswahlGeaendert();
+    },
+
+    /** Zeigt, was die aktuelle Auswahl umfasst. */
+    datevAuswahlGeaendert: function() {
+        const anzeige = document.getElementById('datev-auswahl-summe');
+        if (!anzeige || !this.datevAnalyse) return;
+
+        const gewaehlt = this.datevGewaehlteKonten();
+        const konten = (this.datevAnalyse.konten || []).filter(k => gewaehlt.includes(k.konto));
+        const summe = konten.reduce((n, k) => n + k.summe, 0);
+        const neu = konten.reduce((n, k) => n + k.neu, 0);
+
+        anzeige.innerHTML = gewaehlt.length === 0
+            ? '<em>Kein Konto ausgewählt.</em>'
+            : `Ausgewählt: <strong>${konten.length} Konten</strong>, `
+              + `${this.formatCurrency(summe)}, davon <strong>${neu}</strong> neue Buchungen. `
+              + `<span style="color: #666;">Der Zeitraum wird zusätzlich angewendet.</span>`;
+    },
+
+    /** Die angekreuzten Konten. */
+    datevGewaehlteKonten: function() {
+        return [...document.querySelectorAll('.datev-konto-auswahl')]
+            .filter(cb => cb.checked)
+            .map(cb => cb.value);
+    },
+
+    importDatevBookings: async function(nurAuswahl = false) {
         const fileInput = document.getElementById('datev-file-input');
         const resultDiv = document.getElementById('datev-import-result');
 
         if (!fileInput.files || fileInput.files.length === 0) {
             this.showToast('error', 'Fehler', 'Bitte wählen Sie eine Excel-Datei aus');
             return;
+        }
+
+        // Ohne Auswahl laeuft der Import wie bisher ueber die ganze Datei.
+        let auswahl = {};
+        if (nurAuswahl) {
+            const konten = this.datevGewaehlteKonten();
+            if (konten.length === 0) {
+                this.showToast('error', 'Kein Konto ausgewählt',
+                    'Bitte mindestens ein Konto ankreuzen oder "Alles importieren" verwenden.');
+                return;
+            }
+            auswahl = {
+                konten: konten,
+                datumVon: document.getElementById('datev-zeitraum-von')?.value || null,
+                datumBis: document.getElementById('datev-zeitraum-bis')?.value || null
+            };
+
+            if (auswahl.datumVon && auswahl.datumBis && auswahl.datumVon > auswahl.datumBis) {
+                this.showToast('error', 'Zeitraum verdreht',
+                    'Das Datum "von" liegt nach dem Datum "bis".');
+                return;
+            }
         }
 
         const file = fileInput.files[0];
@@ -18483,7 +18677,10 @@ const App = {
         try {
             // Jahr wird automatisch aus dem Datum jeder Buchung erkannt
             const result = await ExcelImportService.importDatevBookings(file, {
-                onProgress: updateProgress
+                onProgress: updateProgress,
+                konten: auswahl.konten,
+                datumVon: auswahl.datumVon,
+                datumBis: auswahl.datumBis
             });
 
             // Erfolg wenn Buchungen importiert wurden (auch bei teilweisen Fehlern/Duplikaten)

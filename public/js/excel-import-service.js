@@ -65,10 +65,112 @@ const ExcelImportService = {
      * @param {Function} options.onProgress - Callback für Fortschritt (0-100)
      * @returns {Object} Import-Ergebnis mit detaillierter Statistik
      */
+    /**
+     * Sieht eine DATEV-Datei durch, ohne etwas zu schreiben.
+     *
+     * Gewuenscht am 27.10.2026: "man soll auswaehlen koennen welche
+     * konten und welchen zeitraum man synchronisieren moechte und dann
+     * da die kosten sehen". Bisher wurde alles importiert, was in der
+     * Datei stand - was drin ist, sah man erst danach.
+     *
+     * Geliefert wird je Konto: Anzahl Zeilen, Summe und wie viele davon
+     * noch nicht in der Datenbank stehen. Dazu der Zeitraum, den die
+     * Datei abdeckt.
+     *
+     * @param {File} file Excel-Datei
+     * @param {Object} options
+     * @param {Function} options.onProgress Fortschritt (0-100, Text)
+     * @returns {Object} { success, konten, datumVon, datumBis, zeilen, neu, ungueltig }
+     */
+    async analysiereDatevDatei(file, options = {}) {
+        const onProgress = options.onProgress || (() => {});
+
+        try {
+            onProgress(5, 'Excel-Datei wird gelesen...');
+            const data = await this.parseExcelFile(file);
+
+            if (!data || data.length === 0) {
+                return { success: false, error: 'Keine Daten in Excel-Datei gefunden', konten: [] };
+            }
+
+            onProgress(30, `${data.length} Zeilen gefunden, vergleiche mit der Datenbank...`);
+
+            // Vorhandene Buchungen fuer die Angabe "davon neu". Scheitert
+            // das, wird die Analyse trotzdem geliefert - nur ohne diese
+            // Spalte, statt gar nicht.
+            const existingKeys = new Set();
+            try {
+                const vorhanden = await ApiClient.getDatevBookings({ limit: 10000 });
+                (vorhanden || []).forEach(b => existingKeys.add(this.generateBookingKey(b)));
+            } catch (fehler) {
+                console.warn('Vorhandene Buchungen fuer die Analyse nicht ladbar:', fehler);
+            }
+
+            onProgress(60, 'Werte nach Konto zusammenfassen...');
+
+            const nachKonto = new Map();
+            let ungueltig = 0;
+            let datumVon = null;
+            let datumBis = null;
+
+            data.forEach((row, index) => {
+                const ergebnis = this.mapRowToDatevBooking(row, file.name, new Map(), index + 2);
+                if (ergebnis.error) {
+                    ungueltig++;
+                    return;
+                }
+
+                const booking = ergebnis.booking;
+                const konto = String(booking.konto_nr || '').trim() || '(ohne Konto)';
+                const betrag = parseFloat(booking.betrag) || 0;
+                const datum = booking.datum ? String(booking.datum).substring(0, 10) : '';
+
+                if (datum) {
+                    if (!datumVon || datum < datumVon) datumVon = datum;
+                    if (!datumBis || datum > datumBis) datumBis = datum;
+                }
+
+                if (!nachKonto.has(konto)) {
+                    nachKonto.set(konto, { konto, anzahl: 0, summe: 0, neu: 0 });
+                }
+                const eintrag = nachKonto.get(konto);
+                eintrag.anzahl++;
+                eintrag.summe += betrag;
+                if (!existingKeys.has(this.generateBookingKey(booking))) eintrag.neu++;
+            });
+
+            onProgress(100, 'Fertig');
+
+            const konten = [...nachKonto.values()]
+                .sort((a, b) => String(a.konto).localeCompare(String(b.konto), 'de'));
+
+            return {
+                success: true,
+                konten,
+                datumVon,
+                datumBis,
+                zeilen: data.length,
+                ungueltig,
+                neu: konten.reduce((n, k) => n + k.neu, 0)
+            };
+        } catch (fehler) {
+            console.error('Fehler bei der Analyse der DATEV-Datei:', fehler);
+            return { success: false, error: fehler.message, konten: [] };
+        }
+    },
+
     async importDatevBookings(file, options = {}) {
         const onProgress = options.onProgress || (() => {});
         const skippedRows = [];
         const importedRows = [];
+
+        // Auswahl aus der Durchsicht. Leer oder nicht gesetzt heisst
+        // "alles" - so verhaelt sich der Aufruf wie vor dem 27.10.2026.
+        const nurKonten = Array.isArray(options.konten) && options.konten.length > 0
+            ? new Set(options.konten.map(k => String(k).trim()))
+            : null;
+        const datumVon = options.datumVon || null;
+        const datumBis = options.datumBis || null;
 
         try {
             console.log('📤 DATEV-Import gestartet:', file.name);
@@ -191,6 +293,45 @@ const ExcelImportService = {
                 }
 
                 const booking = mappingResult.booking;
+
+                // Auswahl aus der Durchsicht anwenden. Uebersprungene
+                // Zeilen kommen mit Grund in die Liste, damit nach dem
+                // Import nachvollziehbar ist, was nicht importiert
+                // wurde und warum.
+                const kontoDerZeile = String(booking.konto_nr || '').trim() || '(ohne Konto)';
+                if (nurKonten && !nurKonten.has(kontoDerZeile)) {
+                    skippedRows.push({
+                        rowNumber: excelRowNumber,
+                        reason: 'Konto nicht ausgewählt',
+                        reasonCode: 'KONTO_NICHT_AUSGEWAEHLT',
+                        data: {
+                            konto: booking.konto_nr || '',
+                            fornitore: booking.fornitore_name || '',
+                            betrag: booking.betrag,
+                            dokument: booking.dokument_nr || '',
+                            datum: booking.datum
+                        }
+                    });
+                    continue;
+                }
+
+                const datumDerZeile = booking.datum ? String(booking.datum).substring(0, 10) : '';
+                if ((datumVon && (!datumDerZeile || datumDerZeile < datumVon))
+                    || (datumBis && (!datumDerZeile || datumDerZeile > datumBis))) {
+                    skippedRows.push({
+                        rowNumber: excelRowNumber,
+                        reason: 'Außerhalb des gewählten Zeitraums',
+                        reasonCode: 'AUSSERHALB_ZEITRAUM',
+                        data: {
+                            konto: booking.konto_nr || '',
+                            fornitore: booking.fornitore_name || '',
+                            betrag: booking.betrag,
+                            dokument: booking.dokument_nr || '',
+                            datum: booking.datum
+                        }
+                    });
+                    continue;
+                }
 
                 // Duplikat-Check: Existiert diese Buchung bereits in der DB?
                 const bookingKey = this.generateBookingKey(booking);
