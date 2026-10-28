@@ -167,6 +167,9 @@ immer ein Backup ziehen.
 
 - [docs/SHOP_LISTEN_IMPORT.md](docs/SHOP_LISTEN_IMPORT.md) - Excel-Listen
   einspielen und Fotos am Handy nachtragen
+- [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
+  wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
+  was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
 - [docs/SHOP_DURCHSICHT_20261027.md](docs/SHOP_DURCHSICHT_20261027.md) -
   Bestandsaufnahme des Moduls: was doppelt ist, was nicht mehr schreibt,
   welche Wege es gibt. **Vor Arbeiten am alten Shop-Modul lesen.**

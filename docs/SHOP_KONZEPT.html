@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop im Portal — wie es heute läuft und wie es laufen könnte</title>
+<style>
+:root {
+  --ink:#0A0A0A; --graphit:#454545; --ring:#808080; --line:#E6E5E2;
+  --surface:#F2F1EF; --paper:#FBFBFA; --card:#fff;
+  --gut:#2F6B4F; --warn:#B0741A; --fehl:#A33028; --info:#2A4E7A;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; background:var(--surface); color:var(--ink);
+  font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;
+  font-size:16px; line-height:1.6;
+}
+.blatt { max-width:860px; margin:0 auto; background:var(--card); padding:56px 64px 72px; }
+h1 { font-size:30px; line-height:1.25; margin:0 0 6px; letter-spacing:-.01em; }
+.unterzeile { color:var(--ring); font-size:14px; margin:0 0 40px; }
+h2 { font-size:21px; margin:48px 0 14px; padding-top:22px; border-top:1px solid var(--line); }
+h3 { font-size:16px; margin:28px 0 8px; }
+p, li { color:var(--graphit); }
+p strong, li strong, td strong { color:var(--ink); }
+.vorweg {
+  background:var(--paper); border:1px solid var(--line); border-radius:6px;
+  padding:20px 24px; margin:0 0 8px;
+}
+.vorweg p { margin:0; font-size:17px; color:var(--ink); }
+table { width:100%; border-collapse:collapse; margin:18px 0; font-size:14.5px; }
+th { text-align:left; font-size:11px; letter-spacing:.05em; text-transform:uppercase;
+     color:var(--ring); font-weight:600; padding:8px 10px; border-bottom:1px solid var(--line); }
+td { padding:9px 10px; border-bottom:1px solid #f0efed; vertical-align:top; color:var(--graphit); }
+td.zahl, th.zahl { text-align:right; white-space:nowrap; }
+code { font-family:"SF Mono",Menlo,monospace; font-size:13px;
+       background:var(--surface); padding:1px 5px; border-radius:3px; color:var(--ink); }
+.kette { margin:24px 0; }
+.ort {
+  border:1px solid var(--line); border-left:3px solid var(--ring); border-radius:4px;
+  padding:14px 18px; margin-bottom:10px; background:var(--paper);
+}
+.ort h4 { margin:0 0 4px; font-size:15px; color:var(--ink); }
+.ort p { margin:0; font-size:14px; }
+.ort.echt { border-left-color:var(--gut); }
+.ort.leer { border-left-color:var(--fehl); }
+.pfeil { text-align:center; color:var(--ring); font-size:20px; line-height:1; margin:-2px 0 8px; }
+.merk { border-left:3px solid var(--warn); background:#FDF8F0; padding:14px 18px; margin:20px 0; border-radius:0 4px 4px 0; }
+.merk p { margin:0; font-size:15px; }
+.merk strong { color:var(--warn); }
+.gut { border-left-color:var(--gut); background:#F0F5F2; }
+.gut strong { color:var(--gut); }
+ul, ol { padding-left:22px; }
+li { margin-bottom:7px; }
+.fuss { margin-top:56px; padding-top:18px; border-top:1px solid var(--line);
+        font-size:13px; color:var(--ring); }
+@media (max-width:700px) { .blatt { padding:32px 20px 48px; } h1 { font-size:25px; } }
+@media print { body { background:#fff; } .blatt { padding:0; max-width:none; } }
+</style>
+</head>
+<body>
+<div class="blatt">
+
+<h1>Der Shop im Portal</h1>
+<p class="unterzeile">Wie es heute läuft, was dabei schiefgeht, und wie es laufen könnte · Stand 28. Oktober 2026</p>
+
+<div class="vorweg">
+  <p>Jeder Verkauf im Shop wird heute <strong>dreimal von Hand erfasst</strong> — in der Excel-Liste, im Kassabuch und beim Buchhalter. Die drei wissen nichts voneinander. Deshalb lässt sich bis heute nicht sagen, welche Objekte hinter dem Umsatz eines Tages stecken.</p>
+</div>
+
+<h2>1. Was es heute gibt</h2>
+
+<p>Rund um den Shop gibt es vier Orte, an denen Zahlen stehen. Drei davon werden gepflegt, einer ist leer.</p>
+
+<div class="kette">
+  <div class="ort echt">
+    <h4>Die beiden Excel-Listen — jetzt im Portal</h4>
+    <p>„Kunsthandwerk und Objekte auf Kommission" (346 Zeilen) und „… im Besitz" (162 Zeilen). Hier steht, <strong>welches Objekt</strong> da ist, von wem, zu welchem Preis — und wie viele Stück verkauft wurden. Seit Oktober im Portal, mit Fotos.</p>
+  </div>
+  <div class="pfeil">↓ ein Verkauf wird hier als Strich vermerkt, mehr nicht</div>
+  <div class="ort echt">
+    <h4>Das Kassabuch <code>KASSABUCH 2026.xlsm</code></h4>
+    <p>Ein Blatt pro Monat, eine Zeile pro Tag, nach Steuersatz getrennt: Eintritte, Bild&nbsp;u.&nbsp;Vermietung, Shop 4&nbsp;%, Shop Art.&nbsp;74, Shop 22&nbsp;%, Veranstaltungen, Bar, Unterhaltung, Workshop. Dazu POS, Bankeinlagen und der Kassastand. Hier steht, <strong>wie viel Geld</strong> an welchem Tag hereingekommen ist.</p>
+  </div>
+  <div class="pfeil">↓ der Buchhalter bucht daraus die Tageslosungen</div>
+  <div class="ort echt">
+    <h4>DATEV — im Portal unter „Bewegungen"</h4>
+    <p>Pro Tag eine Buchung <code>Corrispettivi del 04/07/2026</code> auf Konto <code>600101010</code> „Ricavi per vendite Shop", die Eintritte auf <code>600151051</code> „Ricavi esposizioni". <strong>Eine Summe pro Tag</strong>, ohne jeden Bezug zum Objekt.</p>
+  </div>
+  <div class="pfeil">↓ und daneben, ohne Verbindung zu allem anderen:</div>
+  <div class="ort leer">
+    <h4>Die sechs alten Shop-Tabs: Inventar, Verkäufe, Einkäufe, Rechnungen, Kassa, Interne Ausgaben</h4>
+    <p>Gebaut, bevor klar war, dass die beiden Excel-Listen das Arbeitsmittel sind. Darin steht <strong>genau ein Artikel</strong>. Verkäufe, Einkäufe und Kassenabschlüsse sind leer — und mehrere Schaltflächen dort speichern gar nicht, melden aber Erfolg.</p>
+  </div>
+</div>
+
+<h2>2. Die Besucher hängen an derselben Kette</h2>
+
+<p>Eintritte laufen genauso: im Kassabuch die Spalte „Eintritte", in DATEV das Konto <code>600151051</code>, und im Portal unter <strong>Reporting → Besucher</strong> eine Auswertung nach Vormittag/Nachmittag und Kategorie (Erwachsene, Ermäßigt, Gruppen, Führung, Freier Eintritt).</p>
+
+<p>Diese Auswertung liest die Tabelle der Shop-Verkäufe — und die ist leer. <strong>Die Besucherstatistik rechnet derzeit über nichts.</strong> Sie ist fertig gebaut und wartet nur darauf, dass Eintritte irgendwo erfasst werden.</p>
+
+<div class="merk">
+  <p><strong>Nebenbei aufgefallen:</strong> Das Portal legt für alle Eintrittskategorien <strong>22&nbsp;% MwSt</strong> an. Im Kassabuch stehen Eintritte und Bild&nbsp;u.&nbsp;Vermietung unter <strong>Art.&nbsp;10</strong>, also ohne MwSt. Das gehört korrigiert, bevor über Eintritte gerechnet wird — sonst stimmt die Steuergrundlage nicht.</p>
+</div>
+
+<h2>3. Was das im Alltag kostet</h2>
+
+<table>
+  <tr><th>Frage</th><th>heute beantwortbar?</th></tr>
+  <tr><td>Wie viel haben wir im Juli eingenommen?</td><td>ja — Kassabuch</td></tr>
+  <tr><td>Welche Objekte waren das?</td><td><strong>nein</strong></td></tr>
+  <tr><td>Was ist von Brigitte Dietl noch im Depot?</td><td>ja — Kommissionsliste</td></tr>
+  <tr><td>Was schulden wir ihr aus Verkäufen?</td><td>nur von Hand nachrechnen</td></tr>
+  <tr><td>Wie viele Besucher kamen im Juni nachmittags?</td><td><strong>nein</strong></td></tr>
+  <tr><td>Welcher Artikel verkauft sich gut?</td><td><strong>nein</strong></td></tr>
+</table>
+
+<p>Dazu die stille Fehlerquelle: Dieselbe Zahl wird dreimal getippt. Weicht eine ab, merkt es niemand, weil nichts abgeglichen wird.</p>
+
+<h2>4. Wie der Shop stattdessen funktionieren würde</h2>
+
+<p>Der Gedanke ist einfach: <strong>ein Vorgang wird einmal erfasst, alles andere ergibt sich daraus.</strong></p>
+
+<h3>Erfassen</h3>
+<p>Im Shop wird ein Verkauf dort gebucht, wo das Objekt steht — in der Kommissions- oder Besitzliste, oder für Eintritte und Beiträge an der Kassa. Erfasst werden Datum, Menge, Preis, Steuersatz und Zahlungsart (bar oder POS). Das ist ein Handgriff statt drei.</p>
+
+<h3>Was sich daraus von selbst ergibt</h3>
+<ul>
+  <li><strong>Der Bestand</strong> in der Liste — verkaufte Stück und Depot stimmen immer, ohne Strichliste.</li>
+  <li><strong>Das Tagesinkasso</strong> in genau den Spalten, die das Kassabuch hat: Eintritte, Shop 4&nbsp;%, Shop Art.&nbsp;74, Shop 22&nbsp;% und so weiter. Am Monatsende steht da, was der Buchhalter bekommt — gerechnet statt getippt.</li>
+  <li><strong>Der Kassastand</strong>, inklusive Bankeinlagen und Barzahlungen.</li>
+  <li><strong>Die Abrechnung je Kunsthandwerker*in</strong> — welche Stücke verkauft wurden, was ausgezahlt wird, auf welchem Weg (Honorarnote, Rechnung mit/ohne IVA, Quittung).</li>
+  <li><strong>Die Besucherstatistik</strong> — die wartet nur auf Daten.</li>
+  <li><strong>Die Frage „welche Objekte waren der Umsatz vom 4. Juli"</strong> — zum ersten Mal beantwortbar.</li>
+</ul>
+
+<h3>Was sich nicht ändert</h3>
+<ul>
+  <li>Die beiden Listen bleiben, wie sie sind — Spalten, Rechenregeln, Excel-Export.</li>
+  <li>Der Buchhalter bekommt weiterhin dieselben Zahlen in derselben Aufteilung.</li>
+  <li>Das Kassabuch kann ruhig noch eine Weile parallel laufen, bis klar ist, dass die Zahlen übereinstimmen.</li>
+</ul>
+
+<div class="merk gut">
+  <p><strong>Der Kern:</strong> Das Portal würde das Kassabuch nicht ergänzen, sondern ersetzen. Und die beiden Excel-Listen hören auf, eine Strichliste zu sein.</p>
+</div>
+
+<h2>5. Was vorher entschieden werden muss</h2>
+
+<ol>
+  <li><strong>Soll die Kassa ins Portal?</strong> Wenn das Kassabuch die Excel bleiben soll, lohnt der ganze Umbau nicht — dann sollten die leeren Tabs besser ganz verschwinden. Das ist die eine Frage, an der alles hängt.</li>
+  <li><strong>Wer erfasst den Verkauf?</strong> Direkt beim Verkauf an der Kassa, oder gesammelt am Tagesende aus den Belegen?</li>
+  <li><strong>Wie genau?</strong> Jeder Verkauf einzeln mit Objekt, oder weiter Tagessummen je Steuersatz und nur Kommissionsware einzeln?</li>
+  <li><strong>Eintritte mit oder ohne MwSt?</strong> Siehe oben — Portal und Kassabuch widersprechen sich.</li>
+  <li><strong>Ab wann?</strong> Sinnvoll wäre ein Jahreswechsel: 2026 bleibt in der Excel, 2027 läuft im Portal.</li>
+</ol>
+
+<h2>6. Vorschlag für das Vorgehen</h2>
+
+<table>
+  <tr><th>Schritt</th><th>Inhalt</th><th>Aufwand</th></tr>
+  <tr><td><strong>1</strong></td><td>Entscheidung zu Punkt 1 und 4 oben</td><td class="zahl">ein Gespräch</td></tr>
+  <tr><td><strong>2</strong></td><td>Verkäufe als echte Datensätze statt Zahl und Notizfeld; die Listen bleiben unverändert</td><td class="zahl">überschaubar</td></tr>
+  <tr><td><strong>3</strong></td><td>Tagesinkasso und Kassastand daraus rechnen, Aufbau wie im Kassabuch</td><td class="zahl">mittel</td></tr>
+  <tr><td><strong>4</strong></td><td>Eintritte an der Kassa erfassen — damit lebt die Besucherstatistik</td><td class="zahl">klein</td></tr>
+  <tr><td><strong>5</strong></td><td>Abrechnung je Kunsthandwerker*in auf Knopfdruck</td><td class="zahl">klein</td></tr>
+  <tr><td><strong>6</strong></td><td>Die leeren alten Tabs abschalten</td><td class="zahl">klein</td></tr>
+</table>
+
+<p>Die Schritte 2 bis 5 bauen aufeinander auf, lassen sich aber einzeln in Betrieb nehmen. Nach Schritt 2 ist schon beantwortbar, welche Objekte wann verkauft wurden — das allein wäre die Arbeit wert.</p>
+
+<div class="merk">
+  <p><strong>Was nicht passieren sollte:</strong> dass jemand anfängt, die leeren Tabs zu befüllen. Danach ist jeder Umbau teurer, und die Hälfte der Eingaben käme ohnehin nie an.</p>
+</div>
+
+<p class="fuss">
+Erstellt für die Abstimmung mit Barbara. Technische Belege zu den genannten Befunden:
+<code>docs/SHOP_DURCHSICHT_20261027.md</code> · Einspielen und Handy-Fotos:
+<code>docs/SHOP_LISTEN_IMPORT.md</code>
+</p>
+
+</div>
+</body>
+</html>
