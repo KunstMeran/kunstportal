@@ -336,3 +336,75 @@ test('ohne die Option bleibt es beim harten DELETE', async () => {
         await stop();
     }
 });
+
+// ---------------------------------------------------------------------
+// 4) Eine Spalte aus selectColumns, die es in der Tabelle nicht gibt
+// ---------------------------------------------------------------------
+//
+// Gemeldet am 28.10.2026: "jetzt steht keine mitarbeiter?" - die
+// Mitarbeiterliste war leer, die API antwortete mit 500. Ursache:
+// selectColumns nannte users.updated_by, und diese Spalte kommt erst
+// mit einer Migration, die noch nicht eingespielt war. Jede Abfrage
+// der Tabelle scheiterte daran.
+//
+// Eine fehlende Spalte ist das kleinere Uebel als eine leere Seite:
+// sie wird ausgelassen und einmal gemeldet.
+
+test('eine noch fehlende Spalte laesst die Liste nicht scheitern', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 'u1', role: 'user' },
+        tabelle: 'tabelle_ohne_auditspalte',
+        spalten: ['id', 'name'],
+        routerOptionen: { selectColumns: 'id, name, updated_by' }
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        const antwort = await fetch(`${url}/t`);
+        assert.equal(antwort.status, 200, 'die Liste antwortet wieder mit 500');
+
+        const sql = nutzdatenSql(statements).join('\n');
+        assert.ok(sql.includes('"id", "name"'), 'die vorhandenen Spalten fehlen');
+        assert.ok(!sql.includes('updated_by'),
+            'die fehlende Spalte steht noch im SELECT');
+    } finally {
+        await stop();
+    }
+});
+
+test('vorhandene Spalten werden weiterhin genau so ausgeliefert', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 'u1', role: 'user' },
+        tabelle: 'tabelle_mit_allen_spalten',
+        spalten: ['id', 'name', 'updated_by'],
+        routerOptionen: { selectColumns: 'id, name, updated_by' }
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        const antwort = await fetch(`${url}/t`);
+        assert.equal(antwort.status, 200);
+
+        const sql = nutzdatenSql(statements).join('\n');
+        assert.ok(sql.includes('"updated_by"'), 'die Spalte wird nicht mehr ausgeliefert');
+    } finally {
+        await stop();
+    }
+});
+
+test('ohne selectColumns bleibt es bei *', async () => {
+    const { app, statements } = baueApp({
+        session: { id: 'u1', role: 'user' },
+        tabelle: 'tabelle_mit_stern',
+        spalten: ['id', 'name']
+    });
+    const { url, stop } = await starte(app);
+
+    try {
+        await fetch(`${url}/t`);
+        const sql = nutzdatenSql(statements).join('\n');
+        assert.ok(sql.includes('SELECT * FROM'), 'der Stern ist verlorengegangen');
+    } finally {
+        await stop();
+    }
+});

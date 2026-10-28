@@ -48,6 +48,7 @@ const express = require('express');
 const { requireAuth, requirePermission } = require('./auth');
 const {
     quoteIdent,
+    spaltenDerTabelle,
     pruefeSpalten,
     antworteFehler
 } = require('./spalten');
@@ -99,6 +100,55 @@ const createCrudRouter = (tableName, options = {}) => {
         softDeleteSpalte = null
     } = options;
 
+    // -----------------------------------------------------------------
+    // Welche Spalten koennen wir wirklich ausliefern?
+    // -----------------------------------------------------------------
+    //
+    // selectColumns steht im Code, die Tabelle in der Datenbank - und
+    // zwischen beiden liegt manchmal eine Migration, die noch nicht
+    // eingespielt ist. Dann scheiterte bisher JEDE Abfrage dieser
+    // Tabelle mit HTTP 500, und die Oberflaeche zeigte eine leere
+    // Liste: am 28.10.2026 die ganze Mitarbeiterverwaltung, weil
+    // users.updated_by erst mit der Migration dazukommt.
+    //
+    // Eine fehlende Spalte ist das kleinere Uebel als eine leere Seite:
+    // sie wird ausgelassen und einmal pro Prozess gemeldet. Das Ergebnis
+    // wird gemerkt - nach einer Migration also, wie beim Spaltencache,
+    // "pm2 restart kunstmeran-api".
+    let selectAufgeloest = null;
+
+    async function selectListe(pool) {
+        if (selectColumns === '*') return '*';
+        if (selectAufgeloest !== null) return selectAufgeloest;
+
+        const gewuenscht = selectColumns.split(',')
+            .map((s) => s.trim())
+            .filter((s) => s !== '');
+
+        try {
+            const { map } = await spaltenDerTabelle(pool, tableName);
+            const vorhanden = gewuenscht.filter((s) => map.has(s.toLowerCase()));
+            const fehlend = gewuenscht.filter((s) => !map.has(s.toLowerCase()));
+
+            if (fehlend.length > 0) {
+                console.warn(`[${tableName}] Diese Spalten gibt es (noch) nicht und sie `
+                    + `werden ausgelassen: ${fehlend.join(', ')}. `
+                    + 'Fehlt eine Migration? Danach die API neu starten.');
+            }
+
+            selectAufgeloest = vorhanden.length > 0
+                ? vorhanden.map(quoteIdent).join(', ')
+                : '*';
+        } catch (err) {
+            // Schema nicht lesbar: lieber wie bisher weitermachen als
+            // gar nicht antworten.
+            console.warn(`[${tableName}] Spalten nicht pruefbar: ${err.message}`);
+            selectAufgeloest = selectColumns;
+        }
+
+        return selectAufgeloest;
+    }
+
     // Bedingung, die geloeschte Zeilen ausschliesst - oder null.
     const nichtGeloescht = softDeleteSpalte
         ? `${quoteIdent(softDeleteSpalte)} IS NULL`
@@ -139,7 +189,8 @@ const createCrudRouter = (tableName, options = {}) => {
                 });
             }
 
-            let query = `SELECT ${selectColumns} FROM ${quoteIdent(tableName)}`;
+            const spalten = await selectListe(pool);
+            let query = `SELECT ${spalten} FROM ${quoteIdent(tableName)}`;
             if (conditions.length > 0) {
                 query += ' WHERE ' + conditions.join(' AND ');
             }
@@ -160,7 +211,7 @@ const createCrudRouter = (tableName, options = {}) => {
         const pool = req.app.locals.pool;
         try {
             const result = await pool.query(
-                `SELECT ${selectColumns} FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`
+                `SELECT ${await selectListe(pool)} FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`
                 + (nichtGeloescht ? ` AND ${nichtGeloescht}` : ''),
                 [req.params.id]
             );
@@ -190,7 +241,7 @@ const createCrudRouter = (tableName, options = {}) => {
             const result = await pool.query(
                 `INSERT INTO ${quoteIdent(tableName)} (${columns.map(quoteIdent).join(', ')})
                  VALUES (${placeholders.join(', ')})
-                 RETURNING ${selectColumns}`,
+                 RETURNING ${await selectListe(pool)}`,
                 values
             );
             res.status(201).json(result.rows[0]);
@@ -240,7 +291,7 @@ const createCrudRouter = (tableName, options = {}) => {
                 `UPDATE ${quoteIdent(tableName)}
                     SET ${setClause}
                   WHERE ${quoteIdent(idColumn)} = $${values.length}
-                 RETURNING ${selectColumns}`,
+                 RETURNING ${await selectListe(pool)}`,
                 values
             );
 
@@ -298,12 +349,12 @@ const createCrudRouter = (tableName, options = {}) => {
                 result = await pool.query(
                     `UPDATE ${quoteIdent(tableName)} SET ${setzen}
                       WHERE ${quoteIdent(idColumn)} = $1 AND ${nichtGeloescht}
-                      RETURNING ${selectColumns}`,
+                      RETURNING ${await selectListe(pool)}`,
                     werte
                 );
             } else {
                 result = await pool.query(
-                    `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1 RETURNING ${selectColumns}`,
+                    `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1 RETURNING ${await selectListe(pool)}`,
                     [req.params.id]
                 );
             }
