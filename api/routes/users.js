@@ -11,5 +11,9 @@ module.exports = createCrudRouter('users', {
     // zeigte die Oberflaeche username, und der wird bei der
     // Erstanmeldung aus der E-Mail abgeleitet - bei "rossi@..." also
     // nur der Nachname.
-    selectColumns: 'id, email, username, display_name, role, user_type, hourly_rate, created_at, updated_at'
+    //
+    // display_name_manuell: der Anzeigename wurde in der Oberflaeche
+    // gesetzt und wird beim Login nicht mehr aus dem Entra-Token
+    // ueberschrieben (Migration 20261028_mitarbeiter-umbenennen.sql).
+    selectColumns: 'id, email, username, display_name, display_name_manuell, role, user_type, hourly_rate, created_at, updated_at, updated_by'
 });

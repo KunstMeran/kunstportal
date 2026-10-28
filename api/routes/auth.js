@@ -100,7 +100,11 @@ router.post('/login', loginLimiter, async (req, res) => {
                 werte.push(microsoftId);
                 nachtragen.push(`microsoft_id = $${werte.length}`);
             }
-            if (name && name !== user.display_name) {
+            // Ein in der Oberflaeche gesetzter Name bleibt stehen.
+            // Sonst waere "Kristina Kreuzwald" beim naechsten Anmelden
+            // wieder "Kreutzwald - Kunstmeranoarte" (gemeldet am
+            // 28.10.2026).
+            if (name && name !== user.display_name && !user.display_name_manuell) {
                 werte.push(name);
                 nachtragen.push(`display_name = $${werte.length}`);
             }
@@ -127,7 +131,8 @@ router.post('/login', loginLimiter, async (req, res) => {
         const sessionUser = {
             id: user.id,
             email: user.email,
-            name: name || user.display_name || user.username,
+            name: (user.display_name_manuell ? user.display_name : null)
+                || name || user.display_name || user.username,
             role: user.role,
             user_type: user.user_type,
             permissions: user.role === 'admin'

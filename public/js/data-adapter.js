@@ -2281,7 +2281,16 @@ const SupabaseDataAdapter = {
                 supabaseUpdates.hourly_rate = updates.hourlyRate;
             }
             if (updates.name !== undefined) {
-                supabaseUpdates.username = updates.name;
+                // Die Liste zeigt display_name (Anzeigename aus dem
+                // Entra-Token), username ist nur der Notbehelf aus der
+                // E-Mail. Ein hier gesetzter Name muss also in
+                // display_name - sonst aendert sich sichtbar nichts.
+                //
+                // display_name_manuell haelt den Login davon ab, ihn
+                // beim naechsten Anmelden wieder zu ueberschreiben
+                // (Migration 20261028_mitarbeiter-umbenennen.sql).
+                supabaseUpdates.display_name = updates.name;
+                supabaseUpdates.display_name_manuell = true;
             }
             if (updates.role !== undefined) {
                 supabaseUpdates.role = updates.role;
@@ -2301,7 +2310,7 @@ const SupabaseDataAdapter = {
 
             return {
                 id: data.id,
-                name: data.username || data.email,
+                name: data.display_name || data.username || data.email,
                 email: data.email,
                 role: data.role || 'user',
                 hourlyRate: parseFloat(data.hourly_rate) || 0,

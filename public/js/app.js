@@ -6992,6 +6992,8 @@ const App = {
         // Name und E-Mail editierbar machen
         document.getElementById('user-form-name').disabled = false;
         document.getElementById('user-form-email').disabled = false;
+        const neuHinweis = document.getElementById('user-email-hinweis');
+        if (neuHinweis) neuHinweis.style.display = 'none';
 
         this.showModal('user-form-modal');
     },
@@ -7009,9 +7011,18 @@ const App = {
         document.getElementById('user-form-rate').value = user.hourlyRate || 0;
         document.getElementById('user-form-role').value = user.role || 'mitarbeiter';
 
-        // Bei bestehendem User: Name/E-Mail nicht editierbar (da aus Auth)
-        document.getElementById('user-form-name').disabled = true;
+        // Der Name ist bearbeitbar: er kommt zwar aus dem Entra-Token,
+        // steht dort aber nicht immer so, wie man ihn hier lesen will
+        // ("Kreutzwald - Kunstmeranoarte" statt "Kristina Kreuzwald",
+        // gemeldet am 28.10.2026). Ein hier gesetzter Name bleibt auch
+        // nach dem naechsten Login stehen.
+        //
+        // Die E-Mail bleibt gesperrt: an ihr haengt die Anmeldung -
+        // wer sie aendert, sperrt den Mitarbeiter aus.
+        document.getElementById('user-form-name').disabled = false;
         document.getElementById('user-form-email').disabled = true;
+        const hinweis = document.getElementById('user-email-hinweis');
+        if (hinweis) hinweis.style.display = '';
 
         this.showModal('user-form-modal');
     },
@@ -7029,8 +7040,14 @@ const App = {
 
         try {
             if (userId) {
-                // Bearbeiten
+                // Bearbeiten - der Name gehoert dazu, sonst laesst sich
+                // ein Mitarbeiter nicht umbenennen.
+                if (!name) {
+                    alert('Bitte geben Sie einen Namen ein.');
+                    return;
+                }
                 await DataManager.updateUser(userId, {
+                    name: name,
                     userType: userType,
                     hourlyRate: hourlyRate,
                     role: role
