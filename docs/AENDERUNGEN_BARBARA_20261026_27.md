@@ -176,6 +176,58 @@ Mit Barbara, in dieser Reihenfolge — die Punkte bauen aufeinander auf:
 
 ---
 
+## Nachträge vom 27./28.10.2026
+
+Nach dem ersten Deployment-Plan dazugekommen — dieselbe Reihenfolge
+gilt: **Migration vor Neustart.**
+
+| # | Punkt | Commit | Migration | Frontend |
+|---|-------|--------|-----------|----------|
+| 17 | Projekt-Filter in Bewegungen zeigt auch interne Projekte | `ae594a0` | – | ja |
+| 18 | Einnahmen zählen nicht mehr als IST-Kosten | `8e8dc06` | – | ja |
+| 19 | Interne Projekte: Kontenbereiche von–bis | `19b1539` | `20261027d` | ja |
+| 20 | Projekt zeigt seine Finanzierung aus der Einnahmenplanung | `a8c4644` | – | ja |
+| 21 | Konten ankreuzen, alte Zuordnungen lösen | `b3bfa4e` | – | ja |
+| 22 | Mitarbeiter umbenennen | `ff561a1` | `20261028b` | ja |
+| 23 | Fehlende Spalte macht keine leere Liste mehr | `0ddc22d` | – | – |
+
+### Was dabei zu prüfen ist
+
+17. **Bewegungen → Filter „Projekt"**: Die Liste führt zwei Gruppen,
+    *Ausstellungen* und *Interne Projekte*. Ein internes Projekt
+    wählen — die Liste zeigt dessen Buchungen, auch wenn das Projekt
+    keine DATEV-Kostenstelle hat.
+18. **Projekt mit einer Förderung**, z. B. die 36.100 € der
+    Aut.Prov.Bozen: Die Buchung steht nicht mehr in der Kostenliste
+    und nicht mehr im IST, sondern unter *Gebuchte Einnahmen (DATEV)*
+    in der Einnahmen-Tabelle. Gegenprobe: Die IST-Summe ist um genau
+    diesen Betrag kleiner als vorher.
+19. **Internes Projekt → Bilanzkonten**: „Bereich von 600000 bis
+    679999" eintragen, speichern, wieder öffnen — der Bereich steht
+    als eigener Eintrag da. Zuordnen laufen lassen und stichprobenweise
+    prüfen, dass 6800er Konten *nicht* mitgekommen sind.
+20. **Projekt mit zugeordneter Einnahme**: In der Budget-Übersicht
+    steht *Finanzierung* mit geplant/zugesagt, davon gebucht, Deckung
+    und der Aufschlüsselung nach Geldgeber. Ein abgelehnter Antrag
+    darf nirgends mitzählen. Knopf *Einnahme zuordnen* legt eine
+    Einnahme mit vorausgefülltem Projekt an und kommt danach auf die
+    Projektseite zurück.
+21. **Konten ankreuzen**: Suchfeld, Haken rein, Haken raus — die
+    Auswahl darunter zieht mit. Dann ein Konto entfernen und
+    speichern: Die Rückfrage muss kommen („Zuordnung entfernen?"), und
+    *nur* die über die Regel zugeordneten Buchungen dürfen sich lösen.
+    Gegenprobe: eine von Hand zugeordnete Buchung bleibt beim Projekt.
+22. **Konfiguration → Mitarbeiter → Bearbeiten**: Das Namensfeld ist
+    offen, die E-Mail nicht. Umbenennen, speichern — der Name steht in
+    der Liste. Danach muss die betroffene Person sich einmal anmelden:
+    Der Name darf *nicht* wieder auf den Eintrag aus dem Microsoft-
+    Verzeichnis zurückspringen.
+23. Kein eigener Prüfschritt — greift, wenn eine Migration fehlt:
+    Statt einer leeren Liste fehlt dann nur die eine Spalte, und im
+    Log steht, welche. Nach jeder Migration trotzdem neu starten.
+
+---
+
 ## Nicht enthalten
 
 Aus dem Gespräch offen, bewusst nicht in diesen sechs Punkten:

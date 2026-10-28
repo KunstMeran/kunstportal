@@ -2288,7 +2288,7 @@ const SupabaseDataAdapter = {
                 //
                 // display_name_manuell haelt den Login davon ab, ihn
                 // beim naechsten Anmelden wieder zu ueberschreiben
-                // (Migration 20261028_mitarbeiter-umbenennen.sql).
+                // (Migration 20261028b_mitarbeiter-umbenennen.sql).
                 supabaseUpdates.display_name = updates.name;
                 supabaseUpdates.display_name_manuell = true;
             }

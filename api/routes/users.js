@@ -14,6 +14,6 @@ module.exports = createCrudRouter('users', {
     //
     // display_name_manuell: der Anzeigename wurde in der Oberflaeche
     // gesetzt und wird beim Login nicht mehr aus dem Entra-Token
-    // ueberschrieben (Migration 20261028_mitarbeiter-umbenennen.sql).
+    // ueberschrieben (Migration 20261028b_mitarbeiter-umbenennen.sql).
     selectColumns: 'id, email, username, display_name, display_name_manuell, role, user_type, hourly_rate, created_at, updated_at, updated_by'
 });

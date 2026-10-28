@@ -37,7 +37,7 @@ const ADAPTER_JS = path.join(WURZEL, 'public', 'js', 'data-adapter.js');
 const AUTH_JS = path.join(__dirname, '..', 'routes', 'auth.js');
 const USERS_JS = path.join(__dirname, '..', 'routes', 'users.js');
 const MIGRATION = path.join(WURZEL, 'database', 'migrations',
-    '20261028_mitarbeiter-umbenennen.sql');
+    '20261028b_mitarbeiter-umbenennen.sql');
 
 function ladeApp(elemente) {
     const meldungen = [];
