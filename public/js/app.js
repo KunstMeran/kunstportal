@@ -21214,6 +21214,25 @@ const App = {
         this.renderShopKommission();
     },
 
+    /**
+     * Kommissionsliste - schlanke Ansicht mit Gruppen.
+     *
+     * Anders als bei Besitz bleiben die Kunsthandwerker*innen als
+     * Zwischenueberschrift stehen, statt in jeder Zeile zu wiederholen:
+     * im Blatt "Bestand" verteilen sich 238 Zeilen auf 27 Personen, im
+     * Schnitt neun pro Person. Abgerechnet wird ohnehin pro Person,
+     * deshalb steht in der Ueberschrift auch gleich die Summe
+     * "Totale Künstler".
+     */
+    KOM_ABRECHNUNG: {
+        'h': 'Honorarnote',
+        'q': 'Quittung',
+        're+iva': 'Rechnung mit IVA',
+        're-iva': 'Rechnung ohne IVA',
+        're-iva (mit 4%inps)': 'Rechnung ohne IVA, 4 % INPS',
+        'a': 'anderes'
+    },
+
     renderShopKommission: function() {
         const tabelle = document.getElementById('kom-tabelle');
         if (!tabelle) return;
@@ -21221,7 +21240,6 @@ const App = {
         const blattDef = S.KOMMISSION_BLAETTER.find(b => b.key === this.komBlatt) || S.KOMMISSION_BLAETTER[0];
         const kannSchreiben = this.komKannSchreiben();
 
-        // Blatt-Reiter mit Anzahl
         const reiterEl = document.getElementById('kom-blaetter');
         if (reiterEl) {
             reiterEl.innerHTML = S.KOMMISSION_BLAETTER.map(b => {
@@ -21230,17 +21248,18 @@ const App = {
             }).join('');
         }
 
-        // Filter-Auswahl befüllen (Werte des aktuellen Blatts)
         const imBlatt = this.komDaten.filter(z => z.blatt === this.komBlatt).sort((a, b) => a.position - b.position);
-        const fuelle = (id, werte, alle) => {
+        const fuelle = (id, werte, alleText, beschriften) => {
             const el = document.getElementById(id);
             if (!el) return;
             const aktuell = el.value;
-            el.innerHTML = `<option value="">${alle}</option>` + werte.map(w => `<option value="${escapeHtml(w)}">${escapeHtml(w)}</option>`).join('');
+            el.innerHTML = `<option value="">${alleText}</option>`
+                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(beschriften ? beschriften(w) : w)}</option>`).join('');
             el.value = werte.includes(aktuell) ? aktuell : '';
         };
         fuelle('kom-filter-kuenstler', [...new Set(imBlatt.map(z => z.kuenstler_gruppe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), 'Alle Kunsthandwerker*innen');
-        fuelle('kom-filter-abrechnung', [...new Set(imBlatt.map(z => z.abrechnung).filter(Boolean))].sort(), 'Alle Abrechnungen');
+        fuelle('kom-filter-abrechnung', [...new Set(imBlatt.map(z => z.abrechnung).filter(Boolean))].sort(),
+            'Alle Abrechnungen', (w) => this.komAbrechnungText(w));
 
         const suche = (document.getElementById('kom-suche')?.value || '').toLowerCase().trim();
         const fKuenstler = document.getElementById('kom-filter-kuenstler')?.value || '';
@@ -21256,167 +21275,99 @@ const App = {
             return true;
         });
 
-        // Kopfzeile (Überschriften wie in der Excel; Hinweise der Excel als Tooltip)
-        let html = '<thead><tr>';
-        S.KOMMISSION_SPALTEN.forEach(sp => {
-            const titel = (blattDef.titelAbweichend && blattDef.titelAbweichend[sp.col]) || sp.titel;
-            html += `<th style="min-width: ${sp.breite}px; max-width: ${sp.breite + 60}px;${sp.col === 'A' ? ' left: 0; z-index: 3;' : ''}" class="${sp.col === 'A' ? 'kom-sticky' : ''}" ${sp.hinweis ? `title="${escapeHtml(sp.hinweis)}"` : ''}>
-                <span class="kom-col">${sp.col}</span>${escapeHtml(titel)}${sp.hinweis ? ' <span style="color: #1976d2;">ⓘ</span>' : ''}</th>`;
-        });
-        html += '</tr></thead><tbody>';
+        const SPALTEN = [
+            { titel: 'Objekt' },
+            { titel: 'Bestand', klasse: 'zahl', hinweis: 'geliefert − verkauft = im Depot' },
+            { titel: 'Künstlerpreis', klasse: 'zahl', hinweis: 'pro Stück' },
+            { titel: 'Verkaufspreis', klasse: 'zahl', hinweis: 'vereinbart, sonst berechnet' },
+            { titel: 'Totale', klasse: 'zahl', hinweis: 'Verkaufspreis × verkaufte Stück' },
+            { titel: 'Abrechnung' },
+            { titel: 'Fotos' }
+        ];
+
+        let html = '<thead><tr>' + SPALTEN.map(sp =>
+            `<th class="${sp.klasse || ''}"${sp.hinweis ? ` title="${escapeAttr(sp.hinweis)}"` : ''}>${escapeHtml(sp.titel)}</th>`
+        ).join('') + '</tr></thead><tbody>';
 
         if (!zeilen.length) {
-            html += `<tr><td colspan="${S.KOMMISSION_SPALTEN.length}" style="padding: 1.5rem; color: #666;">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge in diesem Blatt.'}</td></tr>`;
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
         }
 
-        let vorherGruppe = null;
+        // Nach Kunsthandwerker*in gruppieren, Reihenfolge wie in der Liste
+        const gruppen = [];
+        const nachName = new Map();
         zeilen.forEach(z => {
-            const b = S.berechneKommission(z);
-            const textZellen = z.text_zellen || {};
-            const rot = (z.markierung && z.markierung.rot) || [];
-            const gruen = (z.markierung && z.markierung.gruen) || [];
-            const neueGruppe = z.kuenstler_gruppe !== vorherGruppe;
-            vorherGruppe = z.kuenstler_gruppe;
-            html += `<tr data-id="${z.id}" class="${neueGruppe ? 'kom-gruppe' : ''}">`;
-            S.KOMMISSION_SPALTEN.forEach(sp => {
-                const klassen = [];
-                if (rot.includes(sp.col)) klassen.push('kom-rot');
-                if (gruen.includes(sp.col)) klassen.push('kom-gruen');
-                let inhalt = '';
-                let titel = '';
-                const stil = sp.hintergrund ? `background: ${sp.hintergrund};` : '';
-                if (sp.col === 'A') {
-                    klassen.push('kom-sticky');
-                    inhalt = neueGruppe ? escapeHtml(z.kuenstler_gruppe || '') : '';
-                } else if (sp.typ === 'text') {
-                    inhalt = escapeHtml(z[sp.feld] || '');
-                    if (sp.col === 'B') {
-                        klassen.push('kom-objekt');
-                        titel = `Excel: ${z.excel_herkunft || 'neu im Portal'} – Klick: alle Felder, Verkauf, Verschieben`;
-                    }
-                } else if (sp.typ === 'zahl') {
-                    klassen.push('zahl');
-                    if (textZellen[sp.col]) inhalt = escapeHtml(textZellen[sp.col]);
-                    else inhalt = S.format(S.zahl(z[sp.feld]), sp.format);
-                    if (z[sp.feld + '_formel']) { klassen.push('kom-formel'); titel = z[sp.feld + '_formel']; }
-                } else if (sp.typ === 'rechnung') {
-                    klassen.push('zahl', 'kom-rechnung');
-                    if (textZellen[sp.col]) inhalt = escapeHtml(textZellen[sp.col]);
-                    else inhalt = S.format(b[sp.col], sp.format);
-                    if (b.fest[sp.col]) klassen.push('kom-fest');
-                    titel = S.regelText(z, sp.col);
-                    if ((sp.format === 'eur0' || sp.format === 'eur1') && b[sp.col] < 0) klassen.push('kom-negativ');
-                } else if (sp.typ === 'fotos') {
-                    const fotos = z.fotos || [];
-                    inhalt = fotos.slice(0, 3).map((f, i) => `<img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">`).join('');
-                    if (fotos.length > 3) inhalt += `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3)">+${fotos.length - 3}</span>`;
-                    if (kannSchreiben) inhalt += `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto</button>`;
-                }
-                html += `<td class="${klassen.join(' ')}" data-col="${sp.col}" style="${stil}" ${titel ? `title="${escapeHtml(titel)}"` : ''}>${inhalt}</td>`;
-            });
-            html += '</tr>';
+            const name = z.kuenstler_gruppe || '(ohne Namen)';
+            if (!nachName.has(name)) { nachName.set(name, { name, zeilen: [] }); gruppen.push(nachName.get(name)); }
+            nachName.get(name).zeilen.push(z);
         });
 
-        // Summenzeile wie in der Excel (nur wo die Excel eine hat, z.B. Archiv: F und J)
-        if (blattDef.summen && zeilen.length) {
-            html += '<tr class="kom-summe">';
-            S.KOMMISSION_SPALTEN.forEach(sp => {
-                if (blattDef.summen.includes(sp.col)) {
-                    const summe = zeilen.reduce((s, z) => {
-                        const b = S.berechneKommission(z);
-                        return s + (sp.typ === 'rechnung' ? (b[sp.col] || 0) : (S.zahl(z[sp.feld]) || 0));
-                    }, 0);
-                    html += `<td class="zahl">${S.format(summe, sp.format)}</td>`;
-                } else {
-                    html += `<td${sp.col === 'A' ? ' class="kom-sticky"' : ''}>${sp.col === 'A' ? 'Summe' : ''}</td>`;
-                }
+        const summen = { F: 0, J: 0, N: 0 };
+        gruppen.forEach(gruppe => {
+            const totaleKuenstler = gruppe.zeilen.reduce((sum, z) => sum + (S.berechneKommission(z).J || 0), 0);
+            html += `<tr class="shop-gruppe"><td colspan="${SPALTEN.length}">
+                <span class="shop-gruppe-name">${escapeHtml(gruppe.name)}</span>
+                <span class="shop-leise">${gruppe.zeilen.length} ${gruppe.zeilen.length === 1 ? 'Objekt' : 'Objekte'}${totaleKuenstler ? ` · Totale Künstler ${S.format(totaleKuenstler, 'eur2')}` : ''}</span>
+            </td></tr>`;
+
+            gruppe.zeilen.forEach(z => {
+                const b = S.berechneKommission(z);
+                summen.F += b.F || 0; summen.J += b.J || 0; summen.N += b.N || 0;
+
+                const fotos = z.fotos || [];
+                const bilder = fotos.slice(0, 3).map((f, i) =>
+                    `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">`).join('')
+                    + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3)">+${fotos.length - 3}</span>` : '')
+                    + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto</button>` : '');
+
+                const depot = S.format(b.G, 'allgemein');
+                const bestand = b.E ? `<strong>${depot}</strong> <span class="shop-leise">von ${S.format(b.E, 'allgemein')}</span>` : depot;
+                // M ist der vereinbarte Preis, L der aus der Marge
+                // gerechnete. In der Liste ueberall zwei Nachkommastellen:
+                // die Excel-Formate der einzelnen Spalten (M eine Stelle,
+                // L keine) stuenden sonst untereinander und saehen nach
+                // einem Fehler aus. In der Maske bleiben sie, wie sie sind.
+                const vk = (b.M !== null && b.M !== undefined) ? S.format(b.M, 'eur2') : S.format(b.L, 'eur2');
+                const zusatz = [z.beschreibung, z.info].filter(Boolean).join(' · ');
+
+                html += `<tr data-id="${z.id}">
+                    <td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf, Verschieben">
+                        <span class="shop-objekt">${escapeHtml(z.objekt || 'ohne Namen')}</span>
+                        ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
+                    </td>
+                    <td class="zahl">${bestand}</td>
+                    <td class="zahl">${S.format(b.H, 'eur2')}</td>
+                    <td class="zahl">${vk}</td>
+                    <td class="zahl">${S.format(b.N, 'eur2')}</td>
+                    <td>${escapeHtml(this.komAbrechnungText(z.abrechnung))}</td>
+                    <td class="shop-fotos">${bilder}</td>
+                </tr>`;
             });
-            html += '</tr>';
-        }
+        });
         html += '</tbody>';
         tabelle.innerHTML = html;
 
         const info = document.getElementById('kom-zaehler');
-        if (info) info.textContent = `${zeilen.length} von ${imBlatt.length} Einträgen`;
+        if (info) {
+            const f = (v, art) => S.format(v, art);
+            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen · ${gruppen.length} Kunsthandwerker*innen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale Künstler <strong>${f(summen.J, 'eur2')}</strong> · Verkauf <strong>${f(summen.N, 'eur2')}</strong>`;
+        }
 
-        // Klick auf Objekt = Formular, Doppelklick = Zelle bearbeiten
         tabelle.onclick = (ev) => {
-            if (ev.target.closest('img, button, .kom-foto-mehr, textarea, input')) return;
-            const td = ev.target.closest('td.kom-objekt');
-            if (td) this.showKommissionForm(td.parentElement.dataset.id);
+            if (ev.target.closest('img, button, .kom-foto-mehr')) return;
+            const tr = ev.target.closest('tr[data-id]');
+            if (tr) this.showKommissionForm(tr.dataset.id);
         };
-        tabelle.ondblclick = (ev) => {
-            const td = ev.target.closest('td[data-col]');
-            if (!td || !kannSchreiben) return;
-            this.bearbeiteKommissionZelle(td);
-        };
+        tabelle.ondblclick = null;
     },
 
-    // ---------- Zelle direkt in der Tabelle bearbeiten (wie Excel) ----------
-    bearbeiteKommissionZelle: function(td) {
-        const id = td.parentElement.dataset.id;
-        const col = td.dataset.col;
-        const sp = ShopListen.KOMMISSION_SPALTEN.find(s => s.col === col);
-        const z = this.komDaten.find(x => x.id === id);
-        if (!z || !sp || td.querySelector('textarea, input')) return;
-        if (sp.typ === 'rechnung' || sp.typ === 'fotos' || col === 'B') {
-            this.showKommissionForm(id);
-            return;
-        }
-        let startwert;
-        if (sp.typ === 'zahl') {
-            const tz = (z.text_zellen || {})[col];
-            startwert = z[sp.feld + '_formel'] || tz || (z[sp.feld] !== null && z[sp.feld] !== undefined ? String(ShopListen.zahl(z[sp.feld])).replace('.', ',') : '');
-        } else {
-            startwert = col === 'A' ? (z.kuenstler || '') : (z[sp.feld] || '');
-        }
-        const feld = document.createElement(sp.typ === 'zahl' ? 'input' : 'textarea');
-        feld.className = 'kom-editor';
-        feld.value = startwert;
-        if (sp.typ !== 'zahl') feld.rows = Math.min(6, Math.max(2, String(startwert).split('\n').length + 1));
-        td.innerHTML = '';
-        td.appendChild(feld);
-        feld.focus();
-        feld.select && feld.select();
-        let fertig = false;
-        const speichern = async () => {
-            if (fertig) return;
-            fertig = true;
-            const daten = {};
-            if (sp.typ === 'zahl') {
-                const p = ShopListen.parseZahl(feld.value);
-                if (p.fehler) {
-                    // Text wie in der Excel erlauben, aber nachfragen
-                    if (!confirm(`"${feld.value}" ist keine Zahl (${p.fehler}). Als Text speichern?`)) { fertig = false; feld.focus(); return; }
-                    daten[sp.feld] = null;
-                    daten[sp.feld + '_formel'] = null;
-                    daten.text_zellen = { ...(z.text_zellen || {}), [col]: feld.value.trim() };
-                } else {
-                    daten[sp.feld] = p.wert;
-                    daten[sp.feld + '_formel'] = p.formel;
-                    if ((z.text_zellen || {})[col]) {
-                        const tz = { ...z.text_zellen };
-                        delete tz[col];
-                        daten.text_zellen = tz;
-                    }
-                }
-            } else {
-                daten[sp.feld] = feld.value;
-            }
-            try {
-                const neu = await ApiClient.updateShopKommission(id, daten);
-                this.komZeileErsetzen(neu);
-                if (col === 'A') await this.loadShopKommission(); else this.renderShopKommission();
-            } catch (error) {
-                this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
-                this.renderShopKommission();
-            }
-        };
-        feld.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') { fertig = true; this.renderShopKommission(); }
-            if (e.key === 'Enter' && (sp.typ === 'zahl' || !e.shiftKey)) { e.preventDefault(); speichern(); }
-        });
-        feld.addEventListener('blur', () => speichern());
+    /** Klartext zum Abrechnungscode - unbekannte Werte bleiben, wie sie sind. */
+    komAbrechnungText: function(wert) {
+        const roh = (wert || '').trim();
+        if (!roh) return '';
+        // In der Excel steht derselbe Code in jeder Schreibweise:
+        // "Re-IVA", "RE-IVA", "h" und "H". Deshalb klein vergleichen.
+        return this.KOM_ABRECHNUNG[roh.toLowerCase()] || roh;
     },
 
     // ---------- Formular (alle Felder, Rechenregeln, Fotos, Verkauf, Verschieben) ----------
@@ -21437,8 +21388,12 @@ const App = {
         setze('kom-nach-id', nachId || '');
         setze('kom-kuenstler', z ? (z.kuenstler || z.kuenstler_gruppe) : (vorlage ? '' : ''));
         document.getElementById('kom-kuenstler').placeholder = vorlage ? `${vorlage.kuenstler_gruppe || ''} (leer lassen = gleiche Gruppe)` : 'z.B. Dietl Brigitte';
-        ['objekt', 'beschreibung', 'lieferdatum', 'abrechnung', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
+        ['objekt', 'beschreibung', 'lieferdatum', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
             .forEach(f => setze(`kom-${f}`, z ? z[f] : ''));
+        // Abrechnung steht in der Excel in jeder Schreibweise ("Re-IVA",
+        // "RE-IVA", "h", "RE?"). shopSetzeAuswahl faengt das ab und
+        // schiebt Unbekanntes ins Freitextfeld, statt es zu verlieren.
+        this.shopSetzeAuswahl('kom-abrechnung', z ? z.abrechnung : '', 'kom-abrechnung-frei');
         ['lief_stk', 'verkauf_stk', 'kuenstlerpreis', 'vk_vereinbart'].forEach(f => setze(`kom-${f}`, zahlText(f)));
 
         // Rechenregeln (neue Zeilen: Standard wie in der Excel – H × 1,4, × 1,22, M × F)
@@ -21499,7 +21454,7 @@ const App = {
         const b = S.berechneKommission(z);
         el.innerHTML = ['G', 'I', 'J', 'K', 'L', 'N'].map(col => {
             const sp = S.KOMMISSION_SPALTEN.find(s => s.col === col);
-            return `<span style="white-space: nowrap; margin-right: 1rem;"><span style="color: #888;">${col}</span> ${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #f39c12;">(fest)</em>' : ''}</span>`;
+            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #B0741A;">(fest eingetippt)</em>' : ''}</span>`;
         }).join(' ');
     },
 
@@ -21510,8 +21465,9 @@ const App = {
         const daten = {};
         const fehler = [];
         const textZellen = {};
-        ['objekt', 'beschreibung', 'lieferdatum', 'abrechnung', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
+        ['objekt', 'beschreibung', 'lieferdatum', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
             .forEach(f => { daten[f] = wert(`kom-${f}`); });
+        daten.abrechnung = this.shopLiesAuswahl('kom-abrechnung', 'kom-abrechnung-frei');
         daten.kuenstler = wert('kom-kuenstler');
         [['lief_stk', 'E'], ['verkauf_stk', 'F'], ['kuenstlerpreis', 'H'], ['vk_vereinbart', 'M']].forEach(([f, col]) => {
             const p = S.parseZahl(wert(`kom-${f}`));
@@ -21933,7 +21889,7 @@ const App = {
      *   4. sonst bekommt das Auswahlfeld eine Option mit genau diesem
      *      Wert dazu - verloren geht nichts.
      */
-    besSetzeAuswahl: function(auswahlId, wert, freiId = null) {
+    shopSetzeAuswahl: function(auswahlId, wert, freiId = null) {
         const auswahl = document.getElementById(auswahlId);
         if (!auswahl) return;
         const frei = freiId ? document.getElementById(freiId) : null;
@@ -21964,7 +21920,7 @@ const App = {
     },
 
     /** Liest ein Auswahlfeld mit Freitext-Ausweg. */
-    besLiesAuswahl: function(auswahlId, freiId) {
+    shopLiesAuswahl: function(auswahlId, freiId) {
         const auswahl = document.getElementById(auswahlId);
         if (!auswahl) return '';
         if (auswahl.value !== '__frei') return auswahl.value;
@@ -21972,14 +21928,13 @@ const App = {
     },
 
     /** Zeigt das Freitextfeld, wenn "anderes…" gewaehlt wurde. */
-    besStandortGewechselt: function() {
-        const auswahl = document.getElementById('bes-standort');
-        const frei = document.getElementById('bes-standort-frei');
+    shopFreitextGewechselt: function(auswahlId, freiId) {
+        const auswahl = document.getElementById(auswahlId);
+        const frei = document.getElementById(freiId);
         if (!auswahl || !frei) return;
         const offen = auswahl.value === '__frei';
         frei.classList.toggle('hidden', !offen);
         if (offen) frei.focus(); else frei.value = '';
-        this.aktualisiereBesitzVorschau();
     },
 
     // ---------- Formular (alle Felder, Rechenspalten, Fotos, Verkauf) ----------
@@ -22009,9 +21964,9 @@ const App = {
         // Auswahlfelder: die Werte aus der Excel sind nicht sauber
         // ("rv" und "rV"), und bei Standort gibt es Zusammensetzungen
         // wie "Shop und SKS", die in keiner Liste stehen koennen.
-        this.besSetzeAuswahl('bes-besitz', quelle ? quelle.besitz : 'b');
-        this.besSetzeAuswahl('bes-verkaufsart', quelle ? quelle.verkaufsart : '');
-        this.besSetzeAuswahl('bes-standort', quelle ? quelle.standort : '', 'bes-standort-frei');
+        this.shopSetzeAuswahl('bes-besitz', quelle ? quelle.besitz : 'b');
+        this.shopSetzeAuswahl('bes-verkaufsart', quelle ? quelle.verkaufsart : '');
+        this.shopSetzeAuswahl('bes-standort', quelle ? quelle.standort : '', 'bes-standort-frei');
         [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => setze(`bes-${f}`, zahlText(f, col)));
         if (!z && vorlage) setze('bes-ep', vorlage.ep_formel || zahlOderLeer(vorlage.ep));
         if (!z && vorlage) setze('bes-vp', zahlOderLeer(vorlage.vp));
@@ -22076,7 +22031,7 @@ const App = {
         const textZellen = {};
         ['objekt', 'beschreibung', 'hersteller', 'besitz', 'datum_eingang', 'datum_ausgang', 'verkaufsart', 'zusatzinfo']
             .forEach(f => { daten[f] = wert(`bes-${f}`); });
-        daten.standort = this.besLiesAuswahl('bes-standort', 'bes-standort-frei');
+        daten.standort = this.shopLiesAuswahl('bes-standort', 'bes-standort-frei');
         [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => {
             const p = S.parseZahl(wert(`bes-${f}`));
             if (p.fehler) {

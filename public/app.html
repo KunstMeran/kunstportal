@@ -349,6 +349,14 @@
         td.zahl .shop-leise { display: inline; margin: 0; }
         td.shop-fotos { white-space: nowrap; cursor: default; }
         td.shop-leer { padding: 1.5rem; color: #808080; }
+        /* Gruppenzeile (Kommission: nach Kunsthandwerker*in) */
+        table.shop-liste tr.shop-gruppe td {
+            background: #faf9f7; border-top: 1px solid #e6e5e2; border-bottom: 1px solid #e6e5e2;
+            padding: 8px 12px; cursor: default;
+        }
+        table.shop-liste tr.shop-gruppe:hover td { background: #faf9f7; }
+        .shop-gruppe-name { font-weight: 600; margin-right: 10px; }
+        tr.shop-gruppe .shop-leise { display: inline; margin: 0; }
 
         /* ===== Shop-Listen: Excel-Ansicht (Kommission) ===== */
         .kom-tabelle-wrap { overflow: auto; max-height: 75vh; border-top: 1px solid #e5e5e5; }
@@ -1700,11 +1708,11 @@
                         </div>
                         <div id="kom-blaetter" style="display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 1rem 0.75rem;"></div>
                         <div class="kom-tabelle-wrap">
-                            <table id="kom-tabelle" class="kom-tabelle"></table>
+                            <table id="kom-tabelle" class="shop-liste"></table>
                         </div>
                         <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-                            <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen, Verschieben · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+5)</span>
-                            <span>Grau = gerechnet · <span style="box-shadow: inset 3px 0 0 #f39c12; padding-left: 6px;">orange Kante</span> = fest eingetippt statt Formel · ⓘ = Hinweis aus der Excel · <span id="kom-zaehler"></span></span>
+                            <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen, Verschieben · Zahlenfelder rechnen wie in der Excel (z.B. <code>=5+5</code>)</span>
+                            <span id="kom-zaehler"></span>
                         </div>
                     </div>
                 </div>
@@ -1728,8 +1736,7 @@
                             <table id="bes-tabelle" class="shop-liste"></table>
                         </div>
                         <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
-                            <span>Klick auf <strong>Objekt</strong>: alle Felder, Fotos, Verkauf erfassen · <strong>Doppelklick</strong> auf eine Zelle: direkt bearbeiten (Enter speichert, Esc bricht ab) · Zahlenfelder rechnen wie Excel (z.B. =5+10)</span>
-                            <span>Grau = gerechnet · <span style="box-shadow: inset 3px 0 0 #f39c12; padding-left: 6px;">orange Kante</span> = fest eingetippt statt Formel · ⓘ = Hinweis aus der Excel</span>
+                            <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen · Zahlenfelder rechnen wie in der Excel (z.B. <code>=5+10</code>)</span>
                             <span id="bes-zaehler" style="flex-basis: 100%;"></span>
                         </div>
                     </div>
@@ -5118,72 +5125,73 @@
                     <input type="hidden" id="kom-nach-id">
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label">A · Kunsthandwerker*in</label>
+                            <label class="form-label">Kunsthandwerker*in</label>
                             <input type="text" id="kom-kuenstler" class="form-control" list="kom-kuenstler-liste">
                             <datalist id="kom-kuenstler-liste"></datalist>
                         </div>
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label">B · Objekt</label>
+                            <label class="form-label">Objekt</label>
                             <input type="text" id="kom-objekt" class="form-control">
                         </div>
                     </div>
                     <div class="form-group">
-                        <label class="form-label">C · Material / Beschreibung</label>
+                        <label class="form-label">Material / Beschreibung</label>
                         <textarea id="kom-beschreibung" class="form-control" rows="2"></textarea>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 180px;">
-                            <label class="form-label">D · Lieferdatum</label>
+                            <label class="form-label">Lieferdatum</label>
                             <textarea id="kom-lieferdatum" class="form-control" rows="2" placeholder="05.12.2023 – mehrere Daten untereinander"></textarea>
                         </div>
                         <div class="form-group" style="flex: 0 1 110px;">
-                            <label class="form-label">E · Lief.Stk.</label>
+                            <label class="form-label">geliefert (Stück)</label>
                             <input type="text" id="kom-lief_stk" class="form-control" inputmode="decimal">
                         </div>
                         <div class="form-group" style="flex: 0 1 110px;">
-                            <label class="form-label">F · Verkauf Stk.</label>
+                            <label class="form-label">davon verkauft</label>
                             <input type="text" id="kom-verkauf_stk" class="form-control" inputmode="decimal">
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 150px;">
-                            <label class="form-label">H · Künstlerpreis/Stück</label>
+                            <label class="form-label">Künstlerpreis / Stück</label>
                             <input type="text" id="kom-kuenstlerpreis" class="form-control" inputmode="decimal">
                         </div>
                         <div class="form-group" style="flex: 1 1 150px;">
-                            <label class="form-label" title="Effektiver Verkaufspreis – mit Kunsthandwerker*in vereinbart">M · VERKAUFSPREIS vereinbart</label>
-                            <input type="text" id="kom-vk_vereinbart" class="form-control" inputmode="decimal" style="background: #e3f4d3;">
+                            <label class="form-label" title="Effektiver Verkaufspreis – mit Kunsthandwerker*in vereinbart">Verkaufspreis vereinbart ⓘ</label>
+                            <input type="text" id="kom-vk_vereinbart" class="form-control" inputmode="decimal">
                         </div>
                         <div class="form-group" style="flex: 1 1 150px;">
-                            <label class="form-label" title="H=Honorarnote, Re+IVA=Rechnung mit IVA, Re-IVA=Rechnung ohne IVA, Q=Quittung, a=anderes">P · Abrechnung ⓘ</label>
-                            <input type="text" id="kom-abrechnung" class="form-control" list="kom-abrechnung-liste">
-                            <datalist id="kom-abrechnung-liste">
+                            <label class="form-label">Abrechnung über</label>
+                            <select id="kom-abrechnung" class="form-control" onchange="App.shopFreitextGewechselt('kom-abrechnung', 'kom-abrechnung-frei')">
+                                <option value="">– keine Angabe –</option>
                                 <option value="H">Honorarnote</option>
                                 <option value="Re+IVA">Rechnung mit IVA</option>
                                 <option value="Re-IVA">Rechnung ohne IVA</option>
                                 <option value="Re-IVA (mit 4%INPS)">Rechnung ohne IVA, 4 % INPS</option>
                                 <option value="Q">Quittung</option>
-                                <option value="a">anderes</option>
-                            </datalist>
+                                <option value="__frei">anderes…</option>
+                            </select>
+                            <input type="text" id="kom-abrechnung-frei" class="form-control hidden" style="margin-top: 0.3rem;" placeholder="wie abgerechnet wird">
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label">Q · Kontakt</label>
+                            <label class="form-label">Kontakt</label>
                             <textarea id="kom-kontakt" class="form-control" rows="2"></textarea>
                         </div>
                         <div class="form-group" style="flex: 1 1 160px;">
-                            <label class="form-label">R · Datum letzte Rechnungsstellung</label>
+                            <label class="form-label">Datum letzte Rechnungsstellung</label>
                             <input type="text" id="kom-datum_letzte_rechnung" class="form-control" placeholder="TT.MM.JJJJ">
                         </div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label" title="Bei Rückgabe (Verkaufstk. 0) bitte ins Archiv verschieben; bei Rückgabe (Verkaufstk. 1 oder mehr) und bei Verkauf in der Tabelle lassen">S · Datum Rückgabe/Verkauf ⓘ</label>
+                            <label class="form-label" title="Bei Rückgabe (verkaufte Stück 0) bitte ins Archiv verschieben; bei Rückgabe (1 oder mehr verkauft) und bei Verkauf in der Liste lassen">Datum Rückgabe / Verkauf ⓘ</label>
                             <textarea id="kom-datum_rueckgabe_verkauf" class="form-control" rows="2"></textarea>
                         </div>
                         <div class="form-group" style="flex: 1 1 220px;">
-                            <label class="form-label">T · Website / Geschichte / Projekt / Info</label>
+                            <label class="form-label">Website / Geschichte / Projekt / Info</label>
                             <textarea id="kom-info" class="form-control" rows="2"></textarea>
                         </div>
                     </div>
@@ -5207,7 +5215,7 @@
                     </details>
                     <div id="kom-vorschau" class="kom-vorschau"></div>
 
-                    <label class="form-label">O · FOTODOKUMENTATION</label>
+                    <label class="form-label">Fotodokumentation</label>
                     <div id="kom-form-fotos"></div>
 
                     <div id="kom-aktionen" class="kom-aktionen">
@@ -5318,7 +5326,7 @@
                         </div>
                         <div class="form-group" style="flex: 0 1 130px;">
                             <label class="form-label">Standort</label>
-                            <select id="bes-standort" class="form-control" onchange="App.besStandortGewechselt()">
+                            <select id="bes-standort" class="form-control" onchange="App.shopFreitextGewechselt('bes-standort', 'bes-standort-frei')">
                                 <option value="">– keine Angabe –</option>
                                 <option value="Shop">Shop</option>
                                 <option value="SKS">Sparkassensaal (SKS)</option>
@@ -5364,7 +5372,7 @@
                     </details>
                     <div id="bes-vorschau" class="kom-vorschau"></div>
 
-                    <label class="form-label">Q · Fotodokumentation</label>
+                    <label class="form-label">Fotodokumentation</label>
                     <div id="bes-form-fotos"></div>
 
                     <div id="bes-aktionen" class="kom-aktionen">
@@ -7475,6 +7483,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261027r"></script>
+    <script src="js/app.js?v=20261028"></script>
 </body>
 </html>
