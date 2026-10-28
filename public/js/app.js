@@ -23401,18 +23401,28 @@ const App = {
             const saldo = await DataManager.berechneKassensaldo(datum);
             const mwst = await DataManager.getMwstAufschluesselung(datum);
             const kassenBewegungen = await DataManager.getKassenBewegungen(datum);
-            const verkaeufe = DataManager.getShopVerkaeufe(datum) || [];
+            // await fehlte: getShopVerkaeufe ist async, das Promise ging
+            // weiter an erstelleKassenBewegungsListe und der forEach
+            // darauf warf "verkaeufe.forEach is not a function". Der
+            // catch unten schrieb es nur in die Konsole - die
+            // Bewegungsliste blieb stumm leer.
+            const verkaeufe = await DataManager.getShopVerkaeufe(datum) || [];
 
             // Kassen-Übersicht (IDs ohne shop- Präfix)
             const setEl = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = this.formatCurrency(val || 0); };
 
-            setEl('kasse-anfang', saldo.anfangsbestandBar);
+            // Die Feldnamen stammten noch aus der localStorage-Fassung
+            // (data.js): anfangsbestandBar, einlagenBar, ausgaengeBar,
+            // endbestandBarSoll. Der Adapter liefert anfangsbestand,
+            // einlagen, entnahmen, saldoBar - vier der sieben Zeilen
+            // standen deshalb dauerhaft auf 0,00 EUR.
+            setEl('kasse-anfang', saldo.anfangsbestand);
             setEl('kasse-einnahmen-bar', saldo.einnahmenBar);
-            setEl('kasse-einlagen', saldo.einlagenBar || 0);
-            setEl('kasse-ausgaenge', saldo.ausgaengeBar);
-            setEl('kasse-saldo-soll', saldo.endbestandBarSoll);
+            setEl('kasse-einlagen', saldo.einlagen);
+            setEl('kasse-ausgaenge', saldo.entnahmen);
+            setEl('kasse-saldo-soll', saldo.saldoBar);
             setEl('kasse-einnahmen-pos', saldo.einnahmenPos);
-            setEl('kasse-gesamt', saldo.einnahmenGesamt || ((saldo.einnahmenBar || 0) + (saldo.einnahmenPos || 0)));
+            setEl('kasse-gesamt', (saldo.einnahmenBar || 0) + (saldo.einnahmenPos || 0));
 
             // MwSt-Aufschlüsselung (mwst gibt Objekte mit brutto/netto/mwst zurück)
             const mwstTable = document.getElementById('kasse-mwst-table');
