@@ -184,3 +184,53 @@ nicht `app.js` (1,1 MB). Sie steht damit auch bei schlechtem Empfang.
 `GET /besitz` liefern jede Spalte samt Rechenregeln und
 jsonb-Markierungen — rund das Zwanzigfache dessen, was die Seite
 braucht.
+
+---
+
+## Kassabuch einspielen
+
+`DATEV Exporte/Shop/KASSABUCH <jahr>.xlsm` ist das Tagesinkassobuch
+(Registro dei corrispettivi): ein Blatt pro Monat, eine Zeile pro Tag,
+Spalten nach Steuersatz getrennt. Es wandert nach `shop_tagesinkasso`.
+
+Warum eine eigene Tabelle und nicht `shop_kassenabschluss`: jene gehört
+zum alten Shop-Modul, das leer ist und dessen Schreibwege serverseitig
+scheitern ([Durchsicht](SHOP_DURCHSICHT_20261027.md), Abschnitt 2).
+Diese Tabelle hängt an nichts davon.
+
+```bash
+# 1. am eigenen Rechner
+cd database/import
+python3 import_kassabuch.py "../../DATEV Exporte/Shop/KASSABUCH 2026.xlsm"
+
+# 2. Prüfbericht lesen: data/kassabuch/Pruefbericht_Kassabuch.md
+
+# 3. auf den Server
+scp -r "data\kassabuch" kunstmeran@2.28.22.217:~/kassabuch
+
+# 4. dort einspielen (Migration 20261028_kassabuch muss durch sein)
+cd /var/www/kunstmeran/app
+sudo bash scripts/server/kassabuch-import.sh ~/kassabuch
+```
+
+Das Script prüft die SQL, zieht ein Backup, fragt nach, spielt ein und
+zählt nach. Am Ende gibt es die Monatssummen aus — die müssen mit dem
+Blatt „Zusammenfassung" der Excel übereinstimmen.
+
+### Was der Prüfbericht nachrechnet
+
+Nicht nur die Zeilen zählen, sondern die Excel nachrechnen:
+
+| Kontrolle | Rechnung |
+|-----------|----------|
+| Summe Tagesinkasso (M) | B + C + D + E + F + G + H + I + J |
+| Kassa-Eingänge (Y) | Summe − POS-Inkasso + andere Eingänge |
+| Kassastand (AC) | Vortag + Eingänge − Bankeinlage − Barzahlung |
+| Monatssumme | Zeile 41 jedes Blatts |
+| Jahresübersicht | Blatt „Zusammenfassung" |
+
+Weicht der Kassastand an einem Tag ab, folgt die Rechnung danach wieder
+der Excel — sonst meldet ein einziger Fehler alle Folgetage als falsch.
+
+**Stand 28.10.2026:** 128 Tage vom 02.01. bis 12.08.2026, Saldovortrag
+1.027,35 €, Jahresinkasso 22.241,00 €, **null Abweichungen**.
