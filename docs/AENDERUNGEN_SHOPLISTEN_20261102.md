@@ -51,9 +51,11 @@ Export gemeinsam nutzen:
   Standort, „nur mit Depot"
 
 Was in der Liste steht, steht damit auch in der Datei. Bei Kommission
-greift der Filter über alle drei Blätter (Bestand, Rückgabe, Archiv
-Verkauf), die Blattstruktur bleibt erhalten. Ohne gesetzten Filter ist
-der Export wie bisher die ganze Liste.
+heißt das: **ist gefiltert, kommt nur das angezeigte Blatt in die
+Datei** — die anderen zwei würden denselben Filter zeigen, ohne dass
+man sie gesehen hat. Ohne gesetzten Filter ist der Export wie bisher
+die ganze Liste mit allen drei Blättern (Bestand, Rückgabe, Archiv
+Verkauf).
 
 Zusätzlich: Ist gefiltert, bekommt die Datei `_gefiltert` in den Namen
 und es erscheint eine Rückmeldung mit der Zeilenzahl. Trifft der Filter

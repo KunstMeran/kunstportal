@@ -21730,8 +21730,14 @@ const App = {
         // wie vorher die ganze Liste.
         const filter = this.komFilter();
         const gefiltert = this.komFilterAktiv();
+        // Ist gefiltert, kommt nur das angezeigte Blatt in die Datei: die
+        // anderen zwei wuerden denselben Filter zeigen, nur ohne dass man
+        // sie gesehen hat. Ohne Filter bleiben alle drei Blaetter drin.
+        const blaetter = gefiltert
+            ? S.KOMMISSION_BLAETTER.filter(b => b.key === this.komBlatt)
+            : S.KOMMISSION_BLAETTER;
         let anzahl = 0;
-        S.KOMMISSION_BLAETTER.forEach(blatt => {
+        blaetter.forEach(blatt => {
             const kopf = S.KOMMISSION_SPALTEN.map(sp => (blatt.titelAbweichend && blatt.titelAbweichend[sp.col]) || sp.titel);
             const zeilen = this.komDaten.filter(z => z.blatt === blatt.key && filter(z)).sort((a, b) => a.position - b.position);
             anzahl += zeilen.length;
