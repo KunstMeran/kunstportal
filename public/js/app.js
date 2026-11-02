@@ -1976,7 +1976,7 @@ const App = {
 
             // Ansicht aktualisieren - die Rechnung ist jetzt in einem
             // anderen Projekt und faellt aus der Kostentabelle heraus.
-            if (this.currentProjectId) await this.loadProjectData(this.currentProjectId);
+            if (this.currentProjectId) await this.loadProjectDetails(this.currentProjectId);
 
         } catch (error) {
             console.error('Fehler beim Verschieben:', error);
@@ -2619,10 +2619,10 @@ const App = {
             await ApiClient.updateInvoice(invoiceId, { status: neuerStand });
             this.showToast('success', 'Gespeichert',
                 neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurueckgesetzt');
-            await this.loadProjectData(this.currentProjectId);
+            await this.loadProjectDetails(this.currentProjectId);
         } catch (error) {
             this.showToast('error', 'Fehler', error.message);
-            await this.loadProjectData(this.currentProjectId);
+            await this.loadProjectDetails(this.currentProjectId);
         }
     },
 
@@ -2654,7 +2654,7 @@ const App = {
             await ApiClient.updateInvoice(invoiceId, { status: 'bezahlt', paid_at: datum, zahlungsart });
             this.hideModal('bezahlt-dialog');
             this.showToast('success', 'Bezahlt', `Als bezahlt markiert (${this.zahlungsartText(zahlungsart)})`);
-            await this.loadProjectData(this.currentProjectId);
+            await this.loadProjectDetails(this.currentProjectId);
         } catch (error) {
             this.showToast('error', 'Fehler', error.message);
         }
@@ -3112,7 +3112,7 @@ const App = {
             this.showToast('success', 'Gespeichert', 'Bezahlt-Datum aktualisiert');
 
             // Daten neu laden
-            await this.loadProjectData(this.currentProjectId);
+            await this.loadProjectDetails(this.currentProjectId);
 
         } catch (error) {
             console.error('Fehler beim Aktualisieren:', error);
@@ -8598,13 +8598,6 @@ const App = {
             console.error('Fehler beim Verknüpfen:', error);
             this.showToast('error', 'Fehler', 'Verknüpfung fehlgeschlagen: ' + error.message);
         }
-    },
-
-    /**
-     * Generiert Optionen für DATEV-Bewegungen ohne PDF (für Datalist - deprecated)
-     */
-    getUnlinkedDatevOptions: function() {
-        return this.getUnlinkedDatevOptionsAsSelect();
     },
 
     /**
