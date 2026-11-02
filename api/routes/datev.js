@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET all DATEV bookings
@@ -68,6 +68,21 @@ router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req
             }
         }
 
+        // Projekt-Sichtbarkeit: Buchungen, deren Kostenstelle zu einem
+        // Projekt gehoert, das dieser Benutzer nicht sehen darf, kommen
+        // nicht mit. datev_bookings.projekt_id ist Text und enthaelt die
+        // DATEV-Kostenstelle (oder, bei Projekten ohne Kostenstelle, die
+        // UUID) - deshalb der Vergleich gegen
+        // COALESCE(p.datev_id, p.id::text). Buchungen ohne oder mit
+        // unbekannter Kostenstelle bleiben sichtbar.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'projekt_id', ab: values.length + 1, text: true
+        });
+        if (sicht.sql) {
+            conditions.push(sicht.sql);
+            values.push(...sicht.werte);
+        }
+
         if (conditions.length > 0) {
             query += ' WHERE ' + conditions.join(' AND ');
         }
@@ -123,6 +138,14 @@ router.get('/aggregated', requireAuth, requirePermission('bewegungen', 'read'), 
             query += ` AND projekt_id = $${values.length}`;
         }
 
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'projekt_id', ab: values.length + 1, text: true
+        });
+        if (sicht.sql) {
+            query += ` AND ${sicht.sql}`;
+            values.push(...sicht.werte);
+        }
+
         query += ' GROUP BY konto, EXTRACT(MONTH FROM datum) ORDER BY konto, monat';
 
         const result = await pool.query(query, values);
@@ -136,7 +159,13 @@ router.get('/aggregated', requireAuth, requirePermission('bewegungen', 'read'), 
 router.get('/:id', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query('SELECT * FROM datev_bookings WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'projekt_id', ab: 2, text: true
+        });
+        const result = await pool.query(
+            'SELECT * FROM datev_bookings WHERE id = $1 AND deleted_at IS NULL'
+            + (sicht.sql ? ` AND ${sicht.sql}` : ''),
+            [req.params.id, ...sicht.werte]);
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Booking not found' });
         }

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // GET budget entries
@@ -19,6 +19,17 @@ router.get('/entries', requireAuth, requirePermission('projekte', 'read'), async
         if (year) {
             values.push(parseInt(year));
             query += ` AND fiscal_year = $${values.length}`;
+        }
+
+        // Projekt-Sichtbarkeit: Budgetzeilen eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Zeilen ohne
+        // Projekt bleiben sichtbar.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'projekt_id', ab: values.length + 1
+        });
+        if (sicht.sql) {
+            query += ` AND ${sicht.sql}`;
+            values.push(...sicht.werte);
         }
 
         query += ' ORDER BY konto_nr, description';

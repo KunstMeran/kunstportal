@@ -19,6 +19,8 @@
 // =====================================================================
 const ZAHLUNGSARTEN = ['ueberweisung', 'kreditkarte', 'bar', 'sepa'];
 
+const { spaltenDerTabelle } = require('./spalten');
+
 /**
  * Macht aus einem beliebigen Wert eine saubere Liste von
  * Zahlungsart-Schluesseln: nur die vier bekannten, ohne Doppelte, in
@@ -52,6 +54,231 @@ const erlaubteZahlungsarten = (req) => {
         return [...ZAHLUNGSARTEN];
     }
     return normalisiereZahlungsarten(req.permissions && req.permissions.zahlungsarten);
+};
+
+// =====================================================================
+// Sichtbarkeit von Projekten
+// =====================================================================
+//
+// Pro Projekt einstellbar, welche Workspaces es sehen
+// (database/migrations/20261102c_projekt-sichtbarkeit.sql):
+//
+//   projects.sichtbarkeit        'alle' | 'workspaces' | 'admin'
+//   projects.sichtbar_workspaces uuid[] - nur bei 'workspaces' ausgewertet
+//
+// Regeln (festgelegt am 02.11.2026):
+//   - Vorgabe ist 'alle': jeder mit Lesezugriff auf das Modul "projekte"
+//     sieht das Projekt.
+//   - 'workspaces': sichtbar, wenn sich sichtbar_workspaces mit den
+//     Workspaces des Benutzers schneidet. EINE Uebereinstimmung genuegt.
+//   - 'admin': nur users.role = 'admin'.
+//   - Admins sehen immer alles - unabhaengig von der Einstellung. Das
+//     steht hier und nicht in der Datenbank, weil die Rolle in
+//     requirePermission frisch gelesen wird.
+//
+// Wer ein Projekt nicht sehen darf, bekommt 404 und nicht 403: ein 403
+// wuerde bestaetigen, dass das Projekt existiert.
+// =====================================================================
+const PROJEKT_SICHTBARKEIT = ['alle', 'workspaces', 'admin'];
+
+/**
+ * Macht aus einem beliebigen Wert eine gueltige Sichtbarkeitsstufe
+ * oder null (= keine Angabe / unbekannter Wert).
+ *
+ * @param {*} wert
+ * @returns {string|null}
+ */
+const normalisiereSichtbarkeit = (wert) => {
+    const stufe = String(wert === null || wert === undefined ? '' : wert).trim().toLowerCase();
+    return PROJEKT_SICHTBARKEIT.includes(stufe) ? stufe : null;
+};
+
+/**
+ * Die Workspaces eines Benutzers - nur die aktiven.
+ *
+ * Die Sicht user_permissions aggregiert die Workspaces weg (MAX /
+ * BOOL_OR), fuer die Sichtbarkeit brauchen wir die einzelnen IDs.
+ *
+ * @param {object} db Pool oder Client
+ * @param {string} userId
+ * @returns {Promise<string[]>}
+ */
+async function workspaceIds(db, userId) {
+    try {
+        const result = await db.query(
+            `SELECT uw.workspace_id
+               FROM user_workspaces uw
+               JOIN workspaces w ON w.id = uw.workspace_id AND w.is_active = true
+              WHERE uw.user_id = $1`,
+            [userId]
+        );
+        return result.rows.map((z) => z.workspace_id).filter((id) => id !== null && id !== undefined);
+    } catch (err) {
+        // Lieber ohne Workspaces weitermachen als die ganze Anfrage
+        // verlieren: ohne IDs sieht der Benutzer nur Projekte mit
+        // sichtbarkeit = 'alle' - die sichere Richtung.
+        console.warn('Workspaces des Benutzers nicht lesbar:', err.message);
+        return [];
+    }
+}
+
+// Gibt es die beiden Spalten schon? Ohne eingespielte Migration wuerde
+// eine WHERE-Bedingung darauf JEDE Projektabfrage mit HTTP 500
+// beenden - dieselbe Ueberlegung wie bei den Select-Spalten in
+// middleware/crud.js: eine fehlende Spalte ist das kleinere Uebel als
+// eine leere Seite. Ergebnis wird gemerkt, nach der Migration also
+// "pm2 restart kunstmeran-api".
+let sichtbarkeitSpaltenDa = null;
+
+async function sichtbarkeitNutzbar(db) {
+    if (sichtbarkeitSpaltenDa !== null) return sichtbarkeitSpaltenDa;
+    try {
+        const { map } = await spaltenDerTabelle(db, 'projects');
+        sichtbarkeitSpaltenDa = map.has('sichtbarkeit') && map.has('sichtbar_workspaces');
+        if (!sichtbarkeitSpaltenDa) {
+            console.warn('[projects] sichtbarkeit/sichtbar_workspaces fehlen - '
+                + 'die Projekt-Sichtbarkeit wird nicht angewendet. '
+                + 'Fehlt die Migration 20261102c_projekt-sichtbarkeit.sql? Danach die API neu starten.');
+        }
+    } catch (err) {
+        console.warn('[projects] Spalten nicht pruefbar:', err.message);
+        sichtbarkeitSpaltenDa = false;
+    }
+    return sichtbarkeitSpaltenDa;
+}
+
+/**
+ * SQL-Bedingung: darf dieser Benutzer dieses Projekt sehen?
+ *
+ * Liefert { sql, werte }. sql ist null, wenn nicht eingeschraenkt wird -
+ * bei Admins und (als Notnagel) solange die Migration nicht eingespielt
+ * ist. Der Aufrufer laesst die Bedingung dann einfach weg.
+ *
+ * Die Platzhalter werden ab `ab` numeriert, damit sich das Fragment in
+ * eine bestehende Parameterliste einfuegen laesst. `prefix` ist der
+ * Tabellenpraefix inkl. Punkt, z. B. "p." - leer, wenn die Spalten
+ * unqualifiziert stehen.
+ *
+ * @param {object} req Request, nach requireAuth/requirePermission
+ * @param {object} [optionen] { ab = 1, prefix = '' }
+ * @returns {Promise<{sql: string|null, werte: any[]}>}
+ */
+const projektSichtbarkeit = async (req, optionen = {}) => {
+    const { ab = 1, prefix = '' } = optionen;
+
+    // Admins sehen immer alles.
+    if (req.permissions && req.permissions.is_admin) return { sql: null, werte: [] };
+
+    const pool = req.app && req.app.locals && req.app.locals.pool;
+    if (!pool) return { sql: null, werte: [] };
+    if (!(await sichtbarkeitNutzbar(pool))) return { sql: null, werte: [] };
+
+    // Die IDs werden erst hier geladen, nicht schon in
+    // requirePermission: die weit ueberwiegende Mehrheit der Anfragen
+    // braucht sie nicht, und eine zusaetzliche Abfrage auf JEDER Anfrage
+    // ist zu teuer fuer etwas, das nur Projekte betrifft. Liegen sie
+    // schon an req.permissions.workspace_ids, werden sie von dort
+    // genommen (mehrere Aufrufe in einer Anfrage).
+    const ids = Array.isArray(req.permissions && req.permissions.workspace_ids)
+        ? req.permissions.workspace_ids
+        : await workspaceIds(pool, req.user && req.user.id);
+    if (req.permissions) req.permissions.workspace_ids = ids;
+
+    return {
+        sql: `(${prefix}sichtbarkeit = 'alle'`
+            + ` OR (${prefix}sichtbarkeit = 'workspaces'`
+            + ` AND ${prefix}sichtbar_workspaces && $${ab}::uuid[]))`,
+        werte: [ids]
+    };
+};
+
+/**
+ * SQL-Bedingung fuer eine Tabelle, die auf ein Projekt verweist
+ * (costs.project_id, invoices.project_id, budget_entries.projekt_id,
+ * datev_bookings.projekt_id, ...).
+ *
+ * Formuliert ist sie als AUSSCHLUSS und nicht als Einschluss:
+ *
+ *     NOT EXISTS (... das Projekt dazu ... AND NOT <sichtbar>)
+ *
+ * Damit bleiben Zeilen OHNE Projekt und Zeilen, deren Projektverweis ins
+ * Leere zeigt, unveraendert sichtbar. Nur was nachweislich zu einem
+ * Projekt gehoert, das dieser Benutzer nicht sehen darf, verschwindet.
+ * Die Gegenrichtung (nur Zeilen mit sichtbarem Projekt) wuerde bei
+ * datev_bookings jede Buchung ohne erkannte Kostenstelle verstecken -
+ * das sind die meisten.
+ *
+ * @param {object} req
+ * @param {object} optionen
+ *   spalte  Spalte mit dem Projektverweis, z. B. "project_id" oder "b.projekt_id"
+ *   ab      Nummer des ersten freien Platzhalters (Standard 1)
+ *   text    true, wenn die Spalte die DATEV-Kostenstelle als Text haelt
+ *           (datev_bookings.projekt_id) statt projects.id als uuid
+ * @returns {Promise<{sql: string|null, werte: any[]}>}
+ */
+const projektZeileSichtbarSql = async (req, optionen = {}) => {
+    const { spalte, ab = 1, text = false } = optionen;
+    const { sql, werte } = await projektSichtbarkeit(req, { ab, prefix: 'p.' });
+    if (!sql) return { sql: null, werte: [] };
+
+    const verweis = text
+        ? `COALESCE(p.datev_id, p.id::text) = ${spalte}`
+        : `p.id = ${spalte}`;
+
+    return {
+        sql: `NOT EXISTS (SELECT 1 FROM projects p WHERE ${verweis} AND NOT ${sql})`,
+        werte
+    };
+};
+
+/**
+ * Darf dieser Benutzer dieses Projekt sehen?
+ *
+ * Fuer die Unterrouten unter /projects/:id und fuer alles, was Daten zu
+ * EINEM Projekt liefert: ein nicht sichtbares Projekt bekommt 404.
+ *
+ * Ein geloeschtes oder nicht existierendes Projekt zaehlt ebenfalls als
+ * nicht sichtbar - die Antwort ist in beiden Faellen dieselbe.
+ *
+ * @param {object} req
+ * @param {string} projektId
+ * @returns {Promise<boolean>}
+ */
+const projektSichtbar = async (req, projektId) => {
+    const pool = req.app && req.app.locals && req.app.locals.pool;
+    if (!pool || !projektId) return false;
+
+    const { sql, werte } = await projektSichtbarkeit(req, { ab: 2 });
+
+    try {
+        const result = await pool.query(
+            'SELECT 1 FROM projects WHERE id = $1 AND deleted_at IS NULL'
+            + (sql ? ` AND ${sql}` : ''),
+            [projektId, ...werte]
+        );
+        return result.rows.length > 0;
+    } catch (err) {
+        // 22P02 = ungueltige Eingabesyntax fuer uuid. Eine kaputte ID ist
+        // kein Serverfehler, sondern einfach kein sichtbares Projekt.
+        if (err && err.code === '22P02') return false;
+        throw err;
+    }
+};
+
+/**
+ * Express-Middleware fuer Routen mit /:id (oder /:projectId): bricht
+ * mit 404 ab, wenn der Benutzer das Projekt nicht sehen darf.
+ *
+ * @param {string} [param] Name des Routenparameters
+ */
+const requireProjektSichtbar = (param = 'id') => async (req, res, next) => {
+    try {
+        if (await projektSichtbar(req, req.params[param])) return next();
+        res.status(404).json({ error: 'Projekt nicht gefunden' });
+    } catch (err) {
+        console.error('Projekt-Sichtbarkeit konnte nicht geprueft werden:', err);
+        res.status(500).json({ error: 'Pruefung der Sichtbarkeit fehlgeschlagen' });
+    }
 };
 
 // Authentication middleware
@@ -194,6 +421,13 @@ const rechnungZugewiesenSql = (prefix = '') => `(
 module.exports = {
     requireAuth,
     requirePermission,
+    PROJEKT_SICHTBARKEIT,
+    normalisiereSichtbarkeit,
+    workspaceIds,
+    projektSichtbarkeit,
+    projektZeileSichtbarSql,
+    projektSichtbar,
+    requireProjektSichtbar,
     nurZugewieseneRechnungen,
     rechnungZugewiesenSql,
     ZAHLUNGSARTEN,

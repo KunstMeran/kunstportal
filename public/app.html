@@ -4062,6 +4062,29 @@
                             <span style="font-size: 0.9rem;"><strong data-i18n="modals.hideInReporting">Nicht im Reporting anzeigen</strong> – <span data-i18n="modals.hideInReportingHint">für Shop, Strukturkosten etc.</span></span>
                         </label>
                     </div>
+
+                    <!-- Sichtbarkeit: wer sieht dieses Projekt ueberhaupt?
+                         Vorgabe sind alle; interne Projekte stehen beim
+                         Anlegen auf "nur Admins". Admins sehen immer alles. -->
+                    <div style="background: #eef2f7; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;" id="project-sichtbarkeit-block">
+                        <label class="form-label" data-i18n="modals.visibility">Sichtbar für</label>
+                        <div style="display: flex; flex-direction: column; gap: 0.35rem; margin-top: 0.3rem;">
+                            <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: normal; cursor: pointer;">
+                                <input type="radio" name="project-sichtbarkeit" value="alle" style="width: auto;" onchange="App.projektSichtbarkeitGewechselt()">
+                                <span data-i18n="modals.visibilityAll">Alle – jede*r mit Zugriff auf Projekte</span>
+                            </label>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: normal; cursor: pointer;">
+                                <input type="radio" name="project-sichtbarkeit" value="workspaces" style="width: auto;" onchange="App.projektSichtbarkeitGewechselt()">
+                                <span data-i18n="modals.visibilityWorkspaces">Nur bestimmte Workspaces</span>
+                            </label>
+                            <div id="project-workspaces-auswahl" style="display: none; margin: 0.1rem 0 0.2rem 1.6rem; gap: 0.3rem; flex-wrap: wrap;"></div>
+                            <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: normal; cursor: pointer;">
+                                <input type="radio" name="project-sichtbarkeit" value="admin" style="width: auto;" onchange="App.projektSichtbarkeitGewechselt()">
+                                <span data-i18n="modals.visibilityAdmins">Nur Admins</span>
+                            </label>
+                        </div>
+                        <small style="color: #666; font-size: 0.75rem;" id="project-sichtbarkeit-hinweis" data-i18n="modals.visibilityHint">Admins sehen das Projekt immer, unabhängig von dieser Einstellung.</small>
+                    </div>
                     <!-- Bilanzkonten: nur fuer interne Projekte.
                          Sie haben keine DATEV-Kostenstelle; ihre
                          Buchungen kommen ueber diese Konten, im

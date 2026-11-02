@@ -2559,24 +2559,36 @@ const App = {
         const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
         const darfBezahlen = this.darfBezahltMarkieren();
 
-        const farben = {
-            neu: 'background: #f5f5f5; color: #616161; border-color: #e0e0e0;',
-            kontrolliert: 'background: #fff3e0; color: #e65100; border-color: #ffcc80;',
-            bezahlt: 'background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7;'
+        // Knoepfe statt Auswahlfeld - dieselbe Bedienung wie in der
+        // Bewegungsliste: ein Haken fuer kontrolliert, ein Euro fuer
+        // bezahlt. Der Stand steht als Plakette davor.
+        const plaketten = {
+            neu: '<span class="badge" style="background: #f5f5f5; color: #616161;">Neu</span>',
+            kontrolliert: '<span class="badge" style="background: #fff3e0; color: #e65100;">Kontrolliert</span>',
+            bezahlt: '<span class="badge" style="background: #e8f5e9; color: #2e7d32;">Bezahlt</span>'
         };
-        const stil = `font-size: 0.75rem; padding: 0.2rem; width: 100%; min-width: 130px; ${farben[stand] || farben.neu}`;
 
-        const auswahl = `
-            <select class="form-control" style="${stil}" ${darfSchreiben ? '' : 'disabled'}
-                    onchange="App.aendereKontrollstand('${k.invoiceId}', this.value, this)">
-                <option value="neu" ${stand === 'neu' ? 'selected' : ''}>Neu (zu kontrollieren)</option>
-                <option value="kontrolliert" ${stand === 'kontrolliert' ? 'selected' : ''}>Kontrolliert</option>
-                <option value="bezahlt" ${stand === 'bezahlt' ? 'selected' : ''} ${(!darfBezahlen && stand !== 'bezahlt') ? 'disabled' : ''}>Bezahlt</option>
-            </select>`;
+        let knoepfe = '';
+        if (darfSchreiben) {
+            if (stand === 'neu') {
+                knoepfe += `<button class="btn btn-sm btn-primary" style="padding: 0.1rem 0.35rem;" title="Als kontrolliert markieren"
+                        onclick="App.setzeKontrollstand('${k.invoiceId}', 'kontrolliert')">${Icons.check}</button>`;
+            }
+            if (stand !== 'bezahlt' && darfBezahlen) {
+                knoepfe += `<button class="btn btn-sm btn-success" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="Als bezahlt markieren"
+                        onclick="App.zeigeBezahltDialog('${k.invoiceId}')">&euro;</button>`;
+            }
+            if (stand === 'kontrolliert') {
+                knoepfe += `<button class="btn btn-sm btn-outline" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="Zurueck auf neu"
+                        onclick="App.setzeKontrollstand('${k.invoiceId}', 'neu')">&#8630;</button>`;
+            }
+        }
 
-        if (stand !== 'bezahlt') return auswahl;
+        if (stand !== 'bezahlt') {
+            return `<div style="display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap;">${plaketten[stand]}${knoepfe}</div>`;
+        }
 
-        // Bezahlt: Datum bleibt änderbar, die Zahlungsart steht daneben
+        // Bezahlt: Datum bleibt aenderbar, die Zahlungsart steht daneben
         const datum = k.bezahltAm
             ? `<input type="date" value="${k.bezahltAm}" style="font-size: 0.7rem; padding: 0.1rem; border: 1px solid #ddd; border-radius: 3px; width: 112px;"
                       ${darfBezahlen ? '' : 'disabled'} onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">`
@@ -2584,7 +2596,8 @@ const App = {
         const art = k.zahlungsart
             ? `<span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.65rem;" title="Zahlungsart">${escapeHtml(this.zahlungsartText(k.zahlungsart))}</span>`
             : '<span style="color: #999; font-size: 0.7rem;">ohne Zahlungsart</span>';
-        return `${auswahl}<div style="display: flex; gap: 0.25rem; align-items: center; margin-top: 0.15rem; flex-wrap: wrap;">${datum}${art}</div>`;
+        return `<div style="display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap;">${plaketten.bezahlt}${art}</div>`
+            + (datum ? `<div style="margin-top: 0.15rem;">${datum}</div>` : '');
     },
 
     /** Die Notizzelle - dieselbe Notiz wie auf der Rechnungen-Seite. */
@@ -2600,16 +2613,12 @@ const App = {
      * Stand einer Rechnung ändern. "Bezahlt" fragt vorher nach Datum
      * und Zahlungsart - wer nur Kreditkarte darf, sieht auch nur die.
      */
-    aendereKontrollstand: async function(invoiceId, neuerStand, auswahlEl) {
-        if (neuerStand === 'bezahlt') {
-            // Auswahlfeld zurückstellen, bis der Dialog bestätigt ist
-            if (auswahlEl) auswahlEl.value = this.letzterKontrollstand || 'kontrolliert';
-            this.zeigeBezahltDialog(invoiceId);
-            return;
-        }
+    /** Stand einer Rechnung setzen (neu / kontrolliert). */
+    setzeKontrollstand: async function(invoiceId, neuerStand) {
         try {
             await ApiClient.updateInvoice(invoiceId, { status: neuerStand });
-            this.showToast('success', 'Gespeichert', neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurückgesetzt');
+            this.showToast('success', 'Gespeichert',
+                neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurueckgesetzt');
             await this.loadProjectData(this.currentProjectId);
         } catch (error) {
             this.showToast('error', 'Fehler', error.message);
@@ -3300,6 +3309,7 @@ const App = {
 
         // User für PL-Dropdowns laden
         await this.loadUserDropdowns();
+        await this.setzeProjektSichtbarkeit(null);
 
         this.showModal('project-form-modal');
     },
@@ -3367,6 +3377,7 @@ const App = {
         this.projektArtGewechselt();
 
         document.getElementById('project-modal-title').textContent = 'Projekt bearbeiten';
+        await this.setzeProjektSichtbarkeit(project);
         this.showModal('project-form-modal');
 
         // Restbudget berechnen
@@ -3391,6 +3402,75 @@ const App = {
      * Formular entweder das eine oder das andere - nicht beides, und
      * nichts, was fuer die gewaehlte Art bedeutungslos ist.
      */
+    // ---------- Sichtbarkeit eines Projekts ----------
+    // Wer sieht das Projekt ueberhaupt: alle, bestimmte Workspaces oder
+    // nur Admins. Interne Projekte stehen beim Anlegen auf "nur
+    // Admins"; Admins sehen ohnehin immer alles.
+
+    /** Zeigt die Workspace-Liste nur bei "Nur bestimmte Workspaces". */
+    projektSichtbarkeitGewechselt: function() {
+        const wert = document.querySelector('input[name="project-sichtbarkeit"]:checked')?.value || 'alle';
+        const auswahl = document.getElementById('project-workspaces-auswahl');
+        if (auswahl) auswahl.style.display = wert === 'workspaces' ? 'flex' : 'none';
+    },
+
+    /** Baut die Workspace-Haken und setzt die gespeicherte Auswahl. */
+    ladeProjektWorkspaces: async function(gewaehlt = []) {
+        const kasten = document.getElementById('project-workspaces-auswahl');
+        if (!kasten) return;
+        let workspaces = [];
+        try {
+            workspaces = await DataManager.getWorkspaces();
+        } catch (error) {
+            console.warn('Workspaces konnten nicht geladen werden:', error);
+        }
+        if (!workspaces.length) {
+            kasten.innerHTML = '<span style="color: #888; font-size: 0.8rem;">Keine Workspaces angelegt.</span>';
+            return;
+        }
+        const ids = (gewaehlt || []).map(String);
+        kasten.innerHTML = workspaces.map(w => `
+            <label style="display: flex; align-items: center; gap: 0.3rem; font-weight: normal; font-size: 0.85rem; cursor: pointer;">
+                <input type="checkbox" class="project-workspace-haken" value="${escapeAttr(String(w.id))}"
+                       style="width: auto;" ${ids.includes(String(w.id)) ? 'checked' : ''}>
+                <span>${escapeHtml(w.name || 'Workspace')}</span>
+            </label>`).join('');
+    },
+
+    /** Setzt die Maske auf die Sichtbarkeit eines Projekts (oder die Vorgabe). */
+    setzeProjektSichtbarkeit: async function(projekt) {
+        // Ohne Projekt: neue Zeile. Dann entscheidet die Art - intern
+        // heisst "nur Admins", alles andere "alle".
+        const intern = projekt
+            ? projekt.istAusstellung === false
+            : (document.getElementById('project-art')?.value === 'intern');
+        const wert = (projekt && projekt.sichtbarkeit) || (intern ? 'admin' : 'alle');
+        const radio = document.querySelector(`input[name="project-sichtbarkeit"][value="${wert}"]`)
+            || document.querySelector('input[name="project-sichtbarkeit"][value="alle"]');
+        if (radio) radio.checked = true;
+        await this.ladeProjektWorkspaces((projekt && projekt.sichtbarWorkspaces) || []);
+        this.projektSichtbarkeitGewechselt();
+
+        // Nur Admins duerfen die Sichtbarkeit aendern - die API nimmt
+        // das Feld von anderen gar nicht erst an.
+        const istAdmin = DataManager.isAdmin && DataManager.isAdmin();
+        const block = document.getElementById('project-sichtbarkeit-block');
+        if (block) {
+            block.querySelectorAll('input').forEach(el => { el.disabled = !istAdmin; });
+            const hinweis = document.getElementById('project-sichtbarkeit-hinweis');
+            if (hinweis && !istAdmin) hinweis.textContent = 'Die Sichtbarkeit kann nur ein Admin ändern.';
+        }
+    },
+
+    /** Liest die Sichtbarkeit aus der Maske fuer das Speichern. */
+    liesProjektSichtbarkeit: function() {
+        const sichtbarkeit = document.querySelector('input[name="project-sichtbarkeit"]:checked')?.value || 'alle';
+        const sichtbarWorkspaces = sichtbarkeit === 'workspaces'
+            ? [...document.querySelectorAll('.project-workspace-haken:checked')].map(el => el.value)
+            : [];
+        return { sichtbarkeit, sichtbarWorkspaces };
+    },
+
     projektArtGewechselt: function() {
         const intern = (document.getElementById('project-art')?.value || '') === 'intern';
 
@@ -3408,6 +3488,14 @@ const App = {
         // koennte.
         const gespeichert = !!document.getElementById('project-form-id')?.value;
         umschalten('project-konten-zuordnen', intern && gespeichert);
+        // Neues Projekt: die Art gibt die Sichtbarkeit vor - intern
+        // heisst "nur Admins". Bei einem bestehenden Projekt bleibt die
+        // eingestellte Sichtbarkeit stehen.
+        if (!document.getElementById('project-form-id')?.value) {
+            const intern = (document.getElementById('project-art')?.value || '') === 'intern';
+            const radio = document.querySelector(`input[name="project-sichtbarkeit"][value="${intern ? 'admin' : 'alle'}"]`);
+            if (radio) { radio.checked = true; this.projektSichtbarkeitGewechselt(); }
+        }
     },
 
     /**
@@ -4038,7 +4126,8 @@ const App = {
             hideInReporting: document.getElementById('project-hide-reporting').checked,
             // Fehlt das Feld (aeltere gecachte app.html), bleibt es bei
             // Ausstellung - so war es bisher ueberall.
-            istAusstellung: (document.getElementById('project-art')?.value || 'ausstellung') !== 'intern'
+            istAusstellung: (document.getElementById('project-art')?.value || 'ausstellung') !== 'intern',
+            ...this.liesProjektSichtbarkeit()
         };
 
         // ---- Budget-Änderung: Begründung prüfen und mitschicken ----

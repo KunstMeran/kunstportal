@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, requireProjektSichtbar } = require('../middleware/auth');
 
 // GET costs for linking (planned + IST for a project)
-router.get('/project/:projectId', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+router.get('/project/:projectId', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar('projectId'), async (req, res) => {
     const pool = req.app.locals.pool;
     const { projectId } = req.params;
 
@@ -60,7 +60,7 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
 });
 
 // GET existing links for a project
-router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar('projectId'), async (req, res) => {
     const pool = req.app.locals.pool;
     const { projectId } = req.params;
 

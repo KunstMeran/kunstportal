@@ -8,6 +8,8 @@ anderen zwei sind reines Frontend.
 | 1 | Rechnungskontrolle steckt jetzt in der Bewegungstabelle | – | – | ja |
 | 2 | Bezahlt markieren mit Zahlungsart, je Workspace freigegeben | `20261102b_zahlungsarten.sql` | ja | ja |
 | 3 | Geplante Positionen: zugewiesene sind ausgeblendet | – | – | ja |
+| 4 | Kontrollieren mit Knöpfen statt Auswahlfeld | – | – | ja |
+| 5 | Sichtbarkeit je Projekt (Workspaces / nur Admins) | `20261102c_projekt-sichtbarkeit.sql` | ja | ja |
 
 ---
 
@@ -118,6 +120,47 @@ Danach im Browser einmal hart neu laden.
    Auswahlfeld gesperrt.
 7. Verknüpfen-Dialog öffnen: links stehen nur noch die geplanten
    Positionen ohne Zuweisung.
+
+---
+
+## 4. Kontrollieren mit Knöpfen statt Auswahlfeld (Nachtrag)
+
+Die Spalte „Kontrolle“ hatte zuerst ein Auswahlfeld. Auf Wunsch jetzt
+dieselbe Bedienung wie in der Bewegungsliste: eine Plakette mit dem
+Stand und daneben kleine Knöpfe — Haken für „kontrolliert“, Euro für
+„bezahlt“ (öffnet den Dialog mit Zahldatum und Zahlungsart), und ein
+Pfeil zurück auf „neu“. Der Euro-Knopf fehlt, wo keine Zahlungsart
+freigegeben ist.
+
+## 5. Sichtbarkeit je Projekt
+
+In der Projektmaske steht neu **„Sichtbar für“** mit drei
+Möglichkeiten:
+
+| Einstellung | Wer sieht das Projekt |
+|-------------|----------------------|
+| Alle (Vorgabe) | jede*r mit Zugriff auf Projekte |
+| Nur bestimmte Workspaces | die angekreuzten Workspaces |
+| Nur Admins | nur Admins |
+
+**Interne Projekte** (Art „Intern“, in der Datenbank
+`ist_ausstellung = false`) stehen beim Anlegen auf „nur Admins“ —
+umstellbar wie bei jedem anderen Projekt. Beim Einspielen der Migration
+werden die bestehenden internen Projekte einmalig auf „nur Admins“
+gesetzt. Admins sehen immer alles, und nur Admins dürfen die
+Einstellung ändern.
+
+Gefiltert wird serverseitig, nicht nur in der Liste: neben den
+Projektrouten auch die Abfragen, die projektbezogene Daten liefern
+(Kosten, Budget, Rechnungen, DATEV-Buchungen, Verknüpfungen,
+Zeiterfassung, Liquidität, Förderungen). Ein Projekt, das jemand nicht
+sehen darf, antwortet mit 404 statt 403 — sonst verriete die Antwort,
+dass es das Projekt gibt. Zeilen ohne Projektbezug bleiben sichtbar.
+
+Spalten: `projects.sichtbarkeit` ('alle' / 'workspaces' / 'admin') und
+`projects.sichtbar_workspaces uuid[]`. Migration
+`20261102c_projekt-sichtbarkeit.sql`. **Auch hier gilt: nach der
+Migration die API neu starten**, sonst kennt sie die zwei Spalten nicht.
 
 ---
 

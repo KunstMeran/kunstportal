@@ -1009,6 +1009,10 @@ const SupabaseDataAdapter = {
                 // schon, nur hat sie nie jemand gesetzt - alles war
                 // damit eine Ausstellung (DEFAULT true).
                 ist_ausstellung: projectData.istAusstellung !== false,
+                // Wer sieht das Projekt: 'alle', 'workspaces' oder
+                // 'admin'. Die API nimmt das nur von Admins an.
+                sichtbarkeit: projectData.sichtbarkeit || (projectData.istAusstellung === false ? 'admin' : 'alle'),
+                sichtbar_workspaces: projectData.sichtbarWorkspaces || [],
                 created_at: new Date().toISOString()
             };
 
@@ -1056,6 +1060,15 @@ const SupabaseDataAdapter = {
             // machen.
             if (updates.istAusstellung !== undefined) {
                 supabaseUpdates.ist_ausstellung = updates.istAusstellung !== false;
+            }
+
+            // Wie oben: nur setzen, wenn mitgeschickt - sonst wuerde
+            // jedes Speichern die Sichtbarkeit zuruecksetzen.
+            if (updates.sichtbarkeit !== undefined) {
+                supabaseUpdates.sichtbarkeit = updates.sichtbarkeit;
+            }
+            if (updates.sichtbarWorkspaces !== undefined) {
+                supabaseUpdates.sichtbar_workspaces = updates.sichtbarWorkspaces;
             }
 
             // Keine Spalte von projects: die Begruendung einer
@@ -1267,6 +1280,8 @@ const SupabaseDataAdapter = {
             // Fehlender Wert heisst Ausstellung - so war es bisher
             // ueberall (Spalten-DEFAULT true).
             istAusstellung: supabaseProject.ist_ausstellung !== false,
+            sichtbarkeit: supabaseProject.sichtbarkeit || 'alle',
+            sichtbarWorkspaces: supabaseProject.sichtbar_workspaces || [],
             // Audit-Felder für User-Tracking
             createdBy: supabaseProject.created_by,
             createdAt: supabaseProject.created_at,

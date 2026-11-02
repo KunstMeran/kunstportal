@@ -729,6 +729,11 @@ const translations_it = {
         sepa: "Addebito SEPA"
     },
     modals: {
+        visibility: "Visibile per",
+        visibilityAll: "Tutti – chiunque abbia accesso ai progetti",
+        visibilityWorkspaces: "Solo determinati workspace",
+        visibilityAdmins: "Solo amministratori",
+        visibilityHint: "Gli amministratori vedono sempre il progetto, indipendentemente da questa impostazione.",
         paymentMethods: "Modalità di pagamento: può segnare come pagato con",
         paymentMethodsHint: "Senza spunta questo workspace non può segnare fatture come pagate.",
         budgetReason: "Motivo della modifica",

@@ -38,6 +38,35 @@
 //    (z. B. der Ausschluss von password_hash in routes/users.js) auch fuer
 //    schreibende Antworten, nicht nur fuer GET.
 //
+// ---------------------------------------------------------------------
+// Zusaetzliche WHERE-Bedingung: Option zusatzFilter (02.11.2026)
+// ---------------------------------------------------------------------
+// 6) Bis dahin gab es keinen Haken fuer eine eigene WHERE-Bedingung. Wer
+//    eine Tabelle nur teilweise ausliefern wollte (z. B. Projekte, die
+//    der angemeldete Benutzer ueberhaupt sehen darf), musste den
+//    generischen Router verlassen und die vier Routen von Hand
+//    schreiben - mit allem, was dieser Router an Spaltenpruefung,
+//    Paging und Soft-Delete schon richtig macht.
+//
+//    Jetzt gibt es die Option:
+//
+//        zusatzFilter: async (req, ab) => ({ sql, werte })
+//
+//    `ab` ist die Nummer des ersten freien Platzhalters; die Funktion
+//    numeriert ihre eigenen ab dort ($ab, $ab+1, ...). `sql` ist das
+//    Fragment (bereits geklammert) oder null/'' fuer "keine
+//    Einschraenkung", `werte` die zugehoerigen Werte in derselben
+//    Reihenfolge.
+//
+//    Die Bedingung gilt fuer GET /, GET /:id, PUT/PATCH /:id und
+//    DELETE /:id - also auch fuers Schreiben und Loeschen, sonst waere
+//    eine nicht sichtbare Zeile weiterhin aenderbar. Greift sie bei
+//    GET /:id, PUT, PATCH oder DELETE, ist die Antwort 404 und nicht
+//    403: ein 403 wuerde bestaetigen, dass die Zeile existiert.
+//
+//    Das Fragment kommt aus dem Code, nicht vom Client - fuer die Werte
+//    gilt wie ueberall die Parametrisierung.
+//
 // Hinweis: selectColumns, orderBy, idColumn und searchColumns stammen aus
 // dem Code (options), nicht vom Client, und werden daher unveraendert
 // uebernommen. Wer hier Werte aus einem Request einsetzt, muss sie selbst
@@ -97,8 +126,24 @@ const createCrudRouter = (tableName, options = {}) => {
         // Ohne die Option bleibt alles wie bisher: hartes DELETE und
         // keine Filterung. Das ist Absicht - nicht jede Tabelle mit
         // einer deleted_at-Spalte soll sie auch so benutzen.
-        softDeleteSpalte = null
+        softDeleteSpalte = null,
+        // Zusaetzliche WHERE-Bedingung pro Request, siehe Kopfkommentar
+        // Punkt 6. Signatur: async (req, ab) => ({ sql, werte }).
+        zusatzFilter = null
     } = options;
+
+    /**
+     * Holt die zusaetzliche Bedingung fuer diesen Request.
+     * @param {object} req
+     * @param {number} ab Nummer des ersten freien Platzhalters
+     * @returns {Promise<{sql: string|null, werte: any[]}>}
+     */
+    async function zusatzBedingung(req, ab) {
+        if (!zusatzFilter) return { sql: null, werte: [] };
+        const ergebnis = await zusatzFilter(req, ab);
+        if (!ergebnis || !ergebnis.sql) return { sql: null, werte: [] };
+        return { sql: ergebnis.sql, werte: ergebnis.werte || [] };
+    }
 
     // -----------------------------------------------------------------
     // Welche Spalten koennen wir wirklich ausliefern?
@@ -189,6 +234,14 @@ const createCrudRouter = (tableName, options = {}) => {
                 });
             }
 
+            // Zum Schluss, damit die Platzhalter der Filter oben
+            // unveraendert bleiben.
+            const zusatz = await zusatzBedingung(req, values.length + 1);
+            if (zusatz.sql) {
+                conditions.push(zusatz.sql);
+                values.push(...zusatz.werte);
+            }
+
             const spalten = await selectListe(pool);
             let query = `SELECT ${spalten} FROM ${quoteIdent(tableName)}`;
             if (conditions.length > 0) {
@@ -210,10 +263,12 @@ const createCrudRouter = (tableName, options = {}) => {
     router.get('/:id', requireAuth, requirePermission(moduleName, 'read'), async (req, res) => {
         const pool = req.app.locals.pool;
         try {
+            const zusatz = await zusatzBedingung(req, 2);
             const result = await pool.query(
                 `SELECT ${await selectListe(pool)} FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`
-                + (nichtGeloescht ? ` AND ${nichtGeloescht}` : ''),
-                [req.params.id]
+                + (nichtGeloescht ? ` AND ${nichtGeloescht}` : '')
+                + (zusatz.sql ? ` AND ${zusatz.sql}` : ''),
+                [req.params.id, ...zusatz.werte]
             );
             if (result.rows.length === 0) {
                 return res.status(404).json({ error: 'Not found' });
@@ -287,10 +342,20 @@ const createCrudRouter = (tableName, options = {}) => {
                 .join(', ');
 
             values.push(req.params.id);
+            const idPlatz = values.length;
+
+            // Eine Zeile, die der Benutzer nicht sehen darf, darf er
+            // auch nicht aendern - sonst waere die Einschraenkung nur
+            // eine Anzeigesache.
+            const zusatz = await zusatzBedingung(req, values.length + 1);
+            if (zusatz.sql) values.push(...zusatz.werte);
+
             const result = await ausfuehren.query(
                 `UPDATE ${quoteIdent(tableName)}
                     SET ${setClause}
-                  WHERE ${quoteIdent(idColumn)} = $${values.length}
+                  WHERE ${quoteIdent(idColumn)} = $${idPlatz}`
+                + (zusatz.sql ? ` AND ${zusatz.sql}` : '')
+                + `
                  RETURNING ${await selectListe(pool)}`,
                 values
             );
@@ -326,6 +391,9 @@ const createCrudRouter = (tableName, options = {}) => {
         const pool = req.app.locals.pool;
         try {
             let result;
+            // Wird nach den eigenen Platzhaltern der beiden Varianten
+            // eingehaengt - deshalb jeweils erst dort berechnet.
+            let zusatz;
 
             if (softDeleteSpalte) {
                 // Soft-Delete: die Zeile bleibt stehen, mit Zeitpunkt und
@@ -346,16 +414,24 @@ const createCrudRouter = (tableName, options = {}) => {
                     // Spalte gibt es nicht - dann eben nur der Zeitpunkt.
                 }
 
+                zusatz = await zusatzBedingung(req, werte.length + 1);
+                if (zusatz.sql) werte.push(...zusatz.werte);
+
                 result = await pool.query(
                     `UPDATE ${quoteIdent(tableName)} SET ${setzen}
-                      WHERE ${quoteIdent(idColumn)} = $1 AND ${nichtGeloescht}
+                      WHERE ${quoteIdent(idColumn)} = $1 AND ${nichtGeloescht}`
+                    + (zusatz.sql ? ` AND ${zusatz.sql}` : '')
+                    + `
                       RETURNING ${await selectListe(pool)}`,
                     werte
                 );
             } else {
+                zusatz = await zusatzBedingung(req, 2);
                 result = await pool.query(
-                    `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1 RETURNING ${await selectListe(pool)}`,
-                    [req.params.id]
+                    `DELETE FROM ${quoteIdent(tableName)} WHERE ${quoteIdent(idColumn)} = $1`
+                    + (zusatz.sql ? ` AND ${zusatz.sql}` : '')
+                    + ` RETURNING ${await selectListe(pool)}`,
+                    [req.params.id, ...zusatz.werte]
                 );
             }
 

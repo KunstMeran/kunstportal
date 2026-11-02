@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
 
 // ==========================================
 // LIQUIDITÄTSPLANUNG
@@ -323,6 +323,13 @@ router.get('/offene-rechnungen', requireAuth, requirePermission('reporting', 're
 router.get('/plankosten', requireAuth, requirePermission('reporting', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
+        // Projekt-Sichtbarkeit: Plankosten eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Der innere Alias p
+        // der Bedingung verdeckt den aeusseren nur innerhalb des
+        // Unterausdrucks - c.project_id bleibt der aeussere Bezug.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'c.project_id', ab: 1
+        });
         const result = await pool.query(`
             SELECT c.id, c.project_id, p.name AS projekt_name, p.datev_id, c.description, c.category,
                    c.supplier, c.date::text AS datum, c.amount,
@@ -341,8 +348,9 @@ router.get('/plankosten', requireAuth, requirePermission('reporting', 'read'), a
               AND c.cost_type = 'Provisorisch'
               AND c.date IS NOT NULL
               AND c.amount - COALESCE(l.verknuepft, 0) > 0.005
+              ${sicht.sql ? `AND ${sicht.sql}` : ''}
             ORDER BY c.date, p.name
-        `);
+        `, sicht.werte);
         res.json(result.rows);
     } catch (err) {
         res.status(500).json({ error: err.message });

@@ -9,6 +9,8 @@
 //  - POST /:id/konten-zuordnen  Buchungen auf diesen Konten zuordnen
 //  - ein Haken vor dem UPDATE, der die Begruendung einer
 //    Budget-Aenderung als Transaktionsvariable setzt
+//  - die Sichtbarkeit: welche Workspaces sehen dieses Projekt
+//    (siehe unten und middleware/auth.js)
 //
 // Protokolliert wird von einem Trigger auf projects (Migration
 // 20261026f_budget-historie.sql), nicht von dieser Datei. Das Budget
@@ -19,8 +21,15 @@
 
 const express = require('express');
 const { createCrudRouter } = require('../middleware/crud');
-const { requireAuth, requirePermission } = require('../middleware/auth');
-const { antworteFehler } = require('../middleware/spalten');
+const {
+    requireAuth,
+    requirePermission,
+    projektSichtbarkeit,
+    requireProjektSichtbar,
+    normalisiereSichtbarkeit,
+    PROJEKT_SICHTBARKEIT
+} = require('../middleware/auth');
+const { antworteFehler, spaltenDerTabelle } = require('../middleware/spalten');
 
 const router = express.Router();
 
@@ -33,7 +42,7 @@ const GRUND_MAX = 1000;
 // ---------------------------------------------------------------------
 // Muss vor dem CRUD-Router stehen: der hat ein GET /:id, das sonst
 // zuerst greifen wuerde.
-router.get('/:id/budget-historie', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+router.get('/:id/budget-historie', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
     const grenze = Math.min(Number.parseInt(req.query.limit, 10) || 100, 500);
 
@@ -162,7 +171,7 @@ function kontenAusBody(body) {
     return konten;
 }
 
-router.get('/:id/konten', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+router.get('/:id/konten', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const result = await pool.query(
@@ -185,7 +194,7 @@ router.get('/:id/konten', requireAuth, requirePermission('projekte', 'read'), as
 
 // Ersetzt die ganze Liste. Ein Teil-Update waere hier nur eine
 // Fehlerquelle: die Oberflaeche kennt immer die vollstaendige Auswahl.
-router.put('/:id/konten', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+router.put('/:id/konten', requireAuth, requirePermission('projekte', 'write'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
     const client = await pool.connect();
 
@@ -237,7 +246,7 @@ router.put('/:id/konten', requireAuth, requirePermission('projekte', 'write'), a
 // Buchung von Hand einem Projekt gegeben hat, hat sich dabei etwas
 // gedacht; eine Regel, die das ueberschreibt, waere nicht
 // nachvollziehbar. Diese Faelle werden gezaehlt und gemeldet.
-router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+router.post('/:id/konten-zuordnen', requireAuth, requirePermission('projekte', 'write'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
 
     try {
@@ -349,7 +358,7 @@ const VERWAIST_ZAEHLEN = `
                                                 k.konto_von, k.konto_bis))
        )`;
 
-router.get('/:id/konten-verwaist', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+router.get('/:id/konten-verwaist', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const ergebnis = await pool.query(VERWAIST_ZAEHLEN, [req.params.id]);
@@ -359,7 +368,7 @@ router.get('/:id/konten-verwaist', requireAuth, requirePermission('projekte', 'r
     }
 });
 
-router.post('/:id/konten-loesen', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+router.post('/:id/konten-loesen', requireAuth, requirePermission('projekte', 'write'), requireProjektSichtbar(), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const ergebnis = await pool.query(
@@ -397,6 +406,130 @@ router.post('/:id/konten-loesen', requireAuth, requirePermission('projekte', 'wr
 });
 
 // ---------------------------------------------------------------------
+// Sichtbarkeit: welche Workspaces sehen dieses Projekt?
+// ---------------------------------------------------------------------
+//
+// Zwei Spalten (Migration 20261102c_projekt-sichtbarkeit.sql):
+//
+//   sichtbarkeit         'alle' | 'workspaces' | 'admin'
+//   sichtbar_workspaces  uuid[] - nur bei 'workspaces' ausgewertet
+//
+// Gelesen wird die Einschraenkung ueber den zusatzFilter des
+// CRUD-Routers und ueber requireProjektSichtbar() in den Unterrouten.
+//
+// Geschrieben werden darf sie nur von Admins. Ein Nicht-Admin bekommt
+// dafuer KEIN 403: er kann ein Projekt sonst nicht mehr speichern, weil
+// die Oberflaeche die beiden Felder mitschickt. Die Felder werden
+// einfach aus dem Body entfernt, der Rest wird gespeichert.
+//
+// Beim Anlegen ohne Angabe gilt: ein internes Projekt
+// (ist_ausstellung = false) ist nur fuer Admins sichtbar, alles andere
+// fuer alle. Dieselbe Regel, die die Migration auf die Bestandsdaten
+// anwendet.
+
+const SICHTBARKEIT_FELDER = ['sichtbarkeit', 'sichtbar_workspaces'];
+
+/**
+ * Sind die beiden Spalten schon da? Ohne eingespielte Migration wuerde
+ * ein gesetzter Standardwert beim Anlegen an der Spaltenpruefung mit
+ * HTTP 400 scheitern.
+ */
+async function sichtbarkeitSpaltenDa(pool) {
+    try {
+        const { map } = await spaltenDerTabelle(pool, 'projects');
+        return map.has('sichtbarkeit') && map.has('sichtbar_workspaces');
+    } catch (err) {
+        return false;
+    }
+}
+
+/**
+ * Filtert eine Liste von Workspace-IDs auf die, die es wirklich gibt.
+ * Unbekanntes wird verworfen - ein uuid[] hat keinen Fremdschluessel,
+ * eine erfundene ID wuerde also stillschweigend in der Tabelle landen.
+ *
+ * @returns {Promise<string[]>}
+ */
+async function pruefeWorkspaces(pool, wert) {
+    const liste = Array.isArray(wert) ? wert : (wert ? [wert] : []);
+    const kandidaten = [...new Set(
+        liste.map((w) => String(w === null || w === undefined ? '' : w).trim())
+            .filter((w) => /^[0-9a-fA-F-]{36}$/.test(w))
+    )];
+    if (kandidaten.length === 0) return [];
+
+    const result = await pool.query(
+        'SELECT id FROM workspaces WHERE id = ANY ($1::uuid[])',
+        [kandidaten]
+    );
+    return result.rows.map((z) => z.id);
+}
+
+/**
+ * Nimmt die beiden Felder aus dem Body an - oder entfernt sie.
+ *
+ * @param {object} req
+ * @param {object} res
+ * @returns {Promise<boolean>} false, wenn schon geantwortet wurde (400)
+ */
+async function uebernimmSichtbarkeit(req, res) {
+    const body = req.body || {};
+    const pool = req.app.locals.pool;
+    const istAdmin = Boolean(req.permissions && req.permissions.is_admin);
+
+    const angegeben = SICHTBARKEIT_FELDER.filter(
+        (feld) => Object.prototype.hasOwnProperty.call(body, feld));
+
+    if (!istAdmin) {
+        // Kein 403: normales Speichern soll weiter gehen.
+        for (const feld of angegeben) delete body[feld];
+        return true;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, 'sichtbarkeit')) {
+        const stufe = normalisiereSichtbarkeit(body.sichtbarkeit);
+        if (stufe === null) {
+            res.status(400).json({
+                error: `Unbekannte Sichtbarkeit: ${body.sichtbarkeit}. `
+                    + `Erlaubt sind ${PROJEKT_SICHTBARKEIT.join(', ')}`
+            });
+            return false;
+        }
+        body.sichtbarkeit = stufe;
+    }
+
+    if (Object.prototype.hasOwnProperty.call(body, 'sichtbar_workspaces')) {
+        body.sichtbar_workspaces = await pruefeWorkspaces(pool, body.sichtbar_workspaces);
+    }
+
+    return true;
+}
+
+// POST / - vor dem CRUD-Router: Felder pruefen und den Standardwert
+// setzen. next() laesst die Anfrage danach in den CRUD-Router laufen.
+router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req, res, next) => {
+    try {
+        if (!(await uebernimmSichtbarkeit(req, res))) return;
+
+        const body = req.body || {};
+        if (!Object.prototype.hasOwnProperty.call(body, 'sichtbarkeit')
+            && await sichtbarkeitSpaltenDa(req.app.locals.pool)) {
+            // ist_ausstellung kann als Boolean oder als Zeichenkette
+            // ankommen; ohne Angabe gilt der Default der Spalte (true).
+            const ausstellung = Object.prototype.hasOwnProperty.call(body, 'ist_ausstellung')
+                ? !(body.ist_ausstellung === false || body.ist_ausstellung === 'false'
+                    || body.ist_ausstellung === 0 || body.ist_ausstellung === '0')
+                : true;
+            body.sichtbarkeit = ausstellung ? 'alle' : 'admin';
+        }
+
+        next();
+    } catch (err) {
+        antworteFehler(res, err, 'POST projects (Sichtbarkeit)');
+    }
+});
+
+// ---------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------
 router.use(createCrudRouter('projects', {
@@ -423,8 +556,43 @@ router.use(createCrudRouter('projects', {
      * Das Feld muss aus dem Body entfernt werden, sonst wuerde die
      * Spaltenpruefung es mit 400 ablehnen.
      */
+    /**
+     * Einschraenkung fuer Liste, Einzelprojekt, UPDATE und DELETE.
+     * Nicht sichtbare Projekte sind damit auch nicht aenderbar und
+     * antworten mit 404.
+     */
+    zusatzFilter: (req, ab) => projektSichtbarkeit(req, { ab }),
+
     async vorUpdate(client, req) {
         const body = req.body || {};
+
+        // Sichtbarkeit: nur Admins duerfen sie setzen. Laeuft hier, weil
+        // der Haken nach requirePermission und vor der Spaltenpruefung
+        // liegt - und weil er req.body veraendern darf.
+        //
+        // Ein ungueltiger Wert wirft, der CRUD-Router antwortet damit
+        // 400 und bricht die Transaktion ab.
+        const istAdmin = Boolean(req.permissions && req.permissions.is_admin);
+        if (!istAdmin) {
+            for (const feld of SICHTBARKEIT_FELDER) delete body[feld];
+        } else {
+            if (Object.prototype.hasOwnProperty.call(body, 'sichtbarkeit')) {
+                const stufe = normalisiereSichtbarkeit(body.sichtbarkeit);
+                if (stufe === null) {
+                    const fehler = new Error(
+                        `Unbekannte Sichtbarkeit: ${body.sichtbarkeit}. `
+                        + `Erlaubt sind ${PROJEKT_SICHTBARKEIT.join(', ')}`);
+                    fehler.status = 400;
+                    throw fehler;
+                }
+                body.sichtbarkeit = stufe;
+            }
+            if (Object.prototype.hasOwnProperty.call(body, 'sichtbar_workspaces')) {
+                body.sichtbar_workspaces = await pruefeWorkspaces(
+                    client, body.sichtbar_workspaces);
+            }
+        }
+
         if (!Object.prototype.hasOwnProperty.call(body, 'budget_grund')) return;
 
         const grund = String(body.budget_grund || '').trim().slice(0, GRUND_MAX);

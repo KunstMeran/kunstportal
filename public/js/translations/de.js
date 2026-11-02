@@ -729,6 +729,11 @@ const translations_de = {
         sepa: "SEPA-Lastschrift"
     },
     modals: {
+        visibility: "Sichtbar für",
+        visibilityAll: "Alle – jede*r mit Zugriff auf Projekte",
+        visibilityWorkspaces: "Nur bestimmte Workspaces",
+        visibilityAdmins: "Nur Admins",
+        visibilityHint: "Admins sehen das Projekt immer, unabhängig von dieser Einstellung.",
         paymentMethods: "Zahlungsarten: darf als bezahlt markieren mit",
         paymentMethodsHint: "Ohne Haken darf dieser Workspace keine Rechnung auf bezahlt setzen.",
         budgetReason: "Grund der Änderung",

@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten } = require('../middleware/spalten');
 
 // GET funding sources (Einnahmeplanung / Abgabestellen)
@@ -24,6 +24,17 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
         if (project_id) {
             values.push(project_id);
             query += ` AND project_id = $${values.length}`;
+        }
+
+        // Projekt-Sichtbarkeit: Einnahmen eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Einnahmen ohne
+        // Projekt bleiben sichtbar.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'project_id', ab: values.length + 1
+        });
+        if (sicht.sql) {
+            query += ` AND ${sicht.sql}`;
+            values.push(...sicht.werte);
         }
 
         query += ' ORDER BY code';

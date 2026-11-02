@@ -1,6 +1,6 @@
 const express = require("express");
 const router = express.Router();
-const { requireAuth, requirePermission } = require("../middleware/auth");
+const { requireAuth, requirePermission, projektZeileSichtbarSql } = require("../middleware/auth");
 const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
 // GET all time entries
@@ -30,6 +30,17 @@ router.get("/", requireAuth, requirePermission("projekte", "read"), async (req, 
             query += ` AND date <= $${values.length}`;
         }
 
+
+        // Projekt-Sichtbarkeit: Zeiteintraege eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Eintraege ohne
+        // Projekt bleiben sichtbar.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'project_id', ab: values.length + 1
+        });
+        if (sicht.sql) {
+            query += ` AND ${sicht.sql}`;
+            values.push(...sicht.werte);
+        }
         query += ` ORDER BY date DESC LIMIT $${values.length + 1} OFFSET $${values.length + 2}`;
         values.push(limit, offset);
 
@@ -44,7 +55,10 @@ router.get("/", requireAuth, requirePermission("projekte", "read"), async (req, 
 router.get("/:id", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const result = await pool.query("SELECT * FROM time_entries WHERE id = $1", [req.params.id]);
+        const sicht = await projektZeileSichtbarSql(req, { spalte: 'project_id', ab: 2 });
+        const result = await pool.query(
+            "SELECT * FROM time_entries WHERE id = $1" + (sicht.sql ? ` AND ${sicht.sql}` : ''),
+            [req.params.id, ...sicht.werte]);
         if (result.rows.length === 0) {
             return res.status(404).json({ error: "Time entry not found" });
         }
@@ -84,6 +98,17 @@ router.get("/stats/summary", requireAuth, requirePermission("projekte", "read"),
             query += ` AND project_id = $${values.length}`;
         }
 
+
+        // Projekt-Sichtbarkeit: Zeiteintraege eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Eintraege ohne
+        // Projekt bleiben sichtbar.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'project_id', ab: values.length + 1
+        });
+        if (sicht.sql) {
+            query += ` AND ${sicht.sql}`;
+            values.push(...sicht.werte);
+        }
         query += " GROUP BY user_id, project_id ORDER BY total_hours DESC";
 
         const result = await pool.query(query, values);

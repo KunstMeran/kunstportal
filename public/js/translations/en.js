@@ -729,6 +729,11 @@ const translations_en = {
         sepa: "SEPA direct debit"
     },
     modals: {
+        visibility: "Visible to",
+        visibilityAll: "Everyone with access to projects",
+        visibilityWorkspaces: "Only selected workspaces",
+        visibilityAdmins: "Admins only",
+        visibilityHint: "Admins always see the project, regardless of this setting.",
         paymentMethods: "Payment methods: may mark as paid using",
         paymentMethodsHint: "Without a tick this workspace cannot mark invoices as paid.",
         budgetReason: "Reason for change",

@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql,
-        ZAHLUNGSARTEN, erlaubteZahlungsarten } = require('../middleware/auth');
+        ZAHLUNGSARTEN, erlaubteZahlungsarten,
+        projektZeileSichtbarSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
 
 // =====================================================================
@@ -140,6 +141,24 @@ router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req
             conditions.push(`linked_booking_id = $${values.length}`);
         }
 
+        // Projekt-Sichtbarkeit: Rechnungen eines Projekts, das dieser
+        // Benutzer nicht sehen darf, kommen nicht mit. Rechnungen ohne
+        // Projekt bleiben sichtbar - dafuer ist die gesonderte
+        // Einstellung "nur zugewiesene Rechnungen" da.
+        //
+        // Beruecksichtigt wird nur invoices.project_id. Die Zuordnung
+        // ueber linked_booking_id/linked_datev_id (siehe
+        // rechnungZugewiesenSql) bleibt aussen vor: sie laeuft ueber die
+        // DATEV-Buchung und damit ueber die Kostenstelle als Text - das
+        // waere eine zweite, teurere Bedingung auf jeder Zeile.
+        const sicht = await projektZeileSichtbarSql(req, {
+            spalte: 'project_id', ab: values.length + 1
+        });
+        if (sicht.sql) {
+            conditions.push(sicht.sql);
+            values.push(...sicht.werte);
+        }
+
         if (conditions.length > 0) {
             query += ' WHERE ' + conditions.join(' AND ');
         }
@@ -159,9 +178,11 @@ router.get('/:id', requireAuth, requirePermission('rechnungen', 'read'), async (
     const pool = req.app.locals.pool;
     try {
         const nurMitProjekt = nurZugewieseneRechnungen(req) ? ` AND ${rechnungZugewiesenSql()}` : '';
+        const sicht = await projektZeileSichtbarSql(req, { spalte: 'project_id', ab: 2 });
         const result = await pool.query(
-            `SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL${nurMitProjekt}`,
-            [req.params.id]
+            `SELECT * FROM invoices WHERE id = $1 AND deleted_at IS NULL${nurMitProjekt}`
+            + (sicht.sql ? ` AND ${sicht.sql}` : ''),
+            [req.params.id, ...sicht.werte]
         );
         if (result.rows.length === 0) {
             return res.status(404).json({ error: 'Invoice not found' });

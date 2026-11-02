@@ -80,8 +80,15 @@ function starte(app) {
     });
 }
 
+// Nur die Nutzdaten-Statements: Rechte-, Schema- und
+// Workspace-Abfragen bleiben aussen vor. Die beiden letzten kommen von
+// der Projekt-Sichtbarkeit (middleware/auth.js) und haben mit der
+// Einschraenkung "nur zugewiesene Rechnungen" nichts zu tun.
 const nutz = (st) => st.map((s) => s.sql)
-    .filter((sql) => !sql.includes('SELECT role FROM users') && !sql.includes('user_permissions'));
+    .filter((sql) => !sql.includes('SELECT role FROM users')
+        && !sql.includes('user_permissions')
+        && !sql.includes('information_schema')
+        && !sql.includes('FROM user_workspaces'));
 
 // ---------------------------------------------------------------------
 // Rechnungsliste
