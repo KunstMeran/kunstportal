@@ -170,6 +170,9 @@ immer ein Backup ziehen.
 - [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
   wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
+- [docs/AENDERUNGEN_SHOPLISTEN_20261102.md](docs/AENDERUNGEN_SHOPLISTEN_20261102.md) -
+  Kommission und Besitz vom 02.11.2026: Maske scrollt, Excel-Export folgt
+  dem Filter, Uebersicht zeigt verkaufte Stueck und Einkaufspreis
 - [docs/SHOP_DURCHSICHT_20261027.md](docs/SHOP_DURCHSICHT_20261027.md) -
   Bestandsaufnahme des Moduls: was doppelt ist, was nicht mehr schreibt,
   welche Wege es gibt. **Vor Arbeiten am alten Shop-Modul lesen.**

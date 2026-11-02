@@ -21311,10 +21311,12 @@ const App = {
 
         const SPALTEN = [
             { titel: 'Objekt' },
-            { titel: 'Bestand', klasse: 'zahl', hinweis: 'geliefert − verkauft = im Depot' },
-            { titel: 'Künstlerpreis', klasse: 'zahl', hinweis: 'pro Stück' },
-            { titel: 'Verkaufspreis', klasse: 'zahl', hinweis: 'vereinbart, sonst berechnet' },
-            { titel: 'Totale', klasse: 'zahl', hinweis: 'Verkaufspreis × verkaufte Stück' },
+            { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von geliefert (G = E − F)' },
+            { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte F)' },
+            { titel: 'Einkauf/St.', klasse: 'zahl', hinweis: 'Künstlerpreis pro Stück (Spalte H)' },
+            { titel: 'Totale Künstler', klasse: 'zahl', hinweis: 'Einkauf: Künstlerpreis × verkaufte Stück (J = H × F)' },
+            { titel: 'Verkaufspreis', klasse: 'zahl', hinweis: 'vereinbart (M), sonst berechnet (L)' },
+            { titel: 'Totale VK', klasse: 'zahl', hinweis: 'Verkaufspreis × verkaufte Stück (N)' },
             { titel: 'Abrechnung' },
             { titel: 'Fotos' }
         ];
@@ -21336,17 +21338,21 @@ const App = {
             nachName.get(name).zeilen.push(z);
         });
 
-        const summen = { F: 0, J: 0, N: 0 };
+        // F = verkaufte Stueck, G = Depot, J = Einkauf (Totale Kuenstler), N = Verkauf
+        const summen = { F: 0, G: 0, J: 0, N: 0 };
         gruppen.forEach(gruppe => {
-            const totaleKuenstler = gruppe.zeilen.reduce((sum, z) => sum + (S.berechneKommission(z).J || 0), 0);
+            const gWerte = gruppe.zeilen.map(z => S.berechneKommission(z));
+            const totaleKuenstler = gWerte.reduce((sum, b) => sum + (b.J || 0), 0);
+            const gVerkauftStk = gWerte.reduce((sum, b) => sum + (b.F || 0), 0);
+            const gVerkauft = gWerte.reduce((sum, b) => sum + (b.N || 0), 0);
             html += `<tr class="shop-gruppe"><td colspan="${SPALTEN.length}">
                 <span class="shop-gruppe-name">${escapeHtml(gruppe.name)}</span>
-                <span class="shop-leise">${gruppe.zeilen.length} ${gruppe.zeilen.length === 1 ? 'Objekt' : 'Objekte'}${totaleKuenstler ? ` · Totale Künstler ${S.format(totaleKuenstler, 'eur2')}` : ''}</span>
+                <span class="shop-leise">${gruppe.zeilen.length} ${gruppe.zeilen.length === 1 ? 'Objekt' : 'Objekte'}${gVerkauftStk ? ` · verkauft ${S.format(gVerkauftStk, 'allgemein')} Stk. für ${S.format(gVerkauft, 'eur2')}` : ''}${totaleKuenstler ? ` · Totale Künstler ${S.format(totaleKuenstler, 'eur2')}` : ''}</span>
             </td></tr>`;
 
             gruppe.zeilen.forEach(z => {
                 const b = S.berechneKommission(z);
-                summen.F += b.F || 0; summen.J += b.J || 0; summen.N += b.N || 0;
+                summen.F += b.F || 0; summen.G += b.G || 0; summen.J += b.J || 0; summen.N += b.N || 0;
 
                 const fotos = z.fotos || [];
                 const bilder = fotos.slice(0, 3).map((f, i) =>
@@ -21370,7 +21376,9 @@ const App = {
                         ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
                     </td>
                     <td class="zahl">${bestand}</td>
+                    <td class="zahl">${b.F ? `<strong>${S.format(b.F, 'allgemein')}</strong>` : '<span class="shop-leise">0</span>'}</td>
                     <td class="zahl">${S.format(b.H, 'eur2')}</td>
+                    <td class="zahl">${S.format(b.J, 'eur2')}</td>
                     <td class="zahl">${vk}</td>
                     <td class="zahl">${S.format(b.N, 'eur2')}</td>
                     <td>${escapeHtml(this.komAbrechnungText(z.abrechnung))}</td>
@@ -21384,7 +21392,7 @@ const App = {
         const info = document.getElementById('kom-zaehler');
         if (info) {
             const f = (v, art) => S.format(v, art);
-            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen · ${gruppen.length} Kunsthandwerker*innen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale Künstler <strong>${f(summen.J, 'eur2')}</strong> · Verkauf <strong>${f(summen.N, 'eur2')}</strong>`;
+            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen · ${gruppen.length} Kunsthandwerker*innen · Depot <strong>${f(summen.G, 'allgemein')}</strong> Stk. · verkauft <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale Künstler (Einkauf) <strong>${f(summen.J, 'eur2')}</strong> · Verkauf <strong>${f(summen.N, 'eur2')}</strong>`;
         }
 
         tabelle.onclick = (ev) => {
@@ -21866,9 +21874,13 @@ const App = {
             { titel: 'Objekt' },
             { titel: 'Hersteller*in' },
             { titel: 'Art', hinweis: 'im eigenen Besitz oder auf Kommission' },
-            { titel: 'Bestand', klasse: 'zahl', hinweis: 'Stückzahl − verkauft = im Depot' },
-            { titel: 'VP/St.', klasse: 'zahl', hinweis: 'Verkaufspreis inkl. IVA' },
-            { titel: 'Warenwert', klasse: 'zahl', hinweis: 'im Depot · Depot × EP' },
+            { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von Stückzahl (F = D − E)' },
+            { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte E)' },
+            { titel: 'EP/St.', klasse: 'zahl', hinweis: 'Einkaufspreis pro Stück inkl. IVA (Spalte H)' },
+            { titel: 'Totale EP', klasse: 'zahl', hinweis: 'Einkauf gesamt: Stückzahl × EP (I = D × H)' },
+            { titel: 'VP/St.', klasse: 'zahl', hinweis: 'Verkaufspreis inkl. IVA (Spalte J)' },
+            { titel: 'Totale VP', klasse: 'zahl', hinweis: 'Verkauf gesamt: VP × verkaufte Stück (K = J × E)' },
+            { titel: 'Warenwert', klasse: 'zahl', hinweis: 'im Depot: Depot × EP (L = F × H)' },
             { titel: 'Standort' },
             { titel: 'Fotos' }
         ];
@@ -21907,7 +21919,11 @@ const App = {
                 <td>${escapeHtml(z.hersteller || '')}</td>
                 <td>${escapeHtml(this.besKlartext(this.BES_ART, z.besitz))}</td>
                 <td class="zahl">${bestand}</td>
+                <td class="zahl">${b.E ? `<strong>${S.format(b.E, 'allgemein')}</strong>` : '<span class="shop-leise">0</span>'}</td>
+                <td class="zahl">${S.format(b.H, 'eur2')}</td>
+                <td class="zahl">${S.format(b.I, 'eur2')}</td>
                 <td class="zahl">${S.format(b.J, 'eur2')}</td>
+                <td class="zahl">${S.format(b.K, 'eur2')}</td>
                 <td class="zahl">${S.format(b.L, 'eur2')}</td>
                 <td>${escapeHtml(z.standort || '')}</td>
                 <td class="shop-fotos">${bilder}</td>
@@ -21919,7 +21935,7 @@ const App = {
         const info = document.getElementById('bes-zaehler');
         if (info) {
             const f = (v, art) => S.format(v, art);
-            info.innerHTML = `${zeilen.length} von ${alle.length} Einträgen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale EP <strong>${f(summen.I, 'eur2')}</strong> · Totale VP <strong>${f(summen.K, 'eur2')}</strong> · Warenwert <strong>${f(summen.L, 'eur2')}</strong>`;
+            info.innerHTML = `${zeilen.length} von ${alle.length} Einträgen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · verkauft <strong>${f(summen.E, 'allgemein')}</strong> Stk. · Totale EP (Einkauf) <strong>${f(summen.I, 'eur2')}</strong> · Totale VP (Verkauf) <strong>${f(summen.K, 'eur2')}</strong> · Warenwert <strong>${f(summen.L, 'eur2')}</strong>`;
         }
 
         // Die ganze Zeile oeffnet die Maske, nicht nur das Objekt: in
