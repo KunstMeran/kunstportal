@@ -21250,6 +21250,35 @@ const App = {
         'a': 'anderes'
     },
 
+    /**
+     * Die aktive Filterung der Kommissionsliste als Pruefung einer Zeile.
+     *
+     * Eine Stelle fuer Tabelle und Excel-Export: was in der Liste steht,
+     * steht auch in der Datei. komFilterAktiv() sagt, ob ueberhaupt
+     * gefiltert ist - davon haengt der Dateiname ab.
+     */
+    komFilter: function() {
+        const suche = (document.getElementById('kom-suche')?.value || '').toLowerCase().trim();
+        const fKuenstler = document.getElementById('kom-filter-kuenstler')?.value || '';
+        const fAbrechnung = document.getElementById('kom-filter-abrechnung')?.value || '';
+        return (z) => {
+            if (fKuenstler && z.kuenstler_gruppe !== fKuenstler) return false;
+            if (fAbrechnung && z.abrechnung !== fAbrechnung) return false;
+            if (suche) {
+                const text = [z.kuenstler_gruppe, z.objekt, z.beschreibung, z.lieferdatum, z.abrechnung, z.kontakt,
+                              z.datum_letzte_rechnung, z.datum_rueckgabe_verkauf, z.info].filter(Boolean).join(' ').toLowerCase();
+                if (!text.includes(suche)) return false;
+            }
+            return true;
+        };
+    },
+
+    komFilterAktiv: function() {
+        return !!((document.getElementById('kom-suche')?.value || '').trim()
+            || document.getElementById('kom-filter-kuenstler')?.value
+            || document.getElementById('kom-filter-abrechnung')?.value);
+    },
+
     renderShopKommission: function() {
         const tabelle = document.getElementById('kom-tabelle');
         if (!tabelle) return;
@@ -21278,19 +21307,7 @@ const App = {
         fuelle('kom-filter-abrechnung', [...new Set(imBlatt.map(z => z.abrechnung).filter(Boolean))].sort(),
             'Alle Abrechnungen', (w) => this.komAbrechnungText(w));
 
-        const suche = (document.getElementById('kom-suche')?.value || '').toLowerCase().trim();
-        const fKuenstler = document.getElementById('kom-filter-kuenstler')?.value || '';
-        const fAbrechnung = document.getElementById('kom-filter-abrechnung')?.value || '';
-        const zeilen = imBlatt.filter(z => {
-            if (fKuenstler && z.kuenstler_gruppe !== fKuenstler) return false;
-            if (fAbrechnung && z.abrechnung !== fAbrechnung) return false;
-            if (suche) {
-                const text = [z.kuenstler_gruppe, z.objekt, z.beschreibung, z.lieferdatum, z.abrechnung, z.kontakt,
-                              z.datum_letzte_rechnung, z.datum_rueckgabe_verkauf, z.info].filter(Boolean).join(' ').toLowerCase();
-                if (!text.includes(suche)) return false;
-            }
-            return true;
-        });
+        const zeilen = imBlatt.filter(this.komFilter());
 
         const SPALTEN = [
             { titel: 'Objekt' },
@@ -21700,9 +21717,16 @@ const App = {
         if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
         const S = ShopListen;
         const wb = XLSX.utils.book_new();
+        // Exportiert wird, was auch in der Liste steht: Suche, Kunsthandwerker*in
+        // und Abrechnung greifen ueber alle drei Blaetter. Ohne Filter ist das
+        // wie vorher die ganze Liste.
+        const filter = this.komFilter();
+        const gefiltert = this.komFilterAktiv();
+        let anzahl = 0;
         S.KOMMISSION_BLAETTER.forEach(blatt => {
             const kopf = S.KOMMISSION_SPALTEN.map(sp => (blatt.titelAbweichend && blatt.titelAbweichend[sp.col]) || sp.titel);
-            const zeilen = this.komDaten.filter(z => z.blatt === blatt.key).sort((a, b) => a.position - b.position);
+            const zeilen = this.komDaten.filter(z => z.blatt === blatt.key && filter(z)).sort((a, b) => a.position - b.position);
+            anzahl += zeilen.length;
             let vorher = null;
             const daten = zeilen.map(z => {
                 const b = S.berechneKommission(z);
@@ -21723,7 +21747,10 @@ const App = {
             ws['!cols'] = S.KOMMISSION_SPALTEN.map(sp => ({ wpx: sp.breite }));
             XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
         });
-        XLSX.writeFile(wb, `Kunsthandwerk und Objekte auf Kommission_${this.toIsoDate(new Date())}.xlsx`);
+        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
+        const name = `Kunsthandwerk und Objekte auf Kommission${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`;
+        XLSX.writeFile(wb, name);
+        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
     },
 
     // ==========================================
@@ -21782,6 +21809,37 @@ const App = {
         return tabelle[roh.toLowerCase()] || roh;
     },
 
+    /** Die aktive Filterung der Besitzliste - fuer Tabelle und Excel-Export. */
+    besFilter: function() {
+        const S = ShopListen;
+        const suche = (document.getElementById('bes-suche')?.value || '').toLowerCase().trim();
+        const fHersteller = document.getElementById('bes-filter-hersteller')?.value || '';
+        const fBesitz = document.getElementById('bes-filter-besitz')?.value || '';
+        const fStandort = document.getElementById('bes-filter-standort')?.value || '';
+        const nurDepot = document.getElementById('bes-nur-depot')?.checked;
+        return (z) => {
+            if (fHersteller && (z.hersteller || '').trim() !== fHersteller) return false;
+            if (fBesitz && (z.besitz || '').trim() !== fBesitz) return false;
+            if (fStandort && (z.standort || '').trim() !== fStandort) return false;
+            if (nurDepot && !(S.berechneBesitz(z).F > 0)) return false;
+            if (suche) {
+                const text = [z.objekt, z.beschreibung, z.hersteller, z.besitz, z.datum_eingang, z.datum_ausgang,
+                              z.verkaufsart, z.standort, z.zusatzinfo, ...Object.values(z.notizen_rechts || {})]
+                    .filter(Boolean).join(' ').toLowerCase();
+                if (!text.includes(suche)) return false;
+            }
+            return true;
+        };
+    },
+
+    besFilterAktiv: function() {
+        return !!((document.getElementById('bes-suche')?.value || '').trim()
+            || document.getElementById('bes-filter-hersteller')?.value
+            || document.getElementById('bes-filter-besitz')?.value
+            || document.getElementById('bes-filter-standort')?.value
+            || document.getElementById('bes-nur-depot')?.checked);
+    },
+
     renderShopBesitz: function() {
         const tabelle = document.getElementById('bes-tabelle');
         if (!tabelle) return;
@@ -21802,24 +21860,7 @@ const App = {
         fuelle('bes-filter-besitz', sortiert('besitz'), 'Art: alle', (w) => this.besKlartext(this.BES_ART, w));
         fuelle('bes-filter-standort', sortiert('standort'), 'Alle Standorte');
 
-        const suche = (document.getElementById('bes-suche')?.value || '').toLowerCase().trim();
-        const fHersteller = document.getElementById('bes-filter-hersteller')?.value || '';
-        const fBesitz = document.getElementById('bes-filter-besitz')?.value || '';
-        const fStandort = document.getElementById('bes-filter-standort')?.value || '';
-        const nurDepot = document.getElementById('bes-nur-depot')?.checked;
-        const zeilen = alle.filter(z => {
-            if (fHersteller && (z.hersteller || '').trim() !== fHersteller) return false;
-            if (fBesitz && (z.besitz || '').trim() !== fBesitz) return false;
-            if (fStandort && (z.standort || '').trim() !== fStandort) return false;
-            if (nurDepot && !(S.berechneBesitz(z).F > 0)) return false;
-            if (suche) {
-                const text = [z.objekt, z.beschreibung, z.hersteller, z.besitz, z.datum_eingang, z.datum_ausgang,
-                              z.verkaufsart, z.standort, z.zusatzinfo, ...Object.values(z.notizen_rechts || {})]
-                    .filter(Boolean).join(' ').toLowerCase();
-                if (!text.includes(suche)) return false;
-            }
-            return true;
-        });
+        const zeilen = alle.filter(this.besFilter());
 
         const SPALTEN = [
             { titel: 'Objekt' },
@@ -22200,7 +22241,12 @@ const App = {
     exportShopBesitz: function() {
         if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
         const S = ShopListen;
-        const zeilen = [...this.besDaten].sort((a, b) => a.position - b.position);
+        // Exportiert wird, was auch in der Liste steht (Suche, Hersteller*in,
+        // Art, Standort, "nur mit Depot"). Ohne Filter die ganze Liste.
+        const filter = this.besFilter();
+        const gefiltert = this.besFilterAktiv();
+        const zeilen = this.besDaten.filter(filter).sort((a, b) => a.position - b.position);
+        if (gefiltert && !zeilen.length) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
         const daten = zeilen.map(z => {
             const b = S.berechneBesitz(z);
             const tz = z.text_zellen || {};
@@ -22220,7 +22266,8 @@ const App = {
         const ws = XLSX.utils.aoa_to_sheet([S.BESITZ_SPALTEN.map(sp => sp.titel), ...daten]);
         ws['!cols'] = S.BESITZ_SPALTEN.map(sp => ({ wpx: sp.breite }));
         XLSX.utils.book_append_sheet(wb, ws, '2026');
-        XLSX.writeFile(wb, `Kunsthandwerk und Objekte im Besitz_${this.toIsoDate(new Date())}.xlsx`);
+        XLSX.writeFile(wb, `Kunsthandwerk und Objekte im Besitz${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`);
+        if (gefiltert) this.showToast('success', 'Export', `${zeilen.length} gefilterte ${zeilen.length === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
     },
 
     // ==========================================
