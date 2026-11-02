@@ -8,6 +8,7 @@ Drei Punkte, beide Listen betroffen. Nur Frontend, **keine Migration**,
 | 1 | Maske (Popup) scrollt wieder | `2361c81` | `public/app.html` (CSS) |
 | 2 | Excel-Export nimmt nur, was der Filter zeigt | `1233c3a` | `public/js/app.js`, `public/app.html` |
 | 3 | Übersicht zeigt verkaufte Stück und den Einkaufspreis | dieser Commit | `public/js/app.js`, `public/app.html` |
+| 4 | Filter und Suche (Nachtrag) | siehe Git-Log | `public/js/app.js`, `public/app.html` |
 
 Die Begründung steht jeweils in der Commit-Nachricht, nicht hier —
 dort steht sie beim Code und veraltet nicht getrennt von ihm.
@@ -99,6 +100,39 @@ jede Spaltenüberschrift hat den Hinweis als Tooltip.
 **Nebenbei behoben:** In der Fußzeile der Kommissionsliste stand unter
 „Depot" die Summe der *verkauften* Stück (`F` statt `G`). Jetzt steht
 dort das Depot, die verkauften Stück stehen daneben.
+
+---
+
+## 4. Filter und Suche (Nachtrag)
+
+Die Werte in den Excel-Listen sind von Hand gepflegt und deshalb nicht
+einheitlich. Das schlug bis jetzt voll auf die Filter durch:
+
+| Spalte | in der Excel | Auswahlfeld vorher | jetzt |
+|--------|--------------|--------------------|-------|
+| Abrechnung | `RE-IVA` 53×, `Re-IVA` 25× | zwei Zeilen, jede fand nur ihre Schreibweise | eine Zeile „Rechnung ohne IVA", findet alle 78 |
+| Abrechnung | `Re+IVA` 26×, `RE+IVA` 26× | zwei Zeilen | eine Zeile |
+| Verkaufsart | `rv` 43×, `rV` 3× | zwei Zeilen | eine Zeile |
+| Standort | `Shop`, `Shop und SKS`, `Keller+Shop` | drei Zeilen, „Shop" fand die anderen nicht | je Standort eine Zeile, „Shop" findet alle drei |
+
+Verglichen wird jetzt klein geschrieben und ohne Leerzeichen am Rand
+(`App.shopNorm`), und zusammengesetzte Standorte werden an `+`, `,`,
+`/`, `&` und „und" zerlegt (`App.shopZerlege`).
+
+Dazu zwei Dinge an der Suche:
+
+- **Mehrere Wörter in beliebiger Reihenfolge.** Vorher war die Suche
+  eine zusammenhängende Zeichenfolge: „paloma kette" fand nichts, weil
+  es nirgends genau so dasteht. Jetzt müssen alle Wörter vorkommen, die
+  Reihenfolge ist egal.
+- **Der Klartext zählt mit.** Gesucht wird auch in dem, was am
+  Bildschirm steht: „Rechnung ohne IVA" findet die Zeilen mit `Re-IVA`,
+  „Flohmarkt" die mit `f`.
+
+Ist ein Filter gesetzt, erscheint neben dem Excel-Export der Knopf
+**Filter zurücksetzen** — er leert Suche und Auswahlfelder auf einmal.
+
+Alles vier gilt für alle vier Listen.
 
 ---
 

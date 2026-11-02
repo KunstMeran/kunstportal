@@ -1736,6 +1736,7 @@
                                 <input type="search" id="kom-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopKommission()">
                                 <select id="kom-filter-kuenstler" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopKommission()"></select>
                                 <select id="kom-filter-abrechnung" class="form-control" style="width: auto;" onchange="App.renderShopKommission()"></select>
+                                <button class="btn btn-outline btn-sm hidden" id="kom-filter-weg" onclick="App.shopFilterZuruecksetzen('kommission')" title="Suche und Auswahlfelder leeren">Filter zurücksetzen</button>
                                 <button class="btn btn-outline btn-sm" onclick="App.exportShopKommission()">Excel-Export</button>
                                 <button class="btn btn-primary btn-sm" id="kom-neu-btn" onclick="App.showKommissionForm()">+ Neue Zeile</button>
                             </div>
@@ -1763,6 +1764,7 @@
                                 <select id="bes-filter-besitz" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()" title="im eigenen Besitz, auf Kommission oder noch zu klären"></select>
                                 <select id="bes-filter-standort" class="form-control" style="width: auto;" onchange="App.renderShopBesitz()"></select>
                                 <label style="display: flex; align-items: center; gap: 0.3rem; font-size: 13px; white-space: nowrap;"><input type="checkbox" id="bes-nur-depot" style="width: auto;" onchange="App.renderShopBesitz()"> nur mit Depot</label>
+                                <button class="btn btn-outline btn-sm hidden" id="bes-filter-weg" onclick="App.shopFilterZuruecksetzen('besitz')" title="Suche und Auswahlfelder leeren">Filter zurücksetzen</button>
                                 <button class="btn btn-outline btn-sm" onclick="App.exportShopBesitz()">Excel-Export</button>
                                 <button class="btn btn-primary btn-sm" id="bes-neu-btn" onclick="App.showBesitzForm()">+ Neue Zeile</button>
                             </div>
@@ -1788,6 +1790,7 @@
                                 <input type="search" id="bkom-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBuecher('buecher-kommission')">
                                 <select id="bkom-filter-fornitore" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBuecher('buecher-kommission')"></select>
                                 <select id="bkom-filter-ausstellung" class="form-control" style="width: auto;" onchange="App.renderShopBuecher('buecher-kommission')"></select>
+                                <button class="btn btn-outline btn-sm hidden" id="bkom-filter-weg" onclick="App.shopFilterZuruecksetzen('buecher-kommission')" title="Suche und Auswahlfelder leeren">Filter zurücksetzen</button>
                                 <button class="btn btn-outline btn-sm" onclick="App.exportShopBuecher('buecher-kommission')">Excel-Export</button>
                                 <button class="btn btn-primary btn-sm" id="bkom-neu-btn" onclick="App.showBuecherForm('buecher-kommission')">+ Neue Zeile</button>
                             </div>
@@ -1813,6 +1816,7 @@
                                 <input type="search" id="bbes-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBuecher('buecher-besitz')">
                                 <select id="bbes-filter-gruppe" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBuecher('buecher-besitz')"></select>
                                 <select id="bbes-filter-verlag" class="form-control" style="width: auto; max-width: 200px;" onchange="App.renderShopBuecher('buecher-besitz')"></select>
+                                <button class="btn btn-outline btn-sm hidden" id="bbes-filter-weg" onclick="App.shopFilterZuruecksetzen('buecher-besitz')" title="Suche und Auswahlfelder leeren">Filter zurücksetzen</button>
                                 <button class="btn btn-outline btn-sm" onclick="App.exportShopBuecher('buecher-besitz')">Excel-Export</button>
                                 <button class="btn btn-primary btn-sm" id="bbes-neu-btn" onclick="App.showBuecherForm('buecher-besitz')">+ Neue Zeile</button>
                             </div>

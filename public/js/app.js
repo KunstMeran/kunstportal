@@ -21185,6 +21185,94 @@ const App = {
         this.showToast(type, title, message);
     },
 
+    // ---------- Filter und Suche der Shop-Listen ----------
+    // Die Werte in den Excel-Listen sind von Hand gepflegt und deshalb
+    // nicht einheitlich: "RE-IVA" (53x) und "Re-IVA" (25x) meinen
+    // dasselbe, "rv" und "rV" auch. Verglichen wird darum immer klein
+    // geschrieben und ohne Leerzeichen am Rand, und im Auswahlfeld
+    // steht jede Schreibweise nur einmal.
+    shopNorm: function(v) {
+        return (v === null || v === undefined) ? '' : String(v).trim().toLowerCase();
+    },
+
+    /**
+     * Füllt ein Auswahlfeld aus den Werten der Liste.
+     *
+     *   rohwerte     alle Werte der Spalte, so wie sie dastehen
+     *   beschriften  macht daraus den Klartext (z.B. "h" -> "Honorarnote")
+     *   zerlegen     true bei Spalten, in denen mehrere Werte in einer
+     *                Zelle stehen ("Shop und SKS", "Keller+Shop") - dann
+     *                wird jeder Teil eine eigene Zeile
+     *
+     * Der Wert der Option ist die kleingeschriebene Form; danach wird
+     * gefiltert. Die ausgewählte Zeile bleibt stehen, solange es sie
+     * noch gibt.
+     */
+    shopFuelleFilter: function(id, rohwerte, alleText, beschriften, zerlegen) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const aktuell = el.value;
+        const nachWert = new Map();
+        rohwerte.forEach(roh => {
+            const teile = zerlegen ? this.shopZerlege(roh) : [roh];
+            teile.forEach(t => {
+                const schluessel = this.shopNorm(t);
+                if (!schluessel || nachWert.has(schluessel)) return;
+                nachWert.set(schluessel, beschriften ? beschriften(String(t).trim()) : String(t).trim());
+            });
+        });
+        const zeilen = [...nachWert.entries()].sort((a, b) => a[1].localeCompare(b[1], 'de'));
+        el.innerHTML = `<option value="">${escapeHtml(alleText)}</option>`
+            + zeilen.map(([wert, text]) => `<option value="${escapeAttr(wert)}">${escapeHtml(text)}</option>`).join('');
+        el.value = nachWert.has(aktuell) ? aktuell : '';
+    },
+
+    /** "Shop und SKS" -> ["Shop", "SKS"] */
+    shopZerlege: function(v) {
+        return String(v === null || v === undefined ? '' : v)
+            .split(/\s*(?:\+|,|\/|&|\bund\b|\be\b)\s*/i)
+            .map(s => s.trim()).filter(Boolean);
+    },
+
+    /** Trifft der Wert den gewählten Filter? Bei zerlegten Spalten reicht ein Teil. */
+    shopFilterTrifft: function(wert, gewaehlt, zerlegen) {
+        if (!gewaehlt) return true;
+        if (!zerlegen) return this.shopNorm(wert) === gewaehlt;
+        return this.shopZerlege(wert).some(t => this.shopNorm(t) === gewaehlt);
+    },
+
+    /**
+     * Die Suche als Wortliste: alle Wörter müssen vorkommen, die
+     * Reihenfolge ist egal. "paloma kette" findet damit dieselbe Zeile
+     * wie "kette paloma" - vorher fand beides nichts, weil die Suche
+     * nur eine zusammenhängende Zeichenfolge war.
+     */
+    shopSuchWorte: function(feldId) {
+        return (document.getElementById(feldId)?.value || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+    },
+
+    shopSuchTrifft: function(worte, teile) {
+        if (!worte.length) return true;
+        const text = teile.filter(Boolean).join(' ').toLowerCase();
+        return worte.every(w => text.includes(w));
+    },
+
+    /** Setzt Suche und Auswahlfelder einer Liste zurück. */
+    shopFilterZuruecksetzen: function(liste) {
+        const felder = {
+            kommission: ['kom-suche', 'kom-filter-kuenstler', 'kom-filter-abrechnung'],
+            besitz: ['bes-suche', 'bes-filter-hersteller', 'bes-filter-besitz', 'bes-filter-standort'],
+            'buecher-kommission': ['bkom-suche', 'bkom-filter-fornitore', 'bkom-filter-ausstellung'],
+            'buecher-besitz': ['bbes-suche', 'bbes-filter-gruppe', 'bbes-filter-verlag']
+        }[liste] || [];
+        felder.forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+        const depot = document.getElementById('bes-nur-depot');
+        if (liste === 'besitz' && depot) depot.checked = false;
+        if (liste === 'kommission') this.renderShopKommission();
+        else if (liste === 'besitz') this.renderShopBesitz();
+        else this.renderShopBuecher(liste);
+    },
+
     // ==========================================
     // SHOP-LISTEN: KUNSTHANDWERK UND OBJEKTE AUF KOMMISSION
     // Nachbau der Excel-Liste – Spalten A–T, Blätter Bestand / Rückgabe / Archiv Verkauf
@@ -21258,18 +21346,15 @@ const App = {
      * gefiltert ist - davon haengt der Dateiname ab.
      */
     komFilter: function() {
-        const suche = (document.getElementById('kom-suche')?.value || '').toLowerCase().trim();
-        const fKuenstler = document.getElementById('kom-filter-kuenstler')?.value || '';
-        const fAbrechnung = document.getElementById('kom-filter-abrechnung')?.value || '';
+        const worte = this.shopSuchWorte('kom-suche');
+        const fKuenstler = this.shopNorm(document.getElementById('kom-filter-kuenstler')?.value);
+        const fAbrechnung = this.shopNorm(document.getElementById('kom-filter-abrechnung')?.value);
         return (z) => {
-            if (fKuenstler && z.kuenstler_gruppe !== fKuenstler) return false;
-            if (fAbrechnung && z.abrechnung !== fAbrechnung) return false;
-            if (suche) {
-                const text = [z.kuenstler_gruppe, z.objekt, z.beschreibung, z.lieferdatum, z.abrechnung, z.kontakt,
-                              z.datum_letzte_rechnung, z.datum_rueckgabe_verkauf, z.info].filter(Boolean).join(' ').toLowerCase();
-                if (!text.includes(suche)) return false;
-            }
-            return true;
+            if (!this.shopFilterTrifft(z.kuenstler_gruppe, fKuenstler)) return false;
+            if (!this.shopFilterTrifft(z.abrechnung, fAbrechnung)) return false;
+            return this.shopSuchTrifft(worte, [z.kuenstler_gruppe, z.objekt, z.beschreibung, z.lieferdatum,
+                this.komAbrechnungText(z.abrechnung), z.abrechnung, z.kontakt,
+                z.datum_letzte_rechnung, z.datum_rueckgabe_verkauf, z.info]);
         };
     },
 
@@ -21295,17 +21380,9 @@ const App = {
         }
 
         const imBlatt = this.komDaten.filter(z => z.blatt === this.komBlatt).sort((a, b) => a.position - b.position);
-        const fuelle = (id, werte, alleText, beschriften) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const aktuell = el.value;
-            el.innerHTML = `<option value="">${alleText}</option>`
-                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(beschriften ? beschriften(w) : w)}</option>`).join('');
-            el.value = werte.includes(aktuell) ? aktuell : '';
-        };
-        fuelle('kom-filter-kuenstler', [...new Set(imBlatt.map(z => z.kuenstler_gruppe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de')), 'Alle Kunsthandwerker*innen');
-        fuelle('kom-filter-abrechnung', [...new Set(imBlatt.map(z => z.abrechnung).filter(Boolean))].sort(),
-            'Alle Abrechnungen', (w) => this.komAbrechnungText(w));
+        this.shopFuelleFilter('kom-filter-kuenstler', imBlatt.map(z => z.kuenstler_gruppe), 'Alle Kunsthandwerker*innen');
+        this.shopFuelleFilter('kom-filter-abrechnung', imBlatt.map(z => z.abrechnung), 'Alle Abrechnungen',
+            (w) => this.komAbrechnungText(w));
 
         const zeilen = imBlatt.filter(this.komFilter());
 
@@ -21388,6 +21465,8 @@ const App = {
         });
         html += '</tbody>';
         tabelle.innerHTML = html;
+
+        document.getElementById('kom-filter-weg')?.classList.toggle('hidden', !this.komFilterAktiv());
 
         const info = document.getElementById('kom-zaehler');
         if (info) {
@@ -21836,23 +21915,21 @@ const App = {
     /** Die aktive Filterung der Besitzliste - fuer Tabelle und Excel-Export. */
     besFilter: function() {
         const S = ShopListen;
-        const suche = (document.getElementById('bes-suche')?.value || '').toLowerCase().trim();
-        const fHersteller = document.getElementById('bes-filter-hersteller')?.value || '';
-        const fBesitz = document.getElementById('bes-filter-besitz')?.value || '';
-        const fStandort = document.getElementById('bes-filter-standort')?.value || '';
+        const worte = this.shopSuchWorte('bes-suche');
+        const fHersteller = this.shopNorm(document.getElementById('bes-filter-hersteller')?.value);
+        const fBesitz = this.shopNorm(document.getElementById('bes-filter-besitz')?.value);
+        const fStandort = this.shopNorm(document.getElementById('bes-filter-standort')?.value);
         const nurDepot = document.getElementById('bes-nur-depot')?.checked;
         return (z) => {
-            if (fHersteller && (z.hersteller || '').trim() !== fHersteller) return false;
-            if (fBesitz && (z.besitz || '').trim() !== fBesitz) return false;
-            if (fStandort && (z.standort || '').trim() !== fStandort) return false;
+            if (!this.shopFilterTrifft(z.hersteller, fHersteller)) return false;
+            if (!this.shopFilterTrifft(z.besitz, fBesitz)) return false;
+            // Standort: "Shop und SKS" soll auch unter "Shop" auftauchen
+            if (!this.shopFilterTrifft(z.standort, fStandort, true)) return false;
             if (nurDepot && !(S.berechneBesitz(z).F > 0)) return false;
-            if (suche) {
-                const text = [z.objekt, z.beschreibung, z.hersteller, z.besitz, z.datum_eingang, z.datum_ausgang,
-                              z.verkaufsart, z.standort, z.zusatzinfo, ...Object.values(z.notizen_rechts || {})]
-                    .filter(Boolean).join(' ').toLowerCase();
-                if (!text.includes(suche)) return false;
-            }
-            return true;
+            return this.shopSuchTrifft(worte, [z.objekt, z.beschreibung, z.hersteller,
+                this.besKlartext(this.BES_ART, z.besitz), z.datum_eingang, z.datum_ausgang,
+                this.besKlartext(this.BES_VERKAUFSART, z.verkaufsart), z.standort, z.zusatzinfo,
+                ...Object.values(z.notizen_rechts || {})]);
         };
     },
 
@@ -21871,18 +21948,10 @@ const App = {
         const kannSchreiben = this.komKannSchreiben();
         const alle = [...this.besDaten].sort((a, b) => a.position - b.position);
 
-        const fuelle = (id, werte, alleText, beschriften) => {
-            const el = document.getElementById(id);
-            if (!el) return;
-            const aktuell = el.value;
-            el.innerHTML = `<option value="">${alleText}</option>`
-                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(beschriften ? beschriften(w) : w)}</option>`).join('');
-            el.value = werte.includes(aktuell) ? aktuell : '';
-        };
-        const sortiert = (feld) => [...new Set(alle.map(z => (z[feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
-        fuelle('bes-filter-hersteller', sortiert('hersteller'), 'Alle Hersteller*innen');
-        fuelle('bes-filter-besitz', sortiert('besitz'), 'Art: alle', (w) => this.besKlartext(this.BES_ART, w));
-        fuelle('bes-filter-standort', sortiert('standort'), 'Alle Standorte');
+        this.shopFuelleFilter('bes-filter-hersteller', alle.map(z => z.hersteller), 'Alle Hersteller*innen');
+        this.shopFuelleFilter('bes-filter-besitz', alle.map(z => z.besitz), 'Art: alle',
+            (w) => this.besKlartext(this.BES_ART, w));
+        this.shopFuelleFilter('bes-filter-standort', alle.map(z => z.standort), 'Alle Standorte', null, true);
 
         const zeilen = alle.filter(this.besFilter());
 
@@ -21947,6 +22016,8 @@ const App = {
         });
         html += '</tbody>';
         tabelle.innerHTML = html;
+
+        document.getElementById('bes-filter-weg')?.classList.toggle('hidden', !this.besFilterAktiv());
 
         const info = document.getElementById('bes-zaehler');
         if (info) {
@@ -22445,18 +22516,14 @@ const App = {
     /** Die aktive Filterung als Prüfung einer Zeile – für Tabelle und Excel-Export. */
     buFilter: function(liste) {
         const k = this.buKonfig(liste);
-        const suche = (this.buEl(liste, 'suche')?.value || '').toLowerCase().trim();
-        const werte = k.filter.map(f => [f.feld, this.buEl(liste, `filter-${f.id}`)?.value || '']);
+        const worte = this.shopSuchWorte(`${this.BU_PRAEFIX[liste]}-suche`);
+        const werte = k.filter.map(f => [f.feld, this.shopNorm(this.buEl(liste, `filter-${f.id}`)?.value)]);
         return (z) => {
             for (const [feld, wert] of werte) {
-                if (wert && (z[feld] || '').trim() !== wert) return false;
+                if (!this.shopFilterTrifft(z[feld], wert)) return false;
             }
-            if (suche) {
-                const text = k.suchfelder.map(f => z[f]).concat(Object.values(z.notizen_rechts || {}))
-                    .filter(Boolean).join(' ').toLowerCase();
-                if (!text.includes(suche)) return false;
-            }
-            return true;
+            return this.shopSuchTrifft(worte,
+                k.suchfelder.map(f => z[f]).concat(Object.values(z.notizen_rechts || {})));
         };
     },
 
@@ -22486,13 +22553,7 @@ const App = {
 
         // Auswahlfelder aus den vorhandenen Werten füllen
         k.filter.forEach(f => {
-            const el = this.buEl(liste, `filter-${f.id}`);
-            if (!el) return;
-            const aktuell = el.value;
-            const werte = [...new Set(imBlatt.map(z => (z[f.feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
-            el.innerHTML = `<option value="">${escapeHtml(f.alle)}</option>`
-                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
-            el.value = werte.includes(aktuell) ? aktuell : '';
+            this.shopFuelleFilter(`${this.BU_PRAEFIX[liste]}-filter-${f.id}`, imBlatt.map(z => z[f.feld]), f.alle);
         });
 
         const zeilen = imBlatt.filter(this.buFilter(liste));
@@ -22544,6 +22605,8 @@ const App = {
         });
         html += '</tbody>';
         tabelle.innerHTML = html;
+
+        this.buEl(liste, 'filter-weg')?.classList.toggle('hidden', !this.buFilterAktiv(liste));
 
         const info = this.buEl(liste, 'zaehler');
         if (info) {
