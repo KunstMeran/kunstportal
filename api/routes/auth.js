@@ -29,7 +29,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const { verifyIdToken, identityFromClaims } = require('../middleware/entra-token');
-const { ZAHLUNGSARTEN, normalisiereZahlungsarten } = require('../middleware/auth');
+const { ZAHLUNGSARTEN, normalisiereZahlungsarten, istAdminRolle } = require('../middleware/auth');
 
 // Strengeres Limit als der globale Limiter in server.js:
 // 20 Login-Versuche pro IP und 15 Minuten. Erfolgreiche Logins zaehlen
@@ -67,7 +67,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         // 2) Benutzer suchen oder anlegen
         // Gross-/Kleinschreibung egal; bei Duplikaten Admin-Rolle bevorzugt
         const result = await pool.query(
-            "SELECT * FROM users WHERE LOWER(email) = $1 ORDER BY (role = 'admin') DESC, created_at ASC LIMIT 1",
+            "SELECT * FROM users WHERE LOWER(email) = $1 ORDER BY (LOWER(role) = 'admin') DESC, created_at ASC LIMIT 1",
             [email]
         );
 
@@ -138,7 +138,7 @@ router.post('/login', loginLimiter, async (req, res) => {
         // Admins bekommen alle vier, alle anderen die Vereinigungsmenge
         // ihrer Workspaces aus user_permissions.zahlungsarten. Leeres
         // Array heisst: darf Rechnungen nicht als bezahlt markieren.
-        const zahlungsarten = user.role === 'admin'
+        const zahlungsarten = istAdminRolle(user.role)
             ? [...ZAHLUNGSARTEN]
             : normalisiereZahlungsarten(permResult.rows[0] && permResult.rows[0].zahlungsarten);
 
@@ -149,7 +149,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                 || name || user.display_name || user.username,
             role: user.role,
             user_type: user.user_type,
-            permissions: user.role === 'admin'
+            permissions: istAdminRolle(user.role)
                 ? {
                     ...(permResult.rows[0] || {}),
                     access_dashboard: 'delete', access_projekte: 'delete', access_rechnungen: 'delete',

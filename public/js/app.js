@@ -722,7 +722,7 @@ const App = {
                 .substring(0, 2); // Max 2 Buchstaben
 
             document.getElementById('user-name').textContent = userName;
-            document.getElementById('user-role').textContent = userRole === 'admin' || userRole === 'Admin' ? 'Administrator' : 'Mitarbeiter';
+            document.getElementById('user-role').textContent = this.istAdminRolle(userRole) ? 'Administrator' : 'Mitarbeiter';
             document.getElementById('user-avatar').textContent = initials || userName.charAt(0).toUpperCase();
             document.getElementById('logout-initials').textContent = initials || userName.charAt(0).toUpperCase();
 
@@ -3430,10 +3430,17 @@ const App = {
     // Admins"; Admins sehen ohnehin immer alles.
 
     /** Zeigt die Workspace-Liste nur bei "Nur bestimmte Workspaces". */
+    SICHTBARKEIT_STUFEN: ['alle', 'workspaces', 'admin'],
+
+    /** Welche Stufe ist in der Maske angehakt? */
+    gewaehlteProjektSichtbarkeit: function() {
+        return this.SICHTBARKEIT_STUFEN.find(
+            stufe => document.getElementById(`project-sichtbarkeit-${stufe}`)?.checked) || 'alle';
+    },
+
     projektSichtbarkeitGewechselt: function() {
-        const wert = document.querySelector('input[name="project-sichtbarkeit"]:checked')?.value || 'alle';
         const auswahl = document.getElementById('project-workspaces-auswahl');
-        if (auswahl) auswahl.style.display = wert === 'workspaces' ? 'flex' : 'none';
+        if (auswahl) auswahl.style.display = this.gewaehlteProjektSichtbarkeit() === 'workspaces' ? 'flex' : 'none';
     },
 
     /** Baut die Workspace-Haken und setzt die gespeicherte Auswahl. */
@@ -3467,9 +3474,10 @@ const App = {
             ? projekt.istAusstellung === false
             : (document.getElementById('project-art')?.value === 'intern');
         const wert = (projekt && projekt.sichtbarkeit) || (intern ? 'admin' : 'alle');
-        const radio = document.querySelector(`input[name="project-sichtbarkeit"][value="${wert}"]`)
-            || document.querySelector('input[name="project-sichtbarkeit"][value="alle"]');
-        if (radio) radio.checked = true;
+        this.SICHTBARKEIT_STUFEN.forEach(stufe => {
+            const el = document.getElementById(`project-sichtbarkeit-${stufe}`);
+            if (el) el.checked = (stufe === wert);
+        });
         await this.ladeProjektWorkspaces((projekt && projekt.sichtbarWorkspaces) || []);
         this.projektSichtbarkeitGewechselt();
 
@@ -3477,7 +3485,7 @@ const App = {
         // das Feld von anderen gar nicht erst an.
         const istAdmin = DataManager.isAdmin && DataManager.isAdmin();
         const block = document.getElementById('project-sichtbarkeit-block');
-        if (block) {
+        if (block && block.querySelectorAll) {
             block.querySelectorAll('input').forEach(el => { el.disabled = !istAdmin; });
             const hinweis = document.getElementById('project-sichtbarkeit-hinweis');
             if (hinweis && !istAdmin) hinweis.textContent = 'Die Sichtbarkeit kann nur ein Admin ändern.';
@@ -3486,11 +3494,11 @@ const App = {
 
     /** Liest die Sichtbarkeit aus der Maske fuer das Speichern. */
     liesProjektSichtbarkeit: function() {
-        const sichtbarkeit = document.querySelector('input[name="project-sichtbarkeit"]:checked')?.value || 'alle';
-        const sichtbarWorkspaces = sichtbarkeit === 'workspaces'
-            ? [...document.querySelectorAll('.project-workspace-haken:checked')].map(el => el.value)
+        const sichtbarkeit = this.gewaehlteProjektSichtbarkeit();
+        const haken = (sichtbarkeit === 'workspaces' && document.querySelectorAll)
+            ? [...document.querySelectorAll('.project-workspace-haken')].filter(el => el.checked)
             : [];
-        return { sichtbarkeit, sichtbarWorkspaces };
+        return { sichtbarkeit, sichtbarWorkspaces: haken.map(el => el.value) };
     },
 
     projektArtGewechselt: function() {
@@ -3515,7 +3523,7 @@ const App = {
         // eingestellte Sichtbarkeit stehen.
         if (!document.getElementById('project-form-id')?.value) {
             const intern = (document.getElementById('project-art')?.value || '') === 'intern';
-            const radio = document.querySelector(`input[name="project-sichtbarkeit"][value="${intern ? 'admin' : 'alle'}"]`);
+            const radio = document.getElementById(`project-sichtbarkeit-${intern ? 'admin' : 'alle'}`);
             if (radio) { radio.checked = true; this.projektSichtbarkeitGewechselt(); }
         }
     },
@@ -6995,8 +7003,8 @@ const App = {
                     <div class="config-item-info">
                         <span style="font-weight: 500;">${escapeHtml(u.name)}</span>
                         <span style="color: #888; font-size: 0.75rem; margin-left: 0.5rem;">${escapeHtml(u.email || '')}</span>
-                        <span class="badge badge-${u.role === 'admin' ? 'primary' : 'success'}" style="margin-left: 0.5rem;">
-                            ${u.role === 'admin' ? 'Admin' : 'Mitarbeiter'}
+                        <span class="badge badge-${this.istAdminRolle(u.role) ? 'primary' : 'success'}" style="margin-left: 0.5rem;">
+                            ${this.istAdminRolle(u.role) ? 'Admin' : 'Mitarbeiter'}
                         </span>
                         ${userTypeBadge}
                         <span style="margin-left: auto; font-size: 11px; color: #666;">
@@ -21181,6 +21189,16 @@ const App = {
     // ==========================================
     // TOAST NOTIFICATIONS
     // ==========================================
+
+    /**
+     * Ist das die Admin-Rolle? In users.role steht "Admin", an anderen
+     * Stellen stand frueher "admin" - verglichen wird deshalb ohne
+     * Ruecksicht auf Gross- und Kleinschreibung. Das Backend macht es
+     * seit 02.11.2026 genauso (middleware/auth.js: istAdminRolle).
+     */
+    istAdminRolle: function(rolle) {
+        return String(rolle || '').trim().toLowerCase() === 'admin';
+    },
 
     showToast: function(type, title, message) {
         const container = document.getElementById('toast-container');

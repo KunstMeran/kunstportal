@@ -281,6 +281,21 @@ const requireProjektSichtbar = (param = 'id') => async (req, res, next) => {
     }
 };
 
+// ---------------------------------------------------------------------
+// Admin-Rolle: Gross-/Kleinschreibung zaehlt nicht
+// ---------------------------------------------------------------------
+// In users.role steht "Admin", nicht "admin" - daneben "Mitarbeiter"
+// und "user". Der Vergleich war bis 02.11.2026 zeichengenau
+// (role === 'admin') und traf damit keinen einzigen der drei Admins.
+// Aufgefallen ist es nie, weil Admins ueber ihre Workspaces ohnehin
+// alles durften; erst die Projekt-Sichtbarkeit haengt allein an der
+// Rolle - und da sahen Admins ihre internen Projekte nicht mehr.
+//
+// Das Frontend hat es immer schon klein verglichen
+// (DataManager.isAdmin), deshalb dachten Oberflaeche und Server
+// Unterschiedliches.
+const istAdminRolle = (rolle) => String(rolle || '').trim().toLowerCase() === 'admin';
+
 // Authentication middleware
 const requireAuth = (req, res, next) => {
     if (!req.session || !req.session.user) {
@@ -308,7 +323,7 @@ const requirePermission = (module, level = 'read') => {
                 'SELECT role FROM users WHERE id = $1',
                 [userId]
             );
-            if (roleResult.rows[0]?.role === 'admin') {
+            if (istAdminRolle(roleResult.rows[0]?.role)) {
                 const permResult = await pool.query(
                     'SELECT * FROM user_permissions WHERE user_id = $1',
                     [userId]
@@ -432,5 +447,6 @@ module.exports = {
     rechnungZugewiesenSql,
     ZAHLUNGSARTEN,
     normalisiereZahlungsarten,
-    erlaubteZahlungsarten
+    erlaubteZahlungsarten,
+    istAdminRolle
 };
