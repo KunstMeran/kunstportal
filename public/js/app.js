@@ -2585,19 +2585,21 @@ const App = {
         }
 
         if (stand !== 'bezahlt') {
-            return `<div style="display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap;">${plaketten[stand]}${knoepfe}</div>`;
+            return `<div class="kontroll-zelle">${plaketten[stand]}${knoepfe}</div>`;
         }
 
-        // Bezahlt: Datum bleibt aenderbar, die Zahlungsart steht daneben
-        const datum = k.bezahltAm
-            ? `<input type="date" value="${k.bezahltAm}" style="font-size: 0.7rem; padding: 0.1rem; border: 1px solid #ddd; border-radius: 3px; width: 112px;"
-                      ${darfBezahlen ? '' : 'disabled'} onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">`
-            : '';
+        // Bezahlt: Plakette und Zahlungsart in der ersten Zeile, das
+        // aenderbare Zahldatum darunter - nebeneinander wird es in der
+        // schmalen Spalte zusammengequetscht.
         const art = k.zahlungsart
             ? `<span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.65rem;" title="Zahlungsart">${escapeHtml(this.zahlungsartText(k.zahlungsart))}</span>`
-            : '<span style="color: #999; font-size: 0.7rem;">ohne Zahlungsart</span>';
-        return `<div style="display: flex; align-items: center; gap: 0.25rem; flex-wrap: wrap;">${plaketten.bezahlt}${art}</div>`
-            + (datum ? `<div style="margin-top: 0.15rem;">${datum}</div>` : '');
+            : '<span class="shop-leise" style="font-size: 0.7rem;">ohne Zahlungsart</span>';
+        const datum = k.bezahltAm
+            ? `<input type="date" value="${k.bezahltAm}" class="kontroll-datum" title="Zahldatum"
+                      ${darfBezahlen ? '' : 'disabled'} onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">`
+            : '';
+        return `<div class="kontroll-zelle">${plaketten.bezahlt}${art}</div>`
+            + (datum ? `<div class="kontroll-zelle" style="margin-top: 3px;">${datum}</div>` : '');
     },
 
     /** Die Notizzelle - dieselbe Notiz wie auf der Rechnungen-Seite. */
@@ -2613,13 +2615,32 @@ const App = {
      * Stand einer Rechnung ändern. "Bezahlt" fragt vorher nach Datum
      * und Zahlungsart - wer nur Kreditkarte darf, sieht auch nur die.
      */
+    /**
+     * Aendert eine Zeile der Kostentabelle an Ort und Stelle.
+     *
+     * Die ganze Projektansicht neu zu laden dauert spuerbar und springt
+     * mit der Seite nach oben. Der Stand einer Rechnung aendert an den
+     * Summen nichts - also wird die Zeile hier im Speicher nachgezogen
+     * und nur die Tabelle neu gezeichnet. Die Plaketten oben zaehlen
+     * dabei mit, weil sie aus denselben Daten kommen.
+     */
+    aktualisiereKostenZeile: function(invoiceId, werte) {
+        (this.allProjectCosts || []).forEach(k => {
+            if (k.invoiceId === invoiceId) Object.assign(k, werte);
+        });
+        (this.currentProjectRechnungenMitPdf || []).forEach(r => {
+            if (r.invoiceId === invoiceId) Object.assign(r, werte);
+        });
+        this.renderProjectCostsPage();
+    },
+
     /** Stand einer Rechnung setzen (neu / kontrolliert). */
     setzeKontrollstand: async function(invoiceId, neuerStand) {
         try {
             await ApiClient.updateInvoice(invoiceId, { status: neuerStand });
+            this.aktualisiereKostenZeile(invoiceId, { workflowStatus: neuerStand });
             this.showToast('success', 'Gespeichert',
-                neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurueckgesetzt');
-            await this.loadProjectDetails(this.currentProjectId);
+                neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurückgesetzt');
         } catch (error) {
             this.showToast('error', 'Fehler', error.message);
             await this.loadProjectDetails(this.currentProjectId);
@@ -2653,8 +2674,8 @@ const App = {
         try {
             await ApiClient.updateInvoice(invoiceId, { status: 'bezahlt', paid_at: datum, zahlungsart });
             this.hideModal('bezahlt-dialog');
+            this.aktualisiereKostenZeile(invoiceId, { workflowStatus: 'bezahlt', bezahltAm: datum, zahlungsart });
             this.showToast('success', 'Bezahlt', `Als bezahlt markiert (${this.zahlungsartText(zahlungsart)})`);
-            await this.loadProjectDetails(this.currentProjectId);
         } catch (error) {
             this.showToast('error', 'Fehler', error.message);
         }
@@ -3111,8 +3132,9 @@ const App = {
 
             this.showToast('success', 'Gespeichert', 'Bezahlt-Datum aktualisiert');
 
-            // Daten neu laden
-            await this.loadProjectDetails(this.currentProjectId);
+            // Nur die Zeile nachziehen, nicht die ganze Ansicht - sonst
+            // springt die Seite beim Tippen im Datumsfeld nach oben.
+            this.aktualisiereKostenZeile(invoiceId, { bezahltAm: datum || null });
 
         } catch (error) {
             console.error('Fehler beim Aktualisieren:', error);
