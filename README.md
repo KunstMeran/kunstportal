@@ -170,6 +170,9 @@ immer ein Backup ziehen.
 - [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
   wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
+- [docs/AENDERUNGEN_PROJEKTDETAIL_20261102.md](docs/AENDERUNGEN_PROJEKTDETAIL_20261102.md) -
+  Projekt-Detailansicht: Rechnungskontrolle in der Bewegungstabelle,
+  Zahlungsarten je Workspace, geplante Positionen gefiltert
 - [docs/BUECHER_LISTEN.md](docs/BUECHER_LISTEN.md) - die zwei Buecher-Listen
   (auf Kommission / im Besitz): Rechenregeln, Technik, Einspielen
 - [docs/AENDERUNGEN_SHOPLISTEN_20261102.md](docs/AENDERUNGEN_SHOPLISTEN_20261102.md) -

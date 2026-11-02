@@ -1548,9 +1548,11 @@ const App = {
             this.displayProjectCosts(kostenBuchungen, geplanteKosten, manuelleIstKosten);
 
             // Rechnungen mit PDF laden und anzeigen (nur die mit verknüpften PDFs)
-            const rechnungenMitPdf = projektRechnungen.filter(r => r.pdfExists || r.invoiceId);
-            this.currentProjectRechnungenMitPdf = rechnungenMitPdf;
-            this.renderProjectRechnungen(rechnungenMitPdf);
+            // Die Rechnungen mit PDF bleiben fuer andere Stellen gemerkt;
+            // angezeigt werden sie seit 02.11.2026 in der Kostentabelle
+            // selbst (Spalten Kontrolle und Notiz), nicht mehr in einer
+            // zweiten Tabelle darunter.
+            this.currentProjectRechnungenMitPdf = projektRechnungen.filter(r => r.pdfExists || r.invoiceId);
 
             // Zugeordnete Einnahmen anzeigen
             this.ladeProjektEinnahmen(projectId, erloesBuchungen, { budget, istTotal });
@@ -1853,211 +1855,6 @@ const App = {
     einnahmeZurueckZumProjekt: null,
 
     /**
-     * Rendert die Rechnungen-Tabelle im Projekt-Fullpage mit Status und Notizen
-     */
-    renderProjectRechnungen(rechnungen) {
-        const tbody = document.getElementById('fp-rechnungen-table');
-        if (!tbody) return;
-
-        // Status-Badges aktualisieren
-        const neuCount = rechnungen.filter(r => !r.workflowStatus || r.workflowStatus === 'neu' || r.workflowStatus === 'uploaded').length;
-        const kontrolliertCount = rechnungen.filter(r => r.workflowStatus === 'kontrolliert').length;
-        const bezahltCount = rechnungen.filter(r => r.workflowStatus === 'bezahlt').length;
-
-        const neuBadge = document.getElementById('fp-rechnungen-neu-badge');
-        const kontrolliertBadge = document.getElementById('fp-rechnungen-kontrolliert-badge');
-        const bezahltBadge = document.getElementById('fp-rechnungen-bezahlt-badge');
-
-        if (neuBadge) neuBadge.textContent = `${neuCount} Neu (zu kontrollieren)`;
-        if (kontrolliertBadge) kontrolliertBadge.textContent = `${kontrolliertCount} Kontrolliert`;
-        if (bezahltBadge) bezahltBadge.textContent = `${bezahltCount} Bezahlt`;
-
-        if (rechnungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666; padding: 2rem;">Keine Rechnungen mit PDF für dieses Projekt</td></tr>';
-            return;
-        }
-
-        tbody.innerHTML = '';
-
-        rechnungen.forEach(r => {
-            const row = document.createElement('tr');
-
-            // Status-Badge
-            let statusBadge = '';
-            let statusDropdown = '';
-            const currentStatus = r.workflowStatus || 'neu';
-
-            if (currentStatus === 'bezahlt') {
-                statusBadge = `<span class="badge" style="background: #e8f5e9; color: #2e7d32;">Bezahlt</span>`;
-            } else if (currentStatus === 'kontrolliert') {
-                statusBadge = `<span class="badge" style="background: #e3f2fd; color: #1565c0;">Kontrolliert</span>`;
-            } else {
-                statusBadge = `<span class="badge" style="background: #fff3e0; color: #e65100;">Neu</span>`;
-            }
-
-            // Status-Dropdown für Änderung (bezahlt nur für Admin)
-            // Farben: Neu=grau, Kontrolliert=gelb/orange, Bezahlt=grün
-            const isAdmin = DataManager.isAdmin();
-            const bezahltDisabled = !isAdmin && currentStatus !== 'bezahlt' ? 'disabled' : '';
-            let dropdownStyle = 'font-size: 0.75rem; padding: 0.25rem; width: auto; min-width: 150px;';
-            if (currentStatus === 'bezahlt') {
-                dropdownStyle += ' background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7;';
-            } else if (currentStatus === 'kontrolliert') {
-                dropdownStyle += ' background: #fff3e0; color: #e65100; border-color: #ffcc80;';
-            } else {
-                dropdownStyle += ' background: #f5f5f5; color: #616161; border-color: #e0e0e0;';
-            }
-            statusDropdown = `
-                <select class="form-control" style="${dropdownStyle}"
-                        onchange="App.changeProjectRechnungStatus('${r.invoiceId || r.id}', this.value, ${r.invoiceId ? 'true' : 'false'})">
-                    <option value="neu" ${currentStatus === 'neu' || currentStatus === 'uploaded' ? 'selected' : ''}>Neu (zu kontrollieren)</option>
-                    <option value="kontrolliert" ${currentStatus === 'kontrolliert' ? 'selected' : ''}>Kontrolliert</option>
-                    <option value="bezahlt" ${currentStatus === 'bezahlt' ? 'selected' : ''} ${bezahltDisabled}>Bezahlt</option>
-                </select>
-            `;
-
-            // Notiz-Feld
-            const notiz = r.notes || r.notizen || '';
-            const notizField = `
-                <input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.25rem; width: 150px;"
-                       value="${notiz.replace(/"/g, '&quot;')}"
-                       placeholder="Notiz..."
-                       onchange="App.saveProjectRechnungNote('${r.invoiceId || r.id}', this.value, ${r.invoiceId ? 'true' : 'false'})">
-            `;
-
-            // PDF-Button
-            let pdfButton = '';
-            if (r.filePath) {
-                pdfButton = `<button class="btn btn-sm btn-outline" onclick="App.openPdf('${r.filePath}')" title="PDF anzeigen">PDF</button>`;
-            } else if (r.linkedInvoices && r.linkedInvoices.length > 0) {
-                pdfButton = r.linkedInvoices.map((inv, idx) =>
-                    `<button class="btn btn-sm btn-outline" style="margin-right: 0.15rem;" onclick="App.openPdf('${inv.filePath}')">PDF${r.linkedInvoices.length > 1 ? (idx + 1) : ''}</button>`
-                ).join('');
-            }
-
-            // Verschieben-Button
-            const moveButton = `
-                <button class="btn btn-sm btn-outline" onclick="App.showMoveRechnungDialog('${r.rechnungId || r.partitaIva + '_' + r.dokumentNr}', '${r.projektId}')" title="In anderes Projekt verschieben" style="padding: 0.15rem 0.35rem;">
-                    <img src="assets/icons/05-move.svg" alt="Verschieben" class="icon-sm" onerror="this.outerHTML='↔'">
-                </button>
-            `;
-
-            row.innerHTML = `
-                <td>${this.formatDate(r.datum || r.belegdatum)}</td>
-                <td style="max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${r.fornitoreName || ''}">${r.fornitoreName || '-'}</td>
-                <td>${r.dokumentNr || '-'}</td>
-                <td style="text-align: right; ${(r.betrag || 0) < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(r.betrag || 0)}</td>
-                <td>${statusDropdown}</td>
-                <td>${notizField}</td>
-                <td style="white-space: nowrap;">${pdfButton} ${moveButton}</td>
-            `;
-            tbody.appendChild(row);
-        });
-    },
-
-    /**
-     * Filtert die Projekt-Rechnungen nach Status
-     */
-    filterProjectRechnungen() {
-        const statusFilter = document.getElementById('fp-rechnungen-status-filter')?.value || '';
-
-        let filtered = this.currentProjectRechnungenMitPdf || [];
-
-        if (statusFilter) {
-            if (statusFilter === 'neu') {
-                filtered = filtered.filter(r => !r.workflowStatus || r.workflowStatus === 'neu' || r.workflowStatus === 'uploaded');
-            } else {
-                filtered = filtered.filter(r => r.workflowStatus === statusFilter);
-            }
-        }
-
-        this.renderProjectRechnungen(filtered);
-    },
-
-    /**
-     * Ändert den Status einer Rechnung aus der Projekt-Ansicht
-     * Synchronisiert mit der Rechnungen-Seite
-     */
-    async changeProjectRechnungStatus(id, newStatus, isInvoice) {
-        try {
-            // Berechtigungen prüfen: Nur Admin darf auf "bezahlt" setzen
-            if (newStatus === 'bezahlt' && !DataManager.isAdmin()) {
-                this.showToast('error', 'Keine Berechtigung', 'Nur Admins können Rechnungen als bezahlt markieren');
-                // Dropdown auf vorherigen Wert zurücksetzen
-                await this.loadProjectData(this.currentProjectId);
-                return;
-            }
-
-            const heute = new Date().toISOString().split('T')[0];
-
-            if (isInvoice) {
-                // Supabase Invoice aktualisieren
-                const updateData = {
-                    workflow_status: newStatus,
-                    updated_at: new Date().toISOString()
-                };
-
-                if (newStatus === 'kontrolliert') {
-                    updateData.kontrolled_at = heute;
-                    updateData.kontrolled_by = Auth.getCurrentUserId();
-                } else if (newStatus === 'bezahlt') {
-                    updateData.paid_at = heute;
-                    updateData.paid_by = Auth.getCurrentUserId();
-                }
-
-                await ApiClient.updateInvoice(id, updateData);
-            } else {
-                // DATEV-Buchung aktualisieren
-                const updateData = {
-                    workflow_status: newStatus,
-                    updated_at: new Date().toISOString()
-                };
-
-                if (newStatus === 'kontrolliert') {
-                    updateData.kontrolled_at = heute;
-                    updateData.kontrolled_by = Auth.getCurrentUserId();
-                } else if (newStatus === 'bezahlt') {
-                    updateData.paid_at = heute;
-                    updateData.paid_by = Auth.getCurrentUserId();
-                }
-
-                await ApiClient.updateDatevBooking(id, updateData);
-            }
-
-            // Lokale Daten aktualisieren
-            const rechnung = this.currentProjectRechnungenMitPdf.find(r =>
-                (r.invoiceId && r.invoiceId === id) || r.id === id
-            );
-            if (rechnung) {
-                rechnung.workflowStatus = newStatus;
-                if (newStatus === 'kontrolliert') {
-                    rechnung.kontrolliertAm = heute;
-                } else if (newStatus === 'bezahlt') {
-                    rechnung.bezahltAm = heute;
-                }
-            }
-
-            // Status-Badges aktualisieren (ohne komplettes Re-Render)
-            const neuCount = this.currentProjectRechnungenMitPdf.filter(r => !r.workflowStatus || r.workflowStatus === 'neu' || r.workflowStatus === 'uploaded').length;
-            const kontrolliertCount = this.currentProjectRechnungenMitPdf.filter(r => r.workflowStatus === 'kontrolliert').length;
-            const bezahltCount = this.currentProjectRechnungenMitPdf.filter(r => r.workflowStatus === 'bezahlt').length;
-
-            const neuBadge = document.getElementById('fp-rechnungen-neu-badge');
-            const kontrolliertBadge = document.getElementById('fp-rechnungen-kontrolliert-badge');
-            const bezahltBadge = document.getElementById('fp-rechnungen-bezahlt-badge');
-
-            if (neuBadge) neuBadge.textContent = `${neuCount} Neu (zu kontrollieren)`;
-            if (kontrolliertBadge) kontrolliertBadge.textContent = `${kontrolliertCount} Kontrolliert`;
-            if (bezahltBadge) bezahltBadge.textContent = `${bezahltCount} Bezahlt`;
-
-            this.showToast('success', 'Status geändert', `Rechnung ist jetzt "${newStatus}"`);
-        } catch (error) {
-            console.error('Fehler beim Ändern des Status:', error);
-            this.showToast('error', 'Fehler', 'Status konnte nicht geändert werden');
-        }
-    },
-
-    /**
      * Speichert eine Notiz für eine Rechnung aus der Projekt-Ansicht
      * Synchronisiert mit der Rechnungen-Seite
      */
@@ -2177,13 +1974,9 @@ const App = {
             this.closeMoveRechnungDialog();
             this.showToast('Erfolg', `Rechnung nach "${projektName}" verschoben`, 'success');
 
-            // Ansicht aktualisieren - die Rechnung sollte aus der aktuellen Liste verschwinden
-            if (this.currentProjectRechnungenMitPdf) {
-                this.currentProjectRechnungenMitPdf = this.currentProjectRechnungenMitPdf.filter(
-                    r => r.rechnungId !== rechnungId
-                );
-                this.renderProjectRechnungen(this.currentProjectRechnungenMitPdf);
-            }
+            // Ansicht aktualisieren - die Rechnung ist jetzt in einem
+            // anderen Projekt und faellt aus der Kostentabelle heraus.
+            if (this.currentProjectId) await this.loadProjectData(this.currentProjectId);
 
         } catch (error) {
             console.error('Fehler beim Verschieben:', error);
@@ -2398,6 +2191,7 @@ const App = {
         const kategorie = document.getElementById('fp-filter-category')?.value || '';
         const lieferantWert = document.getElementById('fp-filter-supplier')?.value || '';
         const typ = document.getElementById('fp-filter-type')?.value || '';
+        const kontrolle = document.getElementById('fp-filter-kontrolle')?.value || '';
 
         let rechnungen = this.currentProjectRechnungen || [];
         const alleManuellen = this.currentProjectManuelleKosten || [];
@@ -2458,6 +2252,19 @@ const App = {
             geplante = [];
         } else if (typ === 'provisorisch') {
             rechnungen = [];
+            manuelleIst = [];
+        }
+
+        // ---- Kontrolle (Stand der Rechnung) ------------------------
+        // Den Stand haben nur DATEV-Rechnungen. Ist er gesetzt, bleiben
+        // geplante und manuelle Kosten weg - sonst stuenden Zeilen in
+        // der Liste, auf die der Filter gar nicht zutrifft.
+        if (kontrolle) {
+            rechnungen = rechnungen.filter(r => {
+                const stand = (!r.workflowStatus || r.workflowStatus === 'uploaded') ? 'neu' : r.workflowStatus;
+                return stand === kontrolle;
+            });
+            geplante = [];
             manuelleIst = [];
         }
 
@@ -2566,6 +2373,8 @@ const App = {
                     workflowStatus: r.workflowStatus || 'neu',
                     bezahltAm: r.bezahltAm || null,
                     kontrolliertAm: r.kontrolliertAm || null,
+                    zahlungsart: r.zahlungsart || null,
+                    notizen: r.notizen || r.notes || '',
                     invoiceId: r.invoiceId || null,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
@@ -2697,16 +2506,175 @@ const App = {
         this.renderProjectCostsPage();
     },
 
+    // ---------- Rechnungskontrolle in der Bewegungsliste ----------
+    // Bis 02.11.2026 stand unter der Kostentabelle eine zweite Tabelle
+    // "Rechnungskontrolle" mit denselben Zeilen - einmal zum Ansehen,
+    // einmal zum Kontrollieren. Beides steht jetzt in einer Tabelle:
+    // Stand und Notiz direkt in der Zeile.
+
+    ZAHLUNGSART_SCHLUESSEL: ['ueberweisung', 'kreditkarte', 'bar', 'sepa'],
+
+    ZAHLUNGSARTEN: {
+        ueberweisung: 'Überweisung',
+        kreditkarte: 'Kreditkarte',
+        bar: 'Bar / Kassa',
+        sepa: 'SEPA-Lastschrift'
+    },
+
+    /**
+     * Welche Zahlungsarten darf die angemeldete Person eintragen?
+     * Admins alle; sonst die, die im Workspace angekreuzt sind.
+     */
+    erlaubteZahlungsarten: function() {
+        if (DataManager.isAdmin && DataManager.isAdmin()) return [...this.ZAHLUNGSART_SCHLUESSEL];
+        if (!DataManager.getZahlungsarten) return [...this.ZAHLUNGSART_SCHLUESSEL];
+        return DataManager.getZahlungsarten().filter(z => this.ZAHLUNGSART_SCHLUESSEL.includes(z));
+    },
+
+    darfBezahltMarkieren: function() {
+        return this.erlaubteZahlungsarten().length > 0;
+    },
+
+    /** Vorauswahl: Admin zahlt per Überweisung, alle anderen mit Karte. */
+    standardZahlungsart: function() {
+        const erlaubt = this.erlaubteZahlungsarten();
+        if (!erlaubt.length) return '';
+        const wunsch = (DataManager.isAdmin && DataManager.isAdmin()) ? 'ueberweisung' : 'kreditkarte';
+        return erlaubt.includes(wunsch) ? wunsch : erlaubt[0];
+    },
+
+    zahlungsartText: function(schluessel) {
+        return this.ZAHLUNGSARTEN[schluessel] || '';
+    },
+
+    /**
+     * Die Zelle "Kontrolle" einer Bewegungszeile: Auswahlfeld mit dem
+     * Stand, bei bezahlten Zeilen zusätzlich Datum und Zahlungsart.
+     * Manuelle Kosten haben keinen Rechnungsstand - dort steht nichts.
+     */
+    kontrollZelle: function(k) {
+        if (!k.isDatev || !k.invoiceId) return '<span style="color: #999; font-size: 0.8rem;">-</span>';
+
+        const stand = (k.workflowStatus === 'uploaded' || !k.workflowStatus) ? 'neu' : k.workflowStatus;
+        const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
+        const darfBezahlen = this.darfBezahltMarkieren();
+
+        const farben = {
+            neu: 'background: #f5f5f5; color: #616161; border-color: #e0e0e0;',
+            kontrolliert: 'background: #fff3e0; color: #e65100; border-color: #ffcc80;',
+            bezahlt: 'background: #e8f5e9; color: #2e7d32; border-color: #a5d6a7;'
+        };
+        const stil = `font-size: 0.75rem; padding: 0.2rem; width: 100%; min-width: 130px; ${farben[stand] || farben.neu}`;
+
+        const auswahl = `
+            <select class="form-control" style="${stil}" ${darfSchreiben ? '' : 'disabled'}
+                    onchange="App.aendereKontrollstand('${k.invoiceId}', this.value, this)">
+                <option value="neu" ${stand === 'neu' ? 'selected' : ''}>Neu (zu kontrollieren)</option>
+                <option value="kontrolliert" ${stand === 'kontrolliert' ? 'selected' : ''}>Kontrolliert</option>
+                <option value="bezahlt" ${stand === 'bezahlt' ? 'selected' : ''} ${(!darfBezahlen && stand !== 'bezahlt') ? 'disabled' : ''}>Bezahlt</option>
+            </select>`;
+
+        if (stand !== 'bezahlt') return auswahl;
+
+        // Bezahlt: Datum bleibt änderbar, die Zahlungsart steht daneben
+        const datum = k.bezahltAm
+            ? `<input type="date" value="${k.bezahltAm}" style="font-size: 0.7rem; padding: 0.1rem; border: 1px solid #ddd; border-radius: 3px; width: 112px;"
+                      ${darfBezahlen ? '' : 'disabled'} onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">`
+            : '';
+        const art = k.zahlungsart
+            ? `<span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.65rem;" title="Zahlungsart">${escapeHtml(this.zahlungsartText(k.zahlungsart))}</span>`
+            : '<span style="color: #999; font-size: 0.7rem;">ohne Zahlungsart</span>';
+        return `${auswahl}<div style="display: flex; gap: 0.25rem; align-items: center; margin-top: 0.15rem; flex-wrap: wrap;">${datum}${art}</div>`;
+    },
+
+    /** Die Notizzelle - dieselbe Notiz wie auf der Rechnungen-Seite. */
+    notizZelle: function(k) {
+        if (!k.isDatev || !k.invoiceId) return '';
+        const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
+        return `<input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.2rem; width: 130px;"
+                       value="${escapeAttr(k.notizen || '')}" placeholder="Notiz..." ${darfSchreiben ? '' : 'disabled'}
+                       onchange="App.saveProjectRechnungNote('${k.invoiceId}', this.value, true)">`;
+    },
+
+    /**
+     * Stand einer Rechnung ändern. "Bezahlt" fragt vorher nach Datum
+     * und Zahlungsart - wer nur Kreditkarte darf, sieht auch nur die.
+     */
+    aendereKontrollstand: async function(invoiceId, neuerStand, auswahlEl) {
+        if (neuerStand === 'bezahlt') {
+            // Auswahlfeld zurückstellen, bis der Dialog bestätigt ist
+            if (auswahlEl) auswahlEl.value = this.letzterKontrollstand || 'kontrolliert';
+            this.zeigeBezahltDialog(invoiceId);
+            return;
+        }
+        try {
+            await ApiClient.updateInvoice(invoiceId, { status: neuerStand });
+            this.showToast('success', 'Gespeichert', neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurückgesetzt');
+            await this.loadProjectData(this.currentProjectId);
+        } catch (error) {
+            this.showToast('error', 'Fehler', error.message);
+            await this.loadProjectData(this.currentProjectId);
+        }
+    },
+
+    zeigeBezahltDialog: function(invoiceId) {
+        const erlaubt = this.erlaubteZahlungsarten();
+        if (!erlaubt.length) {
+            this.showToast('error', 'Keine Berechtigung', 'Für dich ist keine Zahlungsart freigegeben - bitte beim Admin melden.');
+            return;
+        }
+        this.bezahltDialogId = invoiceId;
+        const k = (this.allProjectCosts || []).find(x => x.invoiceId === invoiceId);
+        document.getElementById('bezahlt-dialog-titel').textContent = k ? (k.beschreibung || 'Rechnung') : 'Rechnung';
+        document.getElementById('bezahlt-dialog-betrag').textContent = k ? this.formatCurrency(k.betrag || 0) : '';
+        document.getElementById('bezahlt-dialog-datum').value = new Date().toISOString().split('T')[0];
+        const art = document.getElementById('bezahlt-dialog-art');
+        art.innerHTML = erlaubt.map(z => `<option value="${z}">${escapeHtml(this.ZAHLUNGSARTEN[z])}</option>`).join('');
+        art.value = this.standardZahlungsart();
+        document.getElementById('bezahlt-dialog-hinweis').textContent = erlaubt.length === 1
+            ? 'Für dich ist nur diese Zahlungsart freigegeben.' : '';
+        this.showModal('bezahlt-dialog');
+    },
+
+    bestaetigeBezahlt: async function() {
+        const invoiceId = this.bezahltDialogId;
+        const datum = document.getElementById('bezahlt-dialog-datum').value;
+        const zahlungsart = document.getElementById('bezahlt-dialog-art').value;
+        if (!datum) { this.showToast('warning', 'Datum', 'Bitte ein Zahldatum angeben'); return; }
+        try {
+            await ApiClient.updateInvoice(invoiceId, { status: 'bezahlt', paid_at: datum, zahlungsart });
+            this.hideModal('bezahlt-dialog');
+            this.showToast('success', 'Bezahlt', `Als bezahlt markiert (${this.zahlungsartText(zahlungsart)})`);
+            await this.loadProjectData(this.currentProjectId);
+        } catch (error) {
+            this.showToast('error', 'Fehler', error.message);
+        }
+    },
+
+    /** Zählt die Stände für die drei Plaketten über der Tabelle. */
+    aktualisiereKontrollBadges: function(kosten) {
+        const rechnungen = (kosten || []).filter(k => k.isDatev && k.invoiceId);
+        const zaehle = (stand) => rechnungen.filter(k => {
+            const s = (k.workflowStatus === 'uploaded' || !k.workflowStatus) ? 'neu' : k.workflowStatus;
+            return s === stand;
+        }).length;
+        const setze = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
+        setze('fp-rechnungen-neu-badge', `${zaehle('neu')} Neu (zu kontrollieren)`);
+        setze('fp-rechnungen-kontrolliert-badge', `${zaehle('kontrolliert')} Kontrolliert`);
+        setze('fp-rechnungen-bezahlt-badge', `${zaehle('bezahlt')} Bezahlt`);
+    },
+
     renderProjectCostsPage() {
         const tbody = document.getElementById('fp-costs-table');
         if (!tbody) return;
 
         tbody.innerHTML = '';
+        this.aktualisiereKontrollBadges(this.allProjectCosts);
 
         const totalItems = this.allProjectCosts.length;
 
         if (totalItems === 0) {
-            tbody.innerHTML = '<tr><td colspan="14" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
+            tbody.innerHTML = '<tr><td colspan="15" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
             this.updateCostsPagination(0, 0, 0);
             return;
         }
@@ -2743,38 +2711,10 @@ const App = {
                 ? `<span class="badge" style="background: #e3f2fd; color: #1565c0;">${k.kostentyp}</span>`
                 : '<span style="color: #999;">-</span>';
 
-            // Bezahlt-Status mit editierbarem Datum
-            let bezahltCell = '';
-            if (k.isDatev && k.invoiceId) {
-                if (k.workflowStatus === 'bezahlt' && k.bezahltAm) {
-                    // Bezahlt - Datum anzeigen mit Edit-Möglichkeit
-                    bezahltCell = `
-                        <div style="display: flex; align-items: center; gap: 0.25rem;">
-                            <span class="badge" style="background: #e8f5e9; color: #2e7d32;">${Icons.check}</span>
-                            <input type="date"
-                                   value="${k.bezahltAm}"
-                                   style="font-size: 0.75rem; padding: 0.1rem; border: 1px solid #ddd; border-radius: 3px; width: 110px;"
-                                   onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">
-                        </div>`;
-                } else if (k.workflowStatus === 'kontrolliert') {
-                    // Kontrolliert - Button zum Bezahlt-Markieren (nur für Admin)
-                    if (DataManager.isAdmin()) {
-                        bezahltCell = `
-                            <button class="btn btn-sm" style="background: #fff3e0; color: #e65100; font-size: 0.7rem; padding: 0.15rem 0.4rem;"
-                                    onclick="App.markAsBezahltFromProject('${k.invoiceId}')" title="Als bezahlt markieren">
-                                Offen
-                            </button>`;
-                    } else {
-                        bezahltCell = `<span class="badge" style="background: #fff3e0; color: #e65100; font-size: 0.7rem;">Offen</span>`;
-                    }
-                } else {
-                    // Neu/Uploaded - noch nicht kontrolliert
-                    bezahltCell = '<span style="color: #999; font-size: 0.8rem;">-</span>';
-                }
-            } else {
-                // Manuelle Kosten oder ohne Invoice
-                bezahltCell = '<span style="color: #999; font-size: 0.8rem;">-</span>';
-            }
+            // Kontrolle (Stand der Rechnung) und Notiz - frueher die
+            // zweite Tabelle "Rechnungskontrolle" unter dieser hier.
+            const bezahltCell = this.kontrollZelle(k);
+            const notizCell = this.notizZelle(k);
 
             // Aktionen - PDFs + Edit/Delete Buttons
             let aktionen = '';
@@ -2791,6 +2731,14 @@ const App = {
                     // Einzelnes PDF
                     aktionen = `<button class="btn btn-sm btn-outline" onclick="App.openPdf('${k.filePath}')">PDF</button>`;
                 }
+            }
+
+            // In ein anderes Projekt verschieben - stand frueher in der
+            // Tabelle "Rechnungskontrolle".
+            if (k.isDatev && k.rechnungId) {
+                aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.15rem 0.35rem;"
+                        onclick="App.showMoveRechnungDialog('${k.rechnungId}', '${this.currentProjectId}')" title="In anderes Projekt verschieben">
+                        <img src="assets/icons/05-move.svg" alt="Verschieben" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
             }
 
             // Edit/Delete Buttons für manuelle Kosten (nicht DATEV)
@@ -2855,6 +2803,7 @@ const App = {
                 <td>${typBadge}</td>
                 <td>${verknuepftBadge}</td>
                 <td>${bezahltCell}</td>
+                <td>${notizCell}</td>
                 <td style="text-align: right; ${betragStyle}">${this.formatCurrency(k.betrag)}</td>
                 <td>${bearbeiterInfo}</td>
                 <td>${aktionen}</td>
@@ -2875,7 +2824,7 @@ const App = {
                 const istRow = document.createElement('tr');
                 istRow.style.background = '#fef3f3';
                 istRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
+                    <td colspan="12" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
                     <td style="text-align: right; font-weight: 600; color: #e74c3c;">${this.formatCurrency(istSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2887,7 +2836,7 @@ const App = {
                 const geplantRow = document.createElement('tr');
                 geplantRow.style.background = '#fffbf0';
                 geplantRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
+                    <td colspan="12" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
                     <td style="text-align: right; font-weight: 600; color: #f57f17;">${this.formatCurrency(geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -2900,7 +2849,7 @@ const App = {
                 sumRow.style.background = '#f8f9fa';
                 sumRow.style.fontWeight = '600';
                 sumRow.innerHTML = `
-                    <td colspan="11" style="text-align: right;">Gesamt (IST + Geplant):</td>
+                    <td colspan="12" style="text-align: right;">Gesamt (IST + Geplant):</td>
                     <td style="text-align: right;">${this.formatCurrency(istSumme + geplantSumme)}</td>
                     <td colspan="2"></td>
                 `;
@@ -3162,34 +3111,6 @@ const App = {
         }
     },
 
-    /**
-     * Markiert eine Rechnung als bezahlt (aus der Projekt-Ansicht)
-     */
-    async markAsBezahltFromProject(invoiceId) {
-        try {
-            // Berechtigungen prüfen: Nur Admin darf auf "bezahlt" setzen
-            if (!DataManager.isAdmin()) {
-                this.showToast('error', 'Keine Berechtigung', 'Nur Admins können Rechnungen als bezahlt markieren');
-                return;
-            }
-
-            const heute = new Date().toISOString().split('T')[0];
-
-            await ApiClient.updateInvoice(invoiceId, {
-                status: 'bezahlt',
-                paid_at: heute
-            });
-
-            this.showToast('success', 'Bezahlt', 'Rechnung als bezahlt markiert');
-
-            // Daten neu laden
-            await this.loadProjectData(this.currentProjectId);
-
-        } catch (error) {
-            console.error('Fehler beim Markieren:', error);
-            this.showToast('error', 'Fehler', error.message);
-        }
-    },
 
     closeProjectFullpage: function() {
         document.getElementById('project-fullpage').classList.remove('show');
@@ -4869,7 +4790,9 @@ const App = {
         const searchInput = document.getElementById('cost-link-search');
         const filterSelect = document.getElementById('cost-link-filter');
         if (searchInput) searchInput.value = '';
-        if (filterSelect) filterSelect.value = 'all';
+        // Standard: nur die noch nicht verknuepften. Zugewiesene Positionen
+        // sind erledigt und stehen sonst jedesmal wieder mit in der Liste.
+        if (filterSelect) filterSelect.value = 'unlinked';
 
         // Preview verstecken
         document.getElementById('cost-link-preview').style.display = 'none';
@@ -20937,6 +20860,10 @@ const App = {
         });
 
         document.getElementById('workspace-rechnungen-nur-zugewiesene').checked = false;
+        this.ZAHLUNGSART_SCHLUESSEL.forEach(z => {
+            const el = document.getElementById(`workspace-zahlungsart-${z}`);
+            if (el) el.checked = false;
+        });
 
         if (workspaceId) {
             title.textContent = 'Workspace bearbeiten';
@@ -20954,6 +20881,11 @@ const App = {
                 });
 
                 document.getElementById('workspace-rechnungen-nur-zugewiesene').checked = ws.rechnungen_nur_zugewiesene;
+                const arten = ws.zahlungsarten || [];
+                this.ZAHLUNGSART_SCHLUESSEL.forEach(z => {
+                    const el = document.getElementById(`workspace-zahlungsart-${z}`);
+                    if (el) el.checked = arten.includes(z);
+                });
             }
         } else {
             title.textContent = 'Neuer Workspace';
@@ -20994,6 +20926,9 @@ const App = {
             access_inventar: getRadioValue('workspace-access-inventar'),
             access_reporting: getRadioValue('workspace-access-reporting'),
             rechnungen_nur_zugewiesene: document.getElementById('workspace-rechnungen-nur-zugewiesene').checked,
+            // Zahlungsarten: wer mindestens eine hat, darf Rechnungen
+            // als bezahlt markieren - und nur mit diesen Arten.
+            zahlungsarten: this.ZAHLUNGSART_SCHLUESSEL.filter(z => document.getElementById(`workspace-zahlungsart-${z}`)?.checked),
             is_active: true
         };
 

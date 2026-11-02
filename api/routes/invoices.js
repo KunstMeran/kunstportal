@@ -1,7 +1,101 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql } = require('../middleware/auth');
+const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql,
+        ZAHLUNGSARTEN, erlaubteZahlungsarten } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
+
+// =====================================================================
+// Zahlungsart: wer darf eine Rechnung als bezahlt markieren?
+// =====================================================================
+//
+// Die Erlaubnis steht pro Workspace (workspaces.zahlungsarten) und
+// kommt ueber user_permissions in req.permissions. Admins duerfen alles
+// und alle vier Arten.
+//
+// Geprueft wird hier im Backend, nicht nur im Frontend: eine
+// Einschraenkung, die nur die Oberflaeche kennt, ist keine (siehe
+// "nur zugewiesene Rechnungen", 26.10.2026).
+//
+// Regeln:
+//   - zahlungsart ist einer der vier Schluessel oder null.
+//   - Wer eine zahlungsart schreibt, braucht gerade diese Art erlaubt.
+//   - Wer status/workflow_status auf 'bezahlt' setzt, braucht
+//     mindestens eine erlaubte Art - und muss die Art mitschicken.
+//   - Admins duerfen auch auf bezahlt setzen, ohne eine Art anzugeben;
+//     dann bleibt sie leer.
+//
+// Bestehendes Verhalten (paid_at, paid_by) bleibt unberuehrt - das
+// setzt weiterhin routes/datev.js.
+// =====================================================================
+
+/** Schreibt der Request eine Zahlungsart mit? */
+const zahlungsartImRequest = (data) =>
+    Object.prototype.hasOwnProperty.call(data || {}, 'zahlungsart');
+
+/** Der geschriebene Wert, normalisiert: '' und null werden zu null. */
+const gewuenschteZahlungsart = (data) => {
+    const wert = data.zahlungsart;
+    if (wert === null || wert === undefined || String(wert).trim() === '') return null;
+    return String(wert).trim().toLowerCase();
+};
+
+/**
+ * Prueft einen schreibenden Zugriff auf eine Rechnung.
+ *
+ * @param {object} req  Request, nach requirePermission
+ * @param {object} data req.body
+ * @returns {{status: number, error: string}|null} null = in Ordnung
+ */
+function pruefeZahlungsart(req, rohdaten) {
+    // Ein leerer oder kaputter Body faellt spaeter bei pruefeSpalten mit
+    // HTTP 400 auf; hier darf er nicht vorher einen Fehler werfen.
+    const data = rohdaten && typeof rohdaten === 'object' ? rohdaten : {};
+    const istAdmin = Boolean(req.permissions && req.permissions.is_admin);
+    const erlaubt = erlaubteZahlungsarten(req);
+    const art = zahlungsartImRequest(data) ? gewuenschteZahlungsart(data) : undefined;
+
+    // Ungueltiger Schluessel: schlechte Anfrage, keine Rechtefrage.
+    if (art !== undefined && art !== null && !ZAHLUNGSARTEN.includes(art)) {
+        return {
+            status: 400,
+            error: `Unbekannte Zahlungsart "${data.zahlungsart}". Erlaubt sind: ${ZAHLUNGSARTEN.join(', ')}.`
+        };
+    }
+
+    // Wird auf bezahlt gesetzt? status und workflow_status fuehren
+    // beide diesen Wert.
+    const aufBezahlt = data.status === 'bezahlt' || data.workflow_status === 'bezahlt';
+
+    if (istAdmin) return null;
+
+    if (art) {
+        if (!erlaubt.includes(art)) {
+            return {
+                status: 403,
+                error: `Die Zahlungsart "${art}" ist fuer dich nicht freigegeben.`
+            };
+        }
+    }
+
+    if (aufBezahlt) {
+        if (erlaubt.length === 0) {
+            return {
+                status: 403,
+                error: 'Du darfst Rechnungen nicht als bezahlt markieren. '
+                    + 'Dafuer muss in deinem Workspace mindestens eine Zahlungsart freigegeben sein.'
+            };
+        }
+        if (!art) {
+            return {
+                status: 403,
+                error: 'Zum Markieren als bezahlt ist eine Zahlungsart notwendig. '
+                    + `Erlaubt sind fuer dich: ${erlaubt.join(', ')}.`
+            };
+        }
+    }
+
+    return null;
+}
 
 // GET all invoices
 router.get('/', requireAuth, requirePermission('rechnungen', 'read'), async (req, res) => {
@@ -83,6 +177,13 @@ router.post('/', requireAuth, requirePermission('rechnungen', 'write'), async (r
     const pool = req.app.locals.pool;
     const data = req.body;
 
+    // Zahlungsart und "bezahlt" auch beim Anlegen pruefen - sonst waere
+    // die Pruefung beim Aendern umgehbar.
+    const verstoss = pruefeZahlungsart(req, data);
+    if (verstoss) {
+        return res.status(verstoss.status).json({ error: verstoss.error });
+    }
+
     try {
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
@@ -105,6 +206,11 @@ router.post('/', requireAuth, requirePermission('rechnungen', 'write'), async (r
 router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     const data = req.body;
+
+    const verstoss = pruefeZahlungsart(req, data);
+    if (verstoss) {
+        return res.status(verstoss.status).json({ error: verstoss.error });
+    }
 
     try {
         const roheSpalten = Object.keys(data);

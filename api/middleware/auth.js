@@ -1,3 +1,59 @@
+// =====================================================================
+// Zahlungsarten
+// =====================================================================
+//
+// Die vier Schluessel stehen so in der Datenbank
+// (database/migrations/20261102b_zahlungsarten.sql), in der API und im
+// Frontend. Reihenfolge = Anzeigereihenfolge in der Oberflaeche.
+//
+//   ueberweisung   Ueberweisung
+//   kreditkarte    Kreditkarte
+//   bar            Bar / Kassa
+//   sepa           SEPA-Lastschrift
+//
+// Wer eine Rechnung als bezahlt markieren darf und mit welchen Arten,
+// steht pro Workspace (workspaces.zahlungsarten) und wird in der Sicht
+// user_permissions als VEREINIGUNGSMENGE aller Workspaces des Benutzers
+// zusammengefasst. Admins (users.role = 'admin') duerfen immer alle
+// vier - das steht nicht in der Datenbank, sondern hier.
+// =====================================================================
+const ZAHLUNGSARTEN = ['ueberweisung', 'kreditkarte', 'bar', 'sepa'];
+
+/**
+ * Macht aus einem beliebigen Wert eine saubere Liste von
+ * Zahlungsart-Schluesseln: nur die vier bekannten, ohne Doppelte, in
+ * der Reihenfolge von ZAHLUNGSARTEN. Unbekanntes wird verworfen.
+ *
+ * Gebraucht an zwei Stellen: beim Lesen aus der Datenbank (dort kann
+ * NULL stehen) und beim Annehmen aus einem Request (dort kann alles
+ * stehen).
+ *
+ * @param {*} wert Array, einzelner Schluessel oder etwas anderes
+ * @returns {string[]}
+ */
+const normalisiereZahlungsarten = (wert) => {
+    const liste = Array.isArray(wert) ? wert : (wert ? [wert] : []);
+    const gewollt = new Set(liste.map((z) => String(z).trim().toLowerCase()));
+    return ZAHLUNGSARTEN.filter((z) => gewollt.has(z));
+};
+
+/**
+ * Welche Zahlungsarten darf dieser Benutzer verwenden?
+ *
+ * Admins alle vier, alle anderen die Vereinigungsmenge ihrer
+ * Workspaces. Leeres Array heisst: darf Rechnungen nicht als bezahlt
+ * markieren.
+ *
+ * @param {object} req Request, nach requirePermission
+ * @returns {string[]}
+ */
+const erlaubteZahlungsarten = (req) => {
+    if (req.permissions && req.permissions.is_admin) {
+        return [...ZAHLUNGSARTEN];
+    }
+    return normalisiereZahlungsarten(req.permissions && req.permissions.zahlungsarten);
+};
+
 // Authentication middleware
 const requireAuth = (req, res, next) => {
     if (!req.session || !req.session.user) {
@@ -30,7 +86,14 @@ const requirePermission = (module, level = 'read') => {
                     'SELECT * FROM user_permissions WHERE user_id = $1',
                     [userId]
                 );
-                req.permissions = { ...(permResult.rows[0] || {}), rechnungen_nur_zugewiesene: false, is_admin: true };
+                req.permissions = {
+                    ...(permResult.rows[0] || {}),
+                    rechnungen_nur_zugewiesene: false,
+                    is_admin: true,
+                    // Admins duerfen alle vier Zahlungsarten, unabhaengig
+                    // davon, was in ihren Workspaces angekreuzt ist.
+                    zahlungsarten: [...ZAHLUNGSARTEN]
+                };
                 return next();
             }
 
@@ -55,7 +118,12 @@ const requirePermission = (module, level = 'read') => {
                 return res.status(403).json({ error: 'Insufficient permissions' });
             }
 
-            req.permissions = permissions;
+            req.permissions = {
+                ...permissions,
+                // Nur bekannte Schluessel durchlassen; NULL aus der Sicht
+                // wird zum leeren Array.
+                zahlungsarten: normalisiereZahlungsarten(permissions.zahlungsarten)
+            };
             next();
         } catch (err) {
             console.error('Permission check error:', err);
@@ -127,5 +195,8 @@ module.exports = {
     requireAuth,
     requirePermission,
     nurZugewieseneRechnungen,
-    rechnungZugewiesenSql
+    rechnungZugewiesenSql,
+    ZAHLUNGSARTEN,
+    normalisiereZahlungsarten,
+    erlaubteZahlungsarten
 };

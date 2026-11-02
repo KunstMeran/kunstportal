@@ -215,7 +215,11 @@ test('jede Zeile der Kostentabelle hat so viele Spalten wie ihr Kopf', () => {
     // Genau das war am alten Renderer falsch: 8 Zellen pro Zeile in
     // einer Tabelle mit 14 Ueberschriften - die Werte standen unter
     // den falschen Spalten. Derselbe Fehler steckte in den drei
-    // Summenzeilen (colspan 12 + 1 + 2 = 15).
+    // Summenzeilen.
+    //
+    // Seit 02.11.2026 sind es 15 Spalten: die Rechnungskontrolle steckt
+    // in dieser Tabelle (Spalten "Kontrolle" und "Notiz" statt der
+    // frueheren Spalte "Bezahlt").
     //
     // Geprueft wird deshalb nicht eine einzelne Zahl, sondern die
     // Summe pro Zeile: colspan zaehlt mit seinem Wert, jede andere
@@ -226,7 +230,7 @@ test('jede Zeile der Kostentabelle hat so viele Spalten wie ihr Kopf', () => {
     const tabelle = html.slice(html.lastIndexOf('<table', html.indexOf('id="fp-costs-table"')),
         html.indexOf('id="fp-costs-table"'));
     const spalten = [...tabelle.matchAll(/<th[\s>]/g)].length;
-    assert.equal(spalten, 14, `Kopf hat ${spalten} Spalten - Test anpassen?`);
+    assert.equal(spalten, 15, `Kopf hat ${spalten} Spalten - Test anpassen?`);
 
     const start = appJs.indexOf('renderProjectCostsPage() {');
     assert.notEqual(start, -1, 'renderProjectCostsPage nicht gefunden');

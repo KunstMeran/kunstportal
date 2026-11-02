@@ -1,14 +1,41 @@
 const express = require("express");
 const router = express.Router();
-const { requireAuth, requirePermission } = require("../middleware/auth");
+const { requireAuth, requirePermission, normalisiereZahlungsarten } = require("../middleware/auth");
 const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
+
+// =====================================================================
+// Zahlungsarten eines Workspace
+// =====================================================================
+//
+// workspaces.zahlungsarten haelt die erlaubten Zahlungsarten
+// (Teilmenge von ueberweisung, kreditkarte, bar, sepa; leer = niemand
+// aus diesem Workspace darf Rechnungen als bezahlt markieren).
+//
+// Beim Lesen wird die Spalte immer als Array ausgeliefert - auch wenn
+// in der Datenbank NULL steht (Workspaces von vor der Migration, die
+// noch nicht eingespielt ist). Beim Schreiben werden nur die vier
+// bekannten Schluessel durchgelassen, Unbekanntes wird verworfen: der
+// CHECK in der Datenbank wuerde sonst mit HTTP 500 abbrechen.
+// =====================================================================
+
+/** Antwortzeile: zahlungsarten immer als Array von Schluesseln. */
+const mitZahlungsarten = (zeile) => (zeile
+    ? { ...zeile, zahlungsarten: normalisiereZahlungsarten(zeile.zahlungsarten) }
+    : zeile);
+
+/** Request-Daten: zahlungsarten auf die gueltigen Schluessel begrenzen. */
+const saubereDaten = (data) => (
+    Object.prototype.hasOwnProperty.call(data || {}, "zahlungsarten")
+        ? { ...data, zahlungsarten: normalisiereZahlungsarten(data.zahlungsarten) }
+        : data
+);
 
 // GET all workspaces
 router.get("/", requireAuth, requirePermission("konfiguration", "read"), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const result = await pool.query("SELECT * FROM workspaces ORDER BY name");
-        res.json(result.rows);
+        res.json(result.rows.map(mitZahlungsarten));
     } catch (err) {
         antworteFehler(res, err, 'GET workspaces/');
     }
@@ -22,7 +49,7 @@ router.get("/:id", requireAuth, requirePermission("konfiguration", "read"), asyn
         if (result.rows.length === 0) {
             return res.status(404).json({ error: "Workspace not found" });
         }
-        res.json(result.rows[0]);
+        res.json(mitZahlungsarten(result.rows[0]));
     } catch (err) {
         antworteFehler(res, err, 'GET workspaces/:id');
     }
@@ -31,7 +58,7 @@ router.get("/:id", requireAuth, requirePermission("konfiguration", "read"), asyn
 // POST create workspace
 router.post("/", requireAuth, requirePermission("konfiguration", "write"), async (req, res) => {
     const pool = req.app.locals.pool;
-    const data = req.body;
+    const data = saubereDaten(req.body);
     try {
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
@@ -44,7 +71,7 @@ router.post("/", requireAuth, requirePermission("konfiguration", "write"), async
             `INSERT INTO workspaces (${columns.map(quoteIdent).join(", ")}) VALUES (${placeholders.join(", ")}) RETURNING *`,
             values
         );
-        res.status(201).json(result.rows[0]);
+        res.status(201).json(mitZahlungsarten(result.rows[0]));
     } catch (err) {
         antworteFehler(res, err, 'POST workspaces/');
     }
@@ -53,7 +80,7 @@ router.post("/", requireAuth, requirePermission("konfiguration", "write"), async
 // PUT update workspace
 router.put("/:id", requireAuth, requirePermission("konfiguration", "write"), async (req, res) => {
     const pool = req.app.locals.pool;
-    const data = req.body;
+    const data = saubereDaten(req.body);
     try {
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
@@ -70,7 +97,7 @@ router.put("/:id", requireAuth, requirePermission("konfiguration", "write"), asy
         if (result.rows.length === 0) {
             return res.status(404).json({ error: "Workspace not found" });
         }
-        res.json(result.rows[0]);
+        res.json(mitZahlungsarten(result.rows[0]));
     } catch (err) {
         antworteFehler(res, err, 'PUT workspaces/:id');
     }
@@ -132,7 +159,7 @@ router.get("/permissions/:userId", requireAuth, requirePermission("konfiguration
         if (result.rows.length === 0) {
             return res.status(404).json({ error: "User permissions not found" });
         }
-        res.json(result.rows[0]);
+        res.json(mitZahlungsarten(result.rows[0]));
     } catch (err) {
         antworteFehler(res, err, 'GET workspaces/permissions/:userId');
     }

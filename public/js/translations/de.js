@@ -722,7 +722,15 @@ const translations_de = {
     },
 
     // Modals - Common
+    payment: {
+        transfer: "Überweisung",
+        card: "Kreditkarte",
+        cash: "Bar / Kassa",
+        sepa: "SEPA-Lastschrift"
+    },
     modals: {
+        paymentMethods: "Zahlungsarten: darf als bezahlt markieren mit",
+        paymentMethodsHint: "Ohne Haken darf dieser Workspace keine Rechnung auf bezahlt setzen.",
         budgetReason: "Grund der Änderung",
         budgetReasonPlaceholder: "z.B. Mehrkosten Transport, Zusage Stiftung Sparkasse",
         budgetReasonHint: "Wird im Budget-Protokoll des Projekts festgehalten",
@@ -1228,6 +1236,7 @@ const translations_de = {
         source: "Quelle",
         costType: "Kostentyp",
         invoiceControl: "Rechnungskontrolle",
+        control: "Kontrolle",
         filterStatus: "Status filtern",
         newToCheck: "Neu (zu kontrollieren)",
         datevPdfHint: "Hier werden nur DATEV-Buchungen mit verknüpften PDFs angezeigt. Status-Änderungen und Notizen sind mit der Rechnungen-Seite synchronisiert.",

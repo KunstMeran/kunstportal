@@ -722,7 +722,15 @@ const translations_en = {
     },
 
     // Modals - Common
+    payment: {
+        transfer: "Bank transfer",
+        card: "Credit card",
+        cash: "Cash",
+        sepa: "SEPA direct debit"
+    },
     modals: {
+        paymentMethods: "Payment methods: may mark as paid using",
+        paymentMethodsHint: "Without a tick this workspace cannot mark invoices as paid.",
         budgetReason: "Reason for change",
         budgetReasonPlaceholder: "e.g. additional transport costs, grant approved",
         budgetReasonHint: "Recorded in the project budget log",
@@ -1228,6 +1236,7 @@ const translations_en = {
         source: "Source",
         costType: "Cost Type",
         invoiceControl: "Invoice Control",
+        control: "Control",
         filterStatus: "Filter Status",
         newToCheck: "New (to check)",
         datevPdfHint: "Only DATEV bookings with linked PDFs are displayed here. Status changes and notes are synchronized with the invoices page.",

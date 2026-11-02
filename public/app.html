@@ -3680,6 +3680,11 @@
                     <div class="card fp-kosten">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectDetails.costs">Kosten</h3>
+                            <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
+                                <span class="badge" style="background: #e0e0e0; color: #616161;" id="fp-rechnungen-neu-badge" title="Rechnungen, die noch zu kontrollieren sind">0 Neu (zu kontrollieren)</span>
+                                <span class="badge" style="background: #fff3e0; color: #e65100;" id="fp-rechnungen-kontrolliert-badge" title="kontrolliert, noch nicht bezahlt">0 Kontrolliert</span>
+                                <span class="badge" style="background: #e8f5e9; color: #2e7d32;" id="fp-rechnungen-bezahlt-badge">0 Bezahlt</span>
+                            </div>
                             <div style="display: flex; gap: 0.5rem;">
                                 <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" title="Geplante mit IST-Kosten verknüpfen">
                                     Verknüpfen
@@ -3714,6 +3719,15 @@
                                     <option value="provisorisch" data-i18n="projectDetails.provisional">Provisorisch</option>
                                 </select>
                             </div>
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="projectDetails.control">Kontrolle</label>
+                                <select id="fp-filter-kontrolle" class="form-control" onchange="App.filterProjectCosts()" title="Nur Rechnungen mit diesem Stand">
+                                    <option value="" data-i18n="forms.allStatus">Alle Status</option>
+                                    <option value="neu" data-i18n="projectDetails.newToCheck">Neu (zu kontrollieren)</option>
+                                    <option value="kontrolliert" data-i18n="status.checked">Kontrolliert</option>
+                                    <option value="bezahlt" data-i18n="status.paid">Bezahlt</option>
+                                </select>
+                            </div>
                         </div>
                         <!-- Massenbearbeitung -->
                         <div id="fp-mass-edit-bar" style="display: none; padding: 0.75rem; background: #e3f2fd; border-radius: 6px; margin-bottom: 1rem;">
@@ -3740,7 +3754,8 @@
                                         <th style="cursor: pointer;" onclick="App.sortProjectCosts('kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-sort-kostentyp"></span></th>
                                         <th style="cursor: pointer;" onclick="App.sortProjectCosts('typ')"><span data-i18n="forms.status">Status</span> <span id="fp-sort-typ"></span></th>
                                         <th style="cursor: pointer;" onclick="App.sortProjectCosts('verknuepft')">Verknüpft <span id="fp-sort-verknuepft"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')"><span data-i18n="status.paid">Bezahlt</span> <span id="fp-sort-bezahlt"></span></th>
+                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
+                                        <th data-i18n="forms.notes">Notiz</th>
                                         <th style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
                                         <th style="font-size: 0.75rem;">Bearbeiter</th>
                                         <th data-i18n="table.actions">Aktionen</th>
@@ -3762,50 +3777,6 @@
                             </div>
                             <div id="fp-costs-pagination-info" style="font-size: 0.875rem; color: #666;"></div>
                             <div id="fp-costs-pagination-buttons" style="display: flex; gap: 0.25rem;"></div>
-                        </div>
-                    </div>
-
-                    <!-- Rechnungskontrolle für dieses Projekt -->
-                    <div class="card fp-rechnung">
-                        <div class="card-header">
-                            <h3 class="card-title" data-i18n="projectDetails.invoiceControl">Rechnungskontrolle</h3>
-                            <div style="display: flex; gap: 0.5rem; align-items: center;">
-                                <span class="badge" style="background: #e0e0e0; color: #616161;" id="fp-rechnungen-neu-badge">0 Neu (zu kontrollieren)</span>
-                                <span class="badge" style="background: #fff3e0; color: #e65100;" id="fp-rechnungen-kontrolliert-badge">0 Kontrolliert</span>
-                                <span class="badge" style="background: #e8f5e9; color: #2e7d32;" id="fp-rechnungen-bezahlt-badge">0 Bezahlt</span>
-                            </div>
-                        </div>
-                        <div class="filter-row" style="flex-wrap: wrap; padding: 0.75rem;">
-                            <div class="form-group" style="flex: 1; min-width: 150px;">
-                                <label class="form-label" data-i18n="projectDetails.filterStatus">Status filtern</label>
-                                <select id="fp-rechnungen-status-filter" class="form-control" onchange="App.filterProjectRechnungen()">
-                                    <option value="" data-i18n="forms.allStatus">Alle Status</option>
-                                    <option value="neu" data-i18n="projectDetails.newToCheck">Neu (zu kontrollieren)</option>
-                                    <option value="kontrolliert" data-i18n="status.checked">Kontrolliert</option>
-                                    <option value="bezahlt" data-i18n="status.paid">Bezahlt</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="table-container">
-                            <table>
-                                <thead>
-                                    <tr>
-                                        <th data-i18n="forms.date">Datum</th>
-                                        <th data-i18n="forms.supplier">Lieferant</th>
-                                        <th data-i18n="invoices.invoiceNumber">Rechnungs-Nr.</th>
-                                        <th style="text-align: right;" data-i18n="forms.amount">Betrag</th>
-                                        <th data-i18n="forms.status">Status</th>
-                                        <th data-i18n="forms.notes">Notiz</th>
-                                        <th data-i18n="table.actions">Aktionen</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="fp-rechnungen-table">
-                                    <!-- Wird dynamisch geladen -->
-                                </tbody>
-                            </table>
-                        </div>
-                        <div style="padding: 0.75rem; font-size: 0.75rem; color: #666; background: #fafafa; border-top: 1px solid #e0e0e0;" data-i18n="projectDetails.datevPdfHint">
-                            Hier werden nur DATEV-Buchungen mit verknüpften PDFs angezeigt. Status-Änderungen und Notizen sind mit der Rechnungen-Seite synchronisiert.
                         </div>
                     </div>
 
@@ -5343,6 +5314,37 @@
         </div>
     </div>
 
+    <!-- ==================== DIALOG: Rechnung als bezahlt ==================== -->
+    <!-- Zahldatum und Zahlungsart in einem Schritt. Welche Arten zur
+         Auswahl stehen, haengt am Workspace: Admins alle vier, sonst
+         die dort angekreuzten. -->
+    <div id="bezahlt-dialog" class="modal-overlay">
+        <div class="modal" style="max-width: 440px;">
+            <div class="modal-header">
+                <div>
+                    <h2 style="margin: 0;">Als bezahlt markieren</h2>
+                    <small style="color: #666;"><span id="bezahlt-dialog-titel"></span> <span id="bezahlt-dialog-betrag" style="font-weight: 600;"></span></small>
+                </div>
+                <button type="button" class="modal-close" onclick="App.hideModal('bezahlt-dialog')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label" data-i18n="modals.paymentDate">Zahldatum</label>
+                    <input type="date" id="bezahlt-dialog-datum" class="form-control">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" data-i18n="modals.paymentMethod">Zahlungsart</label>
+                    <select id="bezahlt-dialog-art" class="form-control"></select>
+                    <small id="bezahlt-dialog-hinweis" style="color: #888;"></small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('bezahlt-dialog')" data-i18n="actions.cancel">Abbrechen</button>
+                <button type="button" class="btn btn-primary" onclick="App.bestaetigeBezahlt()" data-i18n="actions.save">Speichern</button>
+            </div>
+        </div>
+    </div>
+
     <!-- ==================== MODAL: Bücher – Eintrag ==================== -->
     <!-- Der Inhalt wird aus den Spalten der Excel erzeugt (App.showBuecherForm),
          weil beide Bücher-Listen zusammen 37 Felder haben und jede Änderung
@@ -5907,6 +5909,20 @@
                             <input type="checkbox" id="workspace-rechnungen-nur-zugewiesene" style="width: 16px; height: 16px;">
                             <span data-i18n="modals.showOnlyAssignedInvoices">Bewegungen: Nur zugewiesene anzeigen</span>
                         </label>
+
+                    <!-- Zahlungsarten: wer mindestens eine angekreuzt hat,
+                         darf Rechnungen als bezahlt markieren - und zwar
+                         nur mit diesen Arten. Admins duerfen immer alle. -->
+                    <div style="margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #eee;">
+                        <label class="form-label" data-i18n="modals.paymentMethods">Zahlungsarten: darf als bezahlt markieren mit</label>
+                        <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.4rem;">
+                            <label style="display: flex; align-items: center; gap: 0.35rem; font-weight: normal;"><input type="checkbox" id="workspace-zahlungsart-ueberweisung" style="width: auto;"> <span data-i18n="payment.transfer">Überweisung</span></label>
+                            <label style="display: flex; align-items: center; gap: 0.35rem; font-weight: normal;"><input type="checkbox" id="workspace-zahlungsart-kreditkarte" style="width: auto;"> <span data-i18n="payment.card">Kreditkarte</span></label>
+                            <label style="display: flex; align-items: center; gap: 0.35rem; font-weight: normal;"><input type="checkbox" id="workspace-zahlungsart-bar" style="width: auto;"> <span data-i18n="payment.cash">Bar / Kassa</span></label>
+                            <label style="display: flex; align-items: center; gap: 0.35rem; font-weight: normal;"><input type="checkbox" id="workspace-zahlungsart-sepa" style="width: auto;"> <span data-i18n="payment.sepa">SEPA-Lastschrift</span></label>
+                        </div>
+                        <small style="color: #888;" data-i18n="modals.paymentMethodsHint">Ohne Haken darf dieser Workspace keine Rechnung auf bezahlt setzen.</small>
+                    </div>
                     </div>
                 </div>
                 <div class="modal-footer" style="flex-shrink: 0; padding: 1rem; border-top: 1px solid #eee; background: #fff;">
@@ -7509,8 +7525,8 @@
                     <div class="form-group" style="margin-bottom: 0;">
                         <label class="form-label">Filter</label>
                         <select id="cost-link-filter" class="form-control" onchange="App.filterCostLinkLists()">
+                            <option value="unlinked" selected>Nur nicht verknüpfte</option>
                             <option value="all">Alle anzeigen</option>
-                            <option value="unlinked">Nur nicht verknüpfte</option>
                             <option value="linked">Nur verknüpfte</option>
                         </select>
                     </div>

@@ -722,7 +722,15 @@ const translations_it = {
     },
 
     // Modals - Common
+    payment: {
+        transfer: "Bonifico",
+        card: "Carta di credito",
+        cash: "Contanti / Cassa",
+        sepa: "Addebito SEPA"
+    },
     modals: {
+        paymentMethods: "Modalità di pagamento: può segnare come pagato con",
+        paymentMethodsHint: "Senza spunta questo workspace non può segnare fatture come pagate.",
         budgetReason: "Motivo della modifica",
         budgetReasonPlaceholder: "es. maggiori costi di trasporto, contributo approvato",
         budgetReasonHint: "Registrato nel protocollo budget del progetto",
@@ -1228,6 +1236,7 @@ const translations_it = {
         source: "Fonte",
         costType: "Tipo di Costo",
         invoiceControl: "Controllo Fatture",
+        control: "Controllo",
         filterStatus: "Filtra Stato",
         newToCheck: "Nuovo (da controllare)",
         datevPdfHint: "Qui vengono visualizzate solo le registrazioni DATEV con PDF collegati. Modifiche di stato e note sono sincronizzate con la pagina fatture.",

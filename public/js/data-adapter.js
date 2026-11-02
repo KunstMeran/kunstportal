@@ -266,6 +266,7 @@ const SupabaseDataAdapter = {
         DataManager.hasReadAccess = this.hasReadAccess.bind(this);
         DataManager.hasWriteAccess = this.hasWriteAccess.bind(this);
         DataManager.hasDeleteAccess = this.hasDeleteAccess.bind(this);
+        DataManager.getZahlungsarten = this.getZahlungsarten.bind(this);
 
         // Cache für Berechtigungen
         this.permissionsCache = null;
@@ -3048,6 +3049,9 @@ const SupabaseDataAdapter = {
                 access_inventar: perms.inventar || 'delete',
                 access_reporting: perms.reporting || 'delete',
                 rechnungen_nur_zugewiesene: false,
+                // Zahlungsarten, mit denen diese Person eine Rechnung auf
+                // bezahlt setzen darf (Vereinigung ihrer Workspaces).
+                zahlungsarten: Array.isArray(perms.zahlungsarten) ? perms.zahlungsarten : [],
                 isWorkspaceAdmin: session.user_type === 'Admin'
             };
 
@@ -3083,6 +3087,19 @@ const SupabaseDataAdapter = {
      * @param {string} permissionKey - z.B. 'access_dashboard'
      * @returns {boolean}
      */
+    /**
+     * Zahlungsarten, mit denen diese Person eine Rechnung auf bezahlt
+     * setzen darf. Ist der Cache noch leer, werden alle angeboten - die
+     * API entscheidet ohnehin selbst und weist Unerlaubtes zurueck
+     * (gleiche Linie wie hasWriteAccess).
+     */
+    getZahlungsarten() {
+        const alle = ['ueberweisung', 'kreditkarte', 'bar', 'sepa'];
+        const perms = this.permissionsCache;
+        if (!perms || !Array.isArray(perms.zahlungsarten)) return alle;
+        return perms.zahlungsarten.filter(z => alle.includes(z));
+    },
+
     hasWriteAccess(permissionKey) {
         const perms = this.permissionsCache;
         if (!perms) return true; // Fallback: Vollzugriff wenn Cache leer
@@ -3155,6 +3172,7 @@ const SupabaseDataAdapter = {
             access_inventar: 'delete',
             access_reporting: 'delete',
             rechnungen_nur_zugewiesene: false,
+            zahlungsarten: ['ueberweisung', 'kreditkarte', 'bar', 'sepa'],
             isWorkspaceAdmin: true
         };
     },

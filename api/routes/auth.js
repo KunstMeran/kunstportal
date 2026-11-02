@@ -29,6 +29,7 @@ const express = require('express');
 const rateLimit = require('express-rate-limit');
 const router = express.Router();
 const { verifyIdToken, identityFromClaims } = require('../middleware/entra-token');
+const { ZAHLUNGSARTEN, normalisiereZahlungsarten } = require('../middleware/auth');
 
 // Strengeres Limit als der globale Limiter in server.js:
 // 20 Login-Versuche pro IP und 15 Minuten. Erfolgreiche Logins zaehlen
@@ -128,6 +129,19 @@ router.post('/login', loginLimiter, async (req, res) => {
         // Admins bekommen in der Oberflaeche Vollzugriff.
         // Der Server prueft das unabhaengig davon erneut
         // (middleware/auth.js liest die Rolle frisch aus der DB).
+        // Erlaubte Zahlungsarten fuer die Oberflaeche. Das Frontend liest
+        // daraus, welche Arten es anbieten darf und was es vorauswaehlt
+        // (Admin -> ueberweisung, alle anderen -> kreditkarte). Der
+        // Server prueft es beim Schreiben unabhaengig davon erneut
+        // (routes/invoices.js).
+        //
+        // Admins bekommen alle vier, alle anderen die Vereinigungsmenge
+        // ihrer Workspaces aus user_permissions.zahlungsarten. Leeres
+        // Array heisst: darf Rechnungen nicht als bezahlt markieren.
+        const zahlungsarten = user.role === 'admin'
+            ? [...ZAHLUNGSARTEN]
+            : normalisiereZahlungsarten(permResult.rows[0] && permResult.rows[0].zahlungsarten);
+
         const sessionUser = {
             id: user.id,
             email: user.email,
@@ -141,9 +155,16 @@ router.post('/login', loginLimiter, async (req, res) => {
                     access_dashboard: 'delete', access_projekte: 'delete', access_rechnungen: 'delete',
                     access_bewegungen: 'delete', access_lieferanten: 'delete', access_mitglieder: 'delete',
                     access_einnahmen: 'delete', access_konfiguration: 'delete', access_inventar: 'delete',
-                    access_reporting: 'delete', rechnungen_nur_zugewiesene: false, is_admin: true
+                    access_reporting: 'delete', rechnungen_nur_zugewiesene: false, is_admin: true,
+                    zahlungsarten
                   }
-                : (permResult.rows[0] || null)
+                : (permResult.rows[0]
+                    ? { ...permResult.rows[0], zahlungsarten }
+                    : null),
+            // Zusaetzlich flach, damit das Frontend die Auswahl auch bei
+            // einem Benutzer ohne Workspace (permissions = null) bauen
+            // kann - dann steht hier ein leeres Array.
+            zahlungsarten
         };
 
         // 4) Session-ID erneuern (Session Fixation), dann Benutzer setzen
