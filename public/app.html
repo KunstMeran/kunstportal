@@ -357,6 +357,9 @@
         table.shop-liste tr.shop-gruppe:hover td { background: #faf9f7; }
         .shop-gruppe-name { font-weight: 600; margin-right: 10px; }
         tr.shop-gruppe .shop-leise { display: inline; margin: 0; }
+        .kom-vorschau .shop-leise { display: inline; margin: 0 0 0 4px; }
+        #buecher-form-body .form-row { gap: 10px 14px; }
+        #buecher-form-body textarea.form-control { min-height: 60px; }
 
         /* ===== Shop-Listen: Excel-Ansicht (Kommission) ===== */
         .kom-tabelle-wrap { overflow: auto; max-height: 75vh; border-top: 1px solid #e5e5e5; }
@@ -390,6 +393,7 @@
         .kom-aktionen > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         table.kom-tabelle .bes-notiz { margin-top: 4px; padding-top: 3px; border-top: 1px dashed #ccc; color: #666; font-size: 11.5px; font-style: italic; }
         #besitz-form-modal .kom-regeln-grid { grid-template-columns: auto 1fr auto; }
+        #buecher-form-modal .kom-regeln-grid { grid-template-columns: auto 1fr auto auto; }
 
         /* Masken Kommission/Besitz scrollen.
            Die .modal ist flex-column mit max-height und overflow:hidden,
@@ -397,14 +401,16 @@
            bekam .modal-body kein flex:1 und der untere Teil der Maske
            (Fotos, Aktionen) wurde abgeschnitten statt scrollbar. */
         #kommission-form-modal .modal > form,
-        #besitz-form-modal .modal > form {
+        #besitz-form-modal .modal > form,
+        #buecher-form-modal .modal > form {
             display: flex;
             flex-direction: column;
             flex: 1 1 auto;
             min-height: 0;
         }
         #kommission-form-modal .modal-body,
-        #besitz-form-modal .modal-body {
+        #besitz-form-modal .modal-body,
+        #buecher-form-modal .modal-body {
             flex: 1 1 auto;
             min-height: 0;
             overflow-y: auto;
@@ -413,9 +419,11 @@
         #kommission-form-modal .modal-header,
         #besitz-form-modal .modal-header,
         #kommission-form-modal .modal-footer,
-        #besitz-form-modal .modal-footer { flex: 0 0 auto; }
+        #besitz-form-modal .modal-footer,
+        #buecher-form-modal .modal-header,
+        #buecher-form-modal .modal-footer { flex: 0 0 auto; }
         @media (max-width: 700px) {
-            #kommission-form-modal .modal, #besitz-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; height: 100%; max-height: 100%; border-radius: 0; margin: 0; }
+            #kommission-form-modal .modal, #besitz-form-modal .modal, #buecher-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; height: 100%; max-height: 100%; border-radius: 0; margin: 0; }
             .kom-regeln-grid { grid-template-columns: 1fr 1fr; }
             .kom-tabelle-wrap { max-height: none; }
         }
@@ -1709,6 +1717,8 @@
                 <div class="tabs" id="shop-tabs">
                     <div class="tab active" data-tab="shop-kommission">Kommission</div>
                     <div class="tab" data-tab="shop-besitz">Besitz</div>
+                    <div class="tab" data-tab="shop-buecher-kommission">Bücher Kommission</div>
+                    <div class="tab" data-tab="shop-buecher-besitz">Bücher Besitz</div>
                     <div class="tab" data-tab="shop-inventar" data-i18n="shop.inventory">Inventar</div>
                     <div class="tab" data-tab="shop-verkaeufe" data-i18n="shop.sales">Verkäufe</div>
                     <div class="tab" data-tab="shop-einkaeufe" data-i18n="shop.purchases">Einkäufe</div>
@@ -1764,6 +1774,56 @@
                             <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen · Zahlenfelder rechnen wie in der Excel (z.B. <code>=5+10</code>) · Excel-Export: was der Filter zeigt</span>
                             <span id="bes-zaehler" style="flex-basis: 100%;"></span>
                             <span style="flex-basis: 100%; color: #888;">Berechnung wie in der Excel: Depot <code>F = D − E</code> (Stückzahl − verkauft) · Einkauf <code>Totale EP I = D × H</code> · Verkauf <code>Totale VP K = J × E</code> · Warenwert im Depot <code>L = F × H</code> · fest eingetippte Werte haben Vorrang</span>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- Tab: Bücher auf Kommission (Nachbau der Excel-Liste) -->
+                <div id="tab-shop-buecher-kommission" class="tab-content">
+                    <div class="card">
+                        <div class="card-header" style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center;">
+                            <h3 class="card-title">Bücher auf Kommission</h3>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                <input type="search" id="bkom-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBuecher('buecher-kommission')">
+                                <select id="bkom-filter-fornitore" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBuecher('buecher-kommission')"></select>
+                                <select id="bkom-filter-ausstellung" class="form-control" style="width: auto;" onchange="App.renderShopBuecher('buecher-kommission')"></select>
+                                <button class="btn btn-outline btn-sm" onclick="App.exportShopBuecher('buecher-kommission')">Excel-Export</button>
+                                <button class="btn btn-primary btn-sm" id="bkom-neu-btn" onclick="App.showBuecherForm('buecher-kommission')">+ Neue Zeile</button>
+                            </div>
+                        </div>
+                        <div id="bkom-blaetter" style="display: flex; gap: 0.4rem; flex-wrap: wrap; padding: 0 1rem 0.75rem;"></div>
+                        <div class="kom-tabelle-wrap">
+                            <table id="bkom-tabelle" class="shop-liste"></table>
+                        </div>
+                        <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                            <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen · Zahlenfelder rechnen wie in der Excel (z.B. <code>=3+2</code>) · Excel-Export: was der Filter zeigt</span>
+                            <span id="bkom-zaehler" style="flex-basis: 100%;"></span>
+                            <span style="flex-basis: 100%; color: #888;">Berechnung wie in der Excel: Depot <code>H = F − G</code> (geliefert − verkauft) · Einkauf <code>Totale EP J = I × G</code> · Verkauf <code>Totale VP M = L × G</code> · fest eingetippte Werte haben Vorrang</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab: Bücher im Besitz (Nachbau der Excel-Liste) -->
+                <div id="tab-shop-buecher-besitz" class="tab-content">
+                    <div class="card">
+                        <div class="card-header" style="display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: space-between; align-items: center;">
+                            <h3 class="card-title">Bücher im Besitz</h3>
+                            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+                                <input type="search" id="bbes-suche" class="form-control" placeholder="Suchen…" style="width: 170px;" oninput="App.renderShopBuecher('buecher-besitz')">
+                                <select id="bbes-filter-gruppe" class="form-control" style="width: auto; max-width: 220px;" onchange="App.renderShopBuecher('buecher-besitz')"></select>
+                                <select id="bbes-filter-verlag" class="form-control" style="width: auto; max-width: 200px;" onchange="App.renderShopBuecher('buecher-besitz')"></select>
+                                <button class="btn btn-outline btn-sm" onclick="App.exportShopBuecher('buecher-besitz')">Excel-Export</button>
+                                <button class="btn btn-primary btn-sm" id="bbes-neu-btn" onclick="App.showBuecherForm('buecher-besitz')">+ Neue Zeile</button>
+                            </div>
+                        </div>
+                        <div class="kom-tabelle-wrap">
+                            <table id="bbes-tabelle" class="shop-liste"></table>
+                        </div>
+                        <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
+                            <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen · Zahlenfelder rechnen wie in der Excel (z.B. <code>=5+10</code>) · Excel-Export: was der Filter zeigt</span>
+                            <span id="bbes-zaehler" style="flex-basis: 100%;"></span>
+                            <span style="flex-basis: 100%; color: #888;">Berechnung wie in der Excel: Depot <code>I = G − H − J</code> (geliefert − verkauft − ausgeschieden) · Einkauf <code>Totale EP O = M × G</code> · Verkauf <code>Totale VP P = H × N</code> · fest eingetippte Werte haben Vorrang</span>
                         </div>
                     </div>
                 </div>
@@ -5274,6 +5334,30 @@
                     <button type="button" class="btn btn-outline btn-sm" id="kom-loeschen-btn" style="color: #e74c3c; margin-right: auto;" onclick="App.loescheKommission()">Löschen</button>
                     <button type="button" class="btn btn-outline" onclick="App.hideModal('kommission-form-modal')">Abbrechen</button>
                     <button type="submit" class="btn btn-primary" id="kom-speichern-btn">Speichern</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL: Bücher – Eintrag ==================== -->
+    <!-- Der Inhalt wird aus den Spalten der Excel erzeugt (App.showBuecherForm),
+         weil beide Bücher-Listen zusammen 37 Felder haben und jede Änderung
+         an den Spalten sonst zweimal nachgezogen werden müsste. -->
+    <div id="buecher-form-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 920px;">
+            <form onsubmit="App.saveBuecherForm(event)" oninput="App.aktualisiereBuecherVorschau()" onchange="App.aktualisiereBuecherVorschau()">
+                <div class="modal-header">
+                    <div>
+                        <h2 id="buecher-form-titel" style="margin: 0;">Eintrag</h2>
+                        <small id="buecher-form-herkunft" style="color: #666;"></small>
+                    </div>
+                    <button type="button" class="modal-close" onclick="App.hideModal('buecher-form-modal')">&times;</button>
+                </div>
+                <div class="modal-body" id="buecher-form-body"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline btn-sm" id="buecher-loeschen-btn" style="color: #e74c3c; margin-right: auto;" onclick="App.loescheBuecher()">Löschen</button>
+                    <button type="button" class="btn btn-outline" onclick="App.hideModal('buecher-form-modal')">Abbrechen</button>
+                    <button type="submit" class="btn btn-primary" id="buecher-speichern-btn">Speichern</button>
                 </div>
             </form>
         </div>

@@ -310,7 +310,11 @@ input[type="search"] {
         // Der Listenname nur, wenn er nicht ohnehin im Zusatz steckt:
         // bei Kommission heisst das Blatt "2026 Bestand auf Kommission",
         // sonst stuende "Kommission" zweimal in derselben Zeile.
-        var listenName = eintrag.liste === 'besitz' ? 'Besitz' : 'Kommission';
+        var LISTEN_NAMEN = {
+            kommission: 'Kommission', besitz: 'Besitz',
+            buecher_kommission: 'Bücher Kommission', buecher_besitz: 'Bücher Besitz'
+        };
+        var listenName = LISTEN_NAMEN[eintrag.liste] || 'Kommission';
         var zusatz = eintrag.zusatz || '';
         var teile = [eintrag.person, zusatz];
         if (zusatz.toLowerCase().indexOf(listenName.toLowerCase()) === -1) { teile.push(listenName); }

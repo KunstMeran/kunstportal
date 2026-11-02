@@ -61,6 +61,8 @@ const translations_en = {
         shopLists: "Shop lists",
         listKommission: "Consignment",
         listBesitz: "Owned",
+        listBuecherKommission: "Books on consignment",
+        listBuecherBesitz: "Books owned",
         col: {
             supplier: "Supplier",
             document: "Document no.",

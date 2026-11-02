@@ -61,6 +61,8 @@ const translations_it = {
         shopLists: "Liste Shop",
         listKommission: "Conto vendita",
         listBesitz: "Proprietà",
+        listBuecherKommission: "Libri in conto vendita",
+        listBuecherBesitz: "Libri di proprietà",
         col: {
             supplier: "Fornitore",
             document: "N. documento",

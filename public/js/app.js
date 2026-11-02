@@ -21688,14 +21688,20 @@ const App = {
         }
     },
 
-    // Lightbox für Kommission und Besitz (liste = 'kommission' | 'besitz')
+    // Lightbox fuer alle vier Shop-Listen
+    // (liste = 'kommission' | 'besitz' | 'buecher-kommission' | 'buecher-besitz')
+    komListenDaten: function(liste) {
+        if (liste === 'besitz') return this.besDaten;
+        if (this.buDaten[liste]) return this.buDaten[liste];
+        return this.komDaten;
+    },
+
     komLightboxEintrag: function() {
-        const daten = this.komLightbox.liste === 'besitz' ? this.besDaten : this.komDaten;
-        return daten.find(x => x.id === this.komLightbox.id);
+        return this.komListenDaten(this.komLightbox.liste).find(x => x.id === this.komLightbox.id);
     },
 
     zeigeKommissionFoto: function(id, index, liste = 'kommission') {
-        const z = (liste === 'besitz' ? this.besDaten : this.komDaten).find(x => x.id === id);
+        const z = this.komListenDaten(liste).find(x => x.id === id);
         if (!z || !(z.fotos || []).length) return;
         this.komLightbox = { id, index: Math.min(index, z.fotos.length - 1), liste };
         this.renderKommissionLightbox();
@@ -21711,12 +21717,16 @@ const App = {
 
     renderKommissionLightbox: function() {
         const z = this.komLightboxEintrag();
+        const liste = this.komLightbox.liste;
         const f = z.fotos[this.komLightbox.index];
-        document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || ''} – Foto ${this.komLightbox.index + 1} von ${z.fotos.length}`;
+        // Buecher heissen "titel", Kunsthandwerk "objekt"
+        document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || z.titel || ''} – Foto ${this.komLightbox.index + 1} von ${z.fotos.length}`;
         document.getElementById('kom-lightbox-bild').src = this.komFotoUrl(f.pfad);
         document.getElementById('kom-lightbox-loeschen').classList.toggle('hidden', !this.komKannSchreiben());
-        document.getElementById('kom-lightbox-loeschen').onclick = () => (this.komLightbox.liste === 'besitz'
-            ? this.loescheBesitzFoto(z.id, f.id) : this.loescheKommissionFoto(z.id, f.id));
+        document.getElementById('kom-lightbox-loeschen').onclick = () => {
+            if (this.buDaten[liste]) return this.loescheBuecherFoto(liste, z.id, f.id);
+            return liste === 'besitz' ? this.loescheBesitzFoto(z.id, f.id) : this.loescheKommissionFoto(z.id, f.id);
+        };
         document.getElementById('kom-lightbox-nav').classList.toggle('hidden', z.fotos.length < 2);
     },
 
@@ -22293,6 +22303,611 @@ const App = {
     },
 
     // ==========================================
+    // SHOP-LISTEN: BÜCHER (auf Kommission / im Besitz)
+    // Nachbau der zwei Excel-Listen. Beide Listen teilen sich hier
+    // einen Satz Funktionen: sie unterscheiden sich nur in Spalten,
+    // Rechenregeln und Filtern, nicht in der Bedienung. Das Gegenteil
+    // – zweimal dasselbe mit anderem Präfix – steht schon bei
+    // Kommission und Besitz und ist beim Ändern doppelte Arbeit.
+    // Spalten und Rechenregeln: js/shop-listen.js
+    // ==========================================
+
+    BUECHER: {
+        'buecher-kommission': {
+            api: 'buecher-kommission',
+            fotoListe: 'buecher_kommission',
+            titel: 'Bücher auf Kommission',
+            datei: 'Buecher auf Kommission',
+            spalten: () => ShopListen.BUECHER_KOMMISSION_SPALTEN,
+            blaetter: () => ShopListen.BUECHER_KOMMISSION_BLAETTER,
+            berechne: (z) => ShopListen.berechneBuecherKommission(z),
+            regelText: (z, col) => ShopListen.regelTextBuecherKommission(z, col),
+            gruppeFeld: null,
+            uebersicht: [
+                { titel: 'Titel', typ: 'haupt', haupt: 'titel', zusatz: ['autor', 'verlag', 'info'] },
+                { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von geliefert (H = F − G)',
+                  zelle: (b, z, S) => (b.F ? `<strong>${S.format(b.H, 'allgemein')}</strong> <span class="shop-leise">von ${S.format(b.F, 'allgemein')}</span>` : S.format(b.H, 'allgemein')) },
+                { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte G)',
+                  zelle: (b, z, S) => (b.G ? `<strong>${S.format(b.G, 'allgemein')}</strong>` : '<span class="shop-leise">0</span>') },
+                { titel: 'Einkauf/St.', klasse: 'zahl', hinweis: 'Einkaufspreis pro Stück (Spalte I)', zelle: (b, z, S) => S.format(b.I, 'eur2') },
+                { titel: 'Totale EP', klasse: 'zahl', hinweis: 'Einkauf: Einkaufspreis × verkaufte Stück (J = I × G)', zelle: (b, z, S) => S.format(b.J, 'eur2') },
+                { titel: 'Verkaufspreis', klasse: 'zahl', hinweis: 'pro Stück (Spalte L)', zelle: (b, z, S) => S.format(b.L, 'eur2') },
+                { titel: 'Totale VP', klasse: 'zahl', hinweis: 'Verkauf: Verkaufspreis × verkaufte Stück (M = L × G)', zelle: (b, z, S) => S.format(b.M, 'eur2') },
+                { titel: 'Fornitore', zelle: (b, z) => escapeHtml(z.fornitore || '') },
+                { titel: 'Fotos', typ: 'fotos' }
+            ],
+            summen: [
+                { titel: 'Depot', feld: 'H', art: 'allgemein', einheit: ' Stk.' },
+                { titel: 'verkauft', feld: 'G', art: 'allgemein', einheit: ' Stk.' },
+                { titel: 'Totale EP (Einkauf)', feld: 'J', art: 'eur2' },
+                { titel: 'Totale VP (Verkauf)', feld: 'M', art: 'eur2' }
+            ],
+            ekFeld: 'J',
+            suchfelder: ['titel', 'autor', 'verlag', 'isbn', 'lieferdatum', 'fornitore', 'kontakt', 'ausstellung',
+                         'datum_verkauf_rueckgabe', 'datum_letzte_rechnung', 'info'],
+            filter: [
+                { id: 'fornitore', feld: 'fornitore', alle: 'Alle Fornitori' },
+                { id: 'ausstellung', feld: 'ausstellung', alle: 'Alle Ausstellungen' }
+            ]
+        },
+        'buecher-besitz': {
+            api: 'buecher-besitz',
+            fotoListe: 'buecher_besitz',
+            titel: 'Bücher im Besitz',
+            datei: 'Buecher im Besitz',
+            spalten: () => ShopListen.BUECHER_BESITZ_SPALTEN,
+            blaetter: null,
+            berechne: (z) => ShopListen.berechneBuecherBesitz(z),
+            regelText: (z, col) => ShopListen.regelTextBuecherBesitz(z, col),
+            gruppeFeld: 'gruppe_zu',
+            uebersicht: [
+                { titel: 'Titel', typ: 'haupt', haupt: 'titel', zusatz: ['autor', 'verlag', 'jahr', 'info'] },
+                { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von geliefert (I = G − H − J)',
+                  zelle: (b, z, S) => (b.G ? `<strong>${S.format(b.I, 'allgemein')}</strong> <span class="shop-leise">von ${S.format(b.G, 'allgemein')}</span>` : S.format(b.I, 'allgemein')) },
+                { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte H)',
+                  zelle: (b, z, S) => (b.H ? `<strong>${S.format(b.H, 'allgemein')}</strong>` : '<span class="shop-leise">0</span>') },
+                { titel: 'EP/St.', klasse: 'zahl', hinweis: 'Einkaufspreis pro Stück (Spalte M)', zelle: (b, z, S) => S.format(b.M, 'eur2') },
+                { titel: 'Totale EP', klasse: 'zahl', hinweis: 'Einkauf gesamt (O = M × G)', zelle: (b, z, S) => S.format(b.O, 'eur2') },
+                { titel: 'VP/St.', klasse: 'zahl', hinweis: 'Verkaufspreis pro Stück (Spalte N)', zelle: (b, z, S) => S.format(b.N, 'eur2') },
+                { titel: 'Totale VP', klasse: 'zahl', hinweis: 'Verkauf gesamt (P = H × N)', zelle: (b, z, S) => S.format(b.P, 'eur2') },
+                { titel: 'Fotos', typ: 'fotos' }
+            ],
+            summen: [
+                { titel: 'Depot', feld: 'I', art: 'allgemein', einheit: ' Stk.' },
+                { titel: 'verkauft', feld: 'H', art: 'allgemein', einheit: ' Stk.' },
+                { titel: 'Totale EP (Einkauf)', feld: 'O', art: 'eur2' },
+                { titel: 'Totale VP (Verkauf)', feld: 'P', art: 'eur2' }
+            ],
+            ekFeld: 'O',
+            suchfelder: ['titel', 'autor', 'verlag', 'jahr', 'isbn', 'lieferdatum', 'info'],
+            filter: [
+                { id: 'gruppe', feld: 'gruppe_zu', alle: 'Alle Gruppen' },
+                { id: 'verlag', feld: 'verlag', alle: 'Alle Verlage' }
+            ]
+        }
+    },
+
+    // Rechenregeln, die nicht als eigene Spalte in der Liste stehen:
+    // feste Werte und die Varianten der Excel-Formeln. In der Maske
+    // unter "Rechenspalten" aufklappbar.
+    BUECHER_REGELN: {
+        'buecher-kommission': [
+            { feld: 'depot_fest', titel: 'H Depot Stk.', typ: 'zahl' },
+            { feld: 'j_fest', titel: 'J Totale EP', typ: 'zahl' },
+            { feld: 'm_fest', titel: 'M Totale VP', typ: 'zahl' }
+        ],
+        'buecher-besitz': [
+            { feld: 'depot_fest', titel: 'I Depot Stk.', typ: 'zahl' },
+            { feld: 'i_basis', titel: 'I rechnet', typ: 'auswahl',
+              optionen: [['GHJ', 'G − H − J (mit Ausgeschieden)'], ['GH', 'G − H (ohne Ausgeschieden)']] },
+            { feld: 'o_fest', titel: 'O Totale EP', typ: 'zahl' },
+            { feld: 'o_basis', titel: 'O rechnet', typ: 'auswahl',
+              optionen: [['G', 'M × G (gelieferte Stück)'], ['H', 'M × H (verkaufte Stück)']] },
+            { feld: 'p_fest', titel: 'P Totale VP', typ: 'zahl' },
+            { feld: 'p_basis', titel: 'P rechnet', typ: 'auswahl',
+              optionen: [['N', 'H × N (Verkaufspreis)'], ['Q', 'H × Q (reduzierter Preis)']] }
+        ]
+    },
+
+    buDaten: { 'buecher-kommission': [], 'buecher-besitz': [] },
+    buBlatt: 'bestand',
+    buAktuell: null,
+
+    BU_PRAEFIX: { 'buecher-kommission': 'bkom', 'buecher-besitz': 'bbes' },
+
+    buKonfig: function(liste) { return this.BUECHER[liste]; },
+
+    buEl: function(liste, name) { return document.getElementById(`${this.BU_PRAEFIX[liste]}-${name}`); },
+
+    loadShopBuecherKommission: function() { return this.loadShopBuecher('buecher-kommission'); },
+    loadShopBuecherBesitz: function() { return this.loadShopBuecher('buecher-besitz'); },
+
+    loadShopBuecher: async function(liste) {
+        const tabelle = this.buEl(liste, 'tabelle');
+        if (!tabelle) return;
+        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        this.buEl(liste, 'neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
+        try {
+            this.buDaten[liste] = await ApiClient.getShopBuecher(this.buKonfig(liste).api);
+        } catch (error) {
+            console.error(`Fehler beim Laden der Liste ${liste}:`, error);
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            return;
+        }
+        this.renderShopBuecher(liste);
+    },
+
+    setBuecherBlatt: function(liste, blatt) {
+        this.buBlatt = blatt;
+        this.renderShopBuecher(liste);
+    },
+
+    /** Die aktive Filterung als Prüfung einer Zeile – für Tabelle und Excel-Export. */
+    buFilter: function(liste) {
+        const k = this.buKonfig(liste);
+        const suche = (this.buEl(liste, 'suche')?.value || '').toLowerCase().trim();
+        const werte = k.filter.map(f => [f.feld, this.buEl(liste, `filter-${f.id}`)?.value || '']);
+        return (z) => {
+            for (const [feld, wert] of werte) {
+                if (wert && (z[feld] || '').trim() !== wert) return false;
+            }
+            if (suche) {
+                const text = k.suchfelder.map(f => z[f]).concat(Object.values(z.notizen_rechts || {}))
+                    .filter(Boolean).join(' ').toLowerCase();
+                if (!text.includes(suche)) return false;
+            }
+            return true;
+        };
+    },
+
+    buFilterAktiv: function(liste) {
+        const k = this.buKonfig(liste);
+        return !!((this.buEl(liste, 'suche')?.value || '').trim()
+            || k.filter.some(f => this.buEl(liste, `filter-${f.id}`)?.value));
+    },
+
+    renderShopBuecher: function(liste) {
+        const tabelle = this.buEl(liste, 'tabelle');
+        if (!tabelle) return;
+        const S = ShopListen;
+        const k = this.buKonfig(liste);
+        const kannSchreiben = this.komKannSchreiben();
+        const alle = [...this.buDaten[liste]].sort((a, b) => a.position - b.position);
+        const imBlatt = k.blaetter ? alle.filter(z => z.blatt === this.buBlatt) : alle;
+
+        // Blattreiter (nur Bücher auf Kommission: 2026 / Archiv)
+        const reiterEl = this.buEl(liste, 'blaetter');
+        if (reiterEl && k.blaetter) {
+            reiterEl.innerHTML = k.blaetter().map(b => {
+                const n = alle.filter(z => z.blatt === b.key).length;
+                return `<button class="btn btn-sm ${b.key === this.buBlatt ? 'btn-primary' : 'btn-outline'}" onclick="App.setBuecherBlatt('${liste}', '${b.key}')">${escapeHtml(b.titel)} <span style="opacity: 0.7;">(${n})</span></button>`;
+            }).join('');
+        }
+
+        // Auswahlfelder aus den vorhandenen Werten füllen
+        k.filter.forEach(f => {
+            const el = this.buEl(liste, `filter-${f.id}`);
+            if (!el) return;
+            const aktuell = el.value;
+            const werte = [...new Set(imBlatt.map(z => (z[f.feld] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+            el.innerHTML = `<option value="">${escapeHtml(f.alle)}</option>`
+                + werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(w)}</option>`).join('');
+            el.value = werte.includes(aktuell) ? aktuell : '';
+        });
+
+        const zeilen = imBlatt.filter(this.buFilter(liste));
+        const SPALTEN = k.uebersicht;
+
+        let html = '<thead><tr>' + SPALTEN.map(sp =>
+            `<th class="${sp.klasse || ''}"${sp.hinweis ? ` title="${escapeAttr(sp.hinweis)}"` : ''}>${escapeHtml(sp.titel)}</th>`
+        ).join('') + '</tr></thead><tbody>';
+
+        if (!zeilen.length) {
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+        }
+
+        // Gruppen (Bücher im Besitz: Eigenproduktionen / Andere / Turris Babel)
+        const gruppen = [];
+        const nachName = new Map();
+        zeilen.forEach(z => {
+            const name = k.gruppeFeld ? (z[k.gruppeFeld] || '(ohne Gruppe)') : '';
+            if (!nachName.has(name)) { nachName.set(name, { name, zeilen: [] }); gruppen.push(nachName.get(name)); }
+            nachName.get(name).zeilen.push(z);
+        });
+
+        const summen = {};
+        gruppen.forEach(gruppe => {
+            if (k.gruppeFeld) {
+                const ek = gruppe.zeilen.reduce((sum, z) => sum + (k.berechne(z)[k.ekFeld] || 0), 0);
+                html += `<tr class="shop-gruppe"><td colspan="${SPALTEN.length}">
+                    <span class="shop-gruppe-name">${escapeHtml(gruppe.name)}</span>
+                    <span class="shop-leise">${gruppe.zeilen.length} Titel${ek ? ` · Totale EP ${S.format(ek, 'eur2')}` : ''}</span>
+                </td></tr>`;
+            }
+
+            gruppe.zeilen.forEach(z => {
+                const b = k.berechne(z);
+                k.summen.forEach(sp => { summen[sp.feld] = (summen[sp.feld] || 0) + (b[sp.feld] || 0); });
+
+                html += `<tr data-id="${z.id}">` + SPALTEN.map(sp => {
+                    if (sp.typ === 'haupt') {
+                        const zusatz = sp.zusatz.map(f => z[f]).filter(Boolean).join(' · ');
+                        return `<td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf erfassen">
+                            <span class="shop-objekt">${escapeHtml(z[sp.haupt] || 'ohne Titel')}</span>
+                            ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
+                        </td>`;
+                    }
+                    if (sp.typ === 'fotos') return `<td class="shop-fotos">${this.buFotoZellen(liste, z, kannSchreiben)}</td>`;
+                    return `<td class="${sp.klasse || ''}">${sp.zelle(b, z, S)}</td>`;
+                }).join('') + '</tr>';
+            });
+        });
+        html += '</tbody>';
+        tabelle.innerHTML = html;
+
+        const info = this.buEl(liste, 'zaehler');
+        if (info) {
+            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen`
+                + (k.gruppeFeld ? ` · ${gruppen.length} Gruppen` : '')
+                + k.summen.map(sp => ` · ${sp.titel} <strong>${S.format(summen[sp.feld] || 0, sp.art)}${sp.einheit || ''}</strong>`).join('');
+        }
+
+        tabelle.onclick = (ev) => {
+            if (ev.target.closest('img, button, .kom-foto-mehr')) return;
+            const tr = ev.target.closest('tr[data-id]');
+            if (tr) this.showBuecherForm(liste, tr.dataset.id);
+        };
+    },
+
+    buFotoZellen: function(liste, z, kannSchreiben) {
+        const fotos = z.fotos || [];
+        return fotos.slice(0, 3).map((f, i) =>
+            `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, '${liste}')">`).join('')
+            + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, '${liste}')">+${fotos.length - 3}</span>` : '')
+            + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">+ Foto</button>` : '');
+    },
+
+    // ---------- Maske: aus den Spalten der Excel erzeugt ----------
+    // Anders als bei Kommission/Besitz steht die Maske nicht im HTML,
+    // sondern wird aus ShopListen.*_SPALTEN gebaut: zwei Listen mit
+    // zusammen 37 Feldern von Hand zu pflegen hiesse, jede Änderung an
+    // den Spalten an zwei Stellen nachzuziehen.
+    showBuecherForm: function(liste, id = null, nachId = null) {
+        const k = this.buKonfig(liste);
+        const S = ShopListen;
+        const z = id ? this.buDaten[liste].find(x => x.id === id) : null;
+        const vorlage = nachId ? this.buDaten[liste].find(x => x.id === nachId) : null;
+        const kannSchreiben = this.komKannSchreiben();
+        this.buAktuell = { liste, id, nachId };
+
+        // Zahlenfelder zeigen, was in der Excel steht: die Rechnung
+        // ("=3+2"), den Text ("unbekannt") oder die Zahl mit Komma.
+        const zahlText = (feld, col) => {
+            if (!z) return '';
+            if (z[feld + '_formel']) return z[feld + '_formel'];
+            if ((z.text_zellen || {})[col]) return (z.text_zellen || {})[col];
+            return (z[feld] !== null && z[feld] !== undefined) ? String(S.zahl(z[feld])).replace('.', ',') : '';
+        };
+
+        document.getElementById('buecher-form-titel').textContent = z ? (z.titel || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('buecher-form-herkunft').textContent =
+            `${k.titel}${z && z.excel_herkunft ? ` · aus Excel: ${z.excel_herkunft}` : ''}`;
+
+        const felder = k.spalten().filter(sp => sp.feld && sp.typ !== 'fotos');
+        const feldHtml = felder.map(sp => {
+            const wert = sp.typ === 'zahl' ? zahlText(sp.feld, sp.col) : (z ? (z[sp.feld] === null || z[sp.feld] === undefined ? '' : z[sp.feld]) : '');
+            const lang = sp.mehrzeilig === true;
+            const breite = Math.max(140, Math.min(sp.breite + 40, 320));
+            return `<div class="form-group" style="flex: 1 1 ${breite}px;">
+                <label class="form-label"${sp.hinweis ? ` title="${escapeAttr(sp.hinweis)}"` : ''}>${escapeHtml(sp.titel)}${sp.hinweis ? ' <span style="color:#999;cursor:help;">&#9432;</span>' : ''}</label>
+                ${lang
+                    ? `<textarea id="bu-f-${sp.feld}" class="form-control" rows="2">${escapeHtml(String(wert))}</textarea>`
+                    : `<input type="text" id="bu-f-${sp.feld}" class="form-control" value="${escapeAttr(String(wert))}">`}
+            </div>`;
+        }).join('');
+
+        const regeln = this.BUECHER_REGELN[liste].map(r => {
+            if (r.typ === 'auswahl') {
+                return `<label class="form-label" style="margin:0;">${escapeHtml(r.titel)}</label>
+                    <select id="bu-r-${r.feld}" class="form-control">${r.optionen.map(([v, t]) =>
+                        `<option value="${v}"${(z && z[r.feld] === v) ? ' selected' : ''}>${escapeHtml(t)}</option>`).join('')}</select>
+                    <span></span><span></span>`;
+            }
+            const v = (z && z[r.feld] !== null && z[r.feld] !== undefined) ? String(S.zahl(z[r.feld])).replace('.', ',') : '';
+            return `<label class="form-label" style="margin:0;">${escapeHtml(r.titel)}</label>
+                <input type="text" id="bu-r-${r.feld}" class="form-control" value="${escapeAttr(v)}" placeholder="leer = rechnen">
+                <span class="shop-leise">fest eingetippt</span><span></span>`;
+        }).join('');
+
+        const blattWahl = (k.blaetter && z) ? `
+            <div>
+                <span>Blatt:</span>
+                ${k.blaetter().filter(b => b.key !== z.blatt).map(b =>
+                    `<button type="button" class="btn btn-sm btn-outline" onclick="App.verschiebeBuecher('${b.key}')">nach &bdquo;${escapeHtml(b.titel)}&ldquo; verschieben</button>`).join('')}
+            </div>` : '';
+
+        document.getElementById('buecher-form-body').innerHTML = `
+            <div class="form-row">${feldHtml}</div>
+            <details class="kom-aktionen" style="margin-top: 4px;">
+                <summary style="cursor: pointer; font-weight: 600;">Rechenspalten &ndash; Regel dieser Zeile (wie die Formel in der Excel)</summary>
+                <div class="kom-regeln-grid" style="margin-top: 8px;">${regeln}</div>
+            </details>
+            <div class="kom-vorschau" id="bu-vorschau"></div>
+            <div style="margin-top: 10px;">
+                <label class="form-label">Fotodokumentation</label>
+                <div id="bu-fotos"></div>
+            </div>
+            ${(z && kannSchreiben) ? `
+            <div class="kom-aktionen">
+                <div>
+                    <span>Verkauf erfassen:</span>
+                    <input type="text" id="bu-verkauf-menge" class="form-control" style="width: 80px;" placeholder="Stück">
+                    <input type="text" id="bu-verkauf-datum" class="form-control" style="width: 120px;" placeholder="${escapeAttr(this.buDatumHeute())}">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="App.verkaufBuecher()">eintragen</button>
+                </div>
+                ${blattWahl}
+                <div>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="App.showBuecherForm('${liste}', null, '${z.id}')">neue Zeile direkt darunter</button>
+                </div>
+            </div>` : ''}
+        `;
+
+        // Neue Zeile unter einer bestehenden: die Felder, die sich in
+        // der Excel ohnehin wiederholen, schon ausfüllen.
+        if (vorlage && !z) {
+            ['autor', 'verlag', 'fornitore', 'kontakt', 'ausstellung'].forEach(f => {
+                const el = document.getElementById(`bu-f-${f}`);
+                if (el && vorlage[f]) el.value = vorlage[f];
+            });
+        }
+
+        document.getElementById('buecher-loeschen-btn').classList.toggle('hidden', !(z && this.komKannLoeschen()));
+        document.getElementById('buecher-speichern-btn').classList.toggle('hidden', !kannSchreiben);
+        document.querySelectorAll('#buecher-form-modal input, #buecher-form-modal textarea, #buecher-form-modal select')
+            .forEach(el => { el.disabled = !kannSchreiben; });
+        this.renderBuecherFormFotos(z);
+        this.aktualisiereBuecherVorschau();
+        this.showModal('buecher-form-modal');
+    },
+
+    buDatumHeute: function() {
+        const d = new Date();
+        return `${String(d.getDate()).padStart(2, '0')}.${String(d.getMonth() + 1).padStart(2, '0')}.${d.getFullYear()}`;
+    },
+
+    /** Liest die Maske in ein Objekt für die API (Zahlen wie in der Excel, auch "=5+5"). */
+    buLiesMaske: function() {
+        const { liste } = this.buAktuell;
+        const k = this.buKonfig(liste);
+        const S = ShopListen;
+        const daten = {};
+        const textZellen = {};
+        let fehler = null;
+
+        k.spalten().filter(sp => sp.feld && sp.typ !== 'fotos').forEach(sp => {
+            const el = document.getElementById(`bu-f-${sp.feld}`);
+            if (!el) return;
+            const roh = el.value.trim();
+            if (sp.typ === 'text') { daten[sp.feld] = roh || null; return; }
+            if (!roh) { daten[sp.feld] = null; daten[sp.feld + '_formel'] = null; return; }
+            const ergebnis = S.parseZahl(roh);
+            if (ergebnis.wert === null) {
+                // Eine angefangene Rechnung ist ein Fehler, ein Wort wie
+                // "unbekannt" nicht: das steht in der Excel genauso.
+                if (roh.startsWith('=')) { fehler = fehler || `${sp.titel}: ${ergebnis.fehler}`; return; }
+                textZellen[sp.col] = roh;
+                daten[sp.feld] = null;
+                daten[sp.feld + '_formel'] = null;
+                return;
+            }
+            daten[sp.feld] = ergebnis.wert;
+            daten[sp.feld + '_formel'] = ergebnis.formel;
+        });
+
+        this.BUECHER_REGELN[liste].forEach(r => {
+            const el = document.getElementById(`bu-r-${r.feld}`);
+            if (!el) return;
+            if (r.typ === 'auswahl') { daten[r.feld] = el.value; return; }
+            const roh = el.value.trim();
+            if (!roh) { daten[r.feld] = null; return; }
+            const ergebnis = S.parseZahl(roh);
+            if (ergebnis.wert === null) { fehler = fehler || `${r.titel}: ${ergebnis.fehler || 'keine gültige Zahl'}`; return; }
+            daten[r.feld] = ergebnis.wert;
+        });
+
+        daten.text_zellen = textZellen;
+        return { daten, fehler };
+    },
+
+    /** Zeigt, was die Rechenspalten mit den eingetippten Werten ergeben. */
+    aktualisiereBuecherVorschau: function() {
+        const el = document.getElementById('bu-vorschau');
+        if (!el || !this.buAktuell) return;
+        const k = this.buKonfig(this.buAktuell.liste);
+        const S = ShopListen;
+        const { daten } = this.buLiesMaske();
+        const b = k.berechne(daten);
+        el.innerHTML = k.spalten().filter(sp => sp.typ === 'rechnung').map(sp => {
+            const regel = k.regelText(daten, sp.col);
+            return `<span style="margin-right: 14px;" title="${escapeAttr(regel)}">
+                <strong>${escapeHtml(sp.titel)}</strong> ${S.format(b[sp.col], sp.format)}
+                <span class="shop-leise">${escapeHtml(regel)}</span></span>`;
+        }).join('');
+    },
+
+    saveBuecherForm: async function(event) {
+        event.preventDefault();
+        const { liste, id, nachId } = this.buAktuell;
+        const k = this.buKonfig(liste);
+        const { daten, fehler } = this.buLiesMaske();
+        if (fehler) { this.showToast('error', 'Eingabe', fehler); return; }
+        try {
+            if (id) {
+                await ApiClient.updateShopBuecher(k.api, id, daten);
+            } else {
+                if (k.blaetter) daten.blatt = this.buBlatt;
+                if (nachId) daten.nach_id = nachId;
+                await ApiClient.createShopBuecher(k.api, daten);
+            }
+            this.hideModal('buecher-form-modal');
+            await this.loadShopBuecher(liste);
+            this.showToast('success', 'Gespeichert', id ? 'Zeile aktualisiert' : 'Zeile angelegt');
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht gespeichert werden: ' + error.message);
+        }
+    },
+
+    verkaufBuecher: async function() {
+        const { liste, id } = this.buAktuell;
+        const k = this.buKonfig(liste);
+        const menge = ShopListen.parseZahl(document.getElementById('bu-verkauf-menge').value).wert;
+        if (!menge || menge <= 0) { this.showToast('warning', 'Verkauf', 'Bitte die Stückzahl eintragen'); return; }
+        const datum = document.getElementById('bu-verkauf-datum').value.trim() || this.buDatumHeute();
+        try {
+            await ApiClient.verkaufShopBuecher(k.api, id, menge, datum);
+            this.hideModal('buecher-form-modal');
+            await this.loadShopBuecher(liste);
+            this.showToast('success', 'Verkauf', `${menge} Stück eingetragen`);
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Verkauf konnte nicht eingetragen werden: ' + error.message);
+        }
+    },
+
+    verschiebeBuecher: async function(ziel) {
+        const { liste, id } = this.buAktuell;
+        const k = this.buKonfig(liste);
+        const titel = k.blaetter().find(b => b.key === ziel).titel;
+        try {
+            await ApiClient.verschiebeShopBuecher(k.api, id, ziel);
+            this.hideModal('buecher-form-modal');
+            await this.loadShopBuecher(liste);
+            this.showToast('success', 'Verschoben', `Zeile steht jetzt in "${titel}"`);
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht verschoben werden: ' + error.message);
+        }
+    },
+
+    loescheBuecher: async function() {
+        const { liste, id } = this.buAktuell;
+        const k = this.buKonfig(liste);
+        const z = this.buDaten[liste].find(x => x.id === id);
+        if (!confirm(`"${(z && z.titel) || 'Eintrag'}" löschen?\n\nDer Eintrag wandert in den Papierkorb.`)) return;
+        try {
+            await ApiClient.deleteShopBuecher(k.api, id);
+            this.hideModal('buecher-form-modal');
+            await this.loadShopBuecher(liste);
+            this.showToast('success', 'Gelöscht', 'Eintrag ist im Papierkorb');
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Konnte nicht gelöscht werden: ' + error.message);
+        }
+    },
+
+    // ---------- Fotos ----------
+    waehleBuecherFoto: function(liste, id) {
+        const input = document.getElementById('kom-foto-input');
+        input.value = '';
+        input.onchange = () => this.ladeBuecherFotosHoch(liste, id, [...input.files]);
+        input.click();
+    },
+
+    ladeBuecherFotosHoch: async function(liste, id, dateien) {
+        if (!dateien.length) return;
+        const k = this.buKonfig(liste);
+        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        let ok = 0;
+        for (const datei of dateien) {
+            try {
+                const blob = await this.verkleinereFoto(datei);
+                await ApiClient.uploadShopFoto(k.fotoListe, id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
+                ok++;
+            } catch (error) {
+                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+            }
+        }
+        await this.loadShopBuecher(liste);
+        if (document.getElementById('buecher-form-modal')?.classList.contains('show')) {
+            this.renderBuecherFormFotos(this.buDaten[liste].find(x => x.id === id));
+        }
+        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+    },
+
+    loescheBuecherFoto: async function(liste, eintragId, fotoId) {
+        if (!confirm('Foto löschen?')) return;
+        try {
+            await ApiClient.deleteShopFoto(fotoId);
+            await this.loadShopBuecher(liste);
+            this.renderBuecherFormFotos(this.buDaten[liste].find(x => x.id === eintragId));
+            if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
+        } catch (error) {
+            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+        }
+    },
+
+    renderBuecherFormFotos: function(z) {
+        const el = document.getElementById('bu-fotos');
+        if (!el || !this.buAktuell) return;
+        const { liste } = this.buAktuell;
+        const kannSchreiben = this.komKannSchreiben();
+        if (!z) {
+            el.innerHTML = '<span class="shop-leise">Fotos können hinzugefügt werden, sobald die Zeile gespeichert ist.</span>';
+            return;
+        }
+        const fotos = z.fotos || [];
+        el.innerHTML = fotos.map((f, i) => `
+            <span style="position: relative; display: inline-block; margin: 2px;">
+                <img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt=""
+                     onclick="App.zeigeKommissionFoto('${z.id}', ${i}, '${liste}')">
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen"
+                     onclick="App.loescheBuecherFoto('${liste}', '${z.id}', '${f.id}')">&times;</button>` : ''}
+            </span>`).join('')
+            + (kannSchreiben ? `<button type="button" class="kom-foto-neu" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">+ Foto</button>` : '')
+            + ((!fotos.length && !kannSchreiben) ? '<span class="shop-leise">keine Fotos</span>' : '');
+    },
+
+    // ---------- Excel-Export: Spalten wie im Original, Filter greift ----------
+    exportShopBuecher: function(liste) {
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        const S = ShopListen;
+        const k = this.buKonfig(liste);
+        // Die Fotospalte steht nicht in der Excel - sie bleibt auch im
+        // Export weg, sonst passt die Datei nicht mehr zur Vorlage.
+        const spalten = k.spalten().filter(sp => !sp.nichtInExcel);
+        const filter = this.buFilter(liste);
+        const gefiltert = this.buFilterAktiv(liste);
+        const alle = [...this.buDaten[liste]].sort((a, b) => a.position - b.position);
+        const blaetter = k.blaetter
+            ? (gefiltert ? k.blaetter().filter(b => b.key === this.buBlatt) : k.blaetter())
+            : [{ key: null, titel: '2026' }];
+
+        const wb = XLSX.utils.book_new();
+        let anzahl = 0;
+        blaetter.forEach(blatt => {
+            const zeilen = alle.filter(z => (blatt.key === null || z.blatt === blatt.key) && filter(z));
+            anzahl += zeilen.length;
+            const daten = zeilen.map(z => {
+                const b = k.berechne(z);
+                const tz = z.text_zellen || {};
+                return spalten.map(sp => {
+                    if (tz[sp.col]) return tz[sp.col];
+                    if (sp.typ === 'text') {
+                        const notizen = sp.feld === 'info' ? Object.values(z.notizen_rechts || {}).filter(Boolean) : [];
+                        return [z[sp.feld] || '', ...notizen].filter(Boolean).join('\n');
+                    }
+                    if (sp.typ === 'zahl') { const v = S.zahl(z[sp.feld]); return v === null ? '' : v; }
+                    if (sp.typ === 'rechnung') return (b[sp.col] === null || b[sp.col] === undefined) ? '' : Math.round(b[sp.col] * 10000) / 10000;
+                    return '';
+                });
+            });
+            const ws = XLSX.utils.aoa_to_sheet([spalten.map(sp => sp.titel), ...daten]);
+            ws['!cols'] = spalten.map(sp => ({ wpx: sp.breite }));
+            XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
+        });
+        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
+        XLSX.writeFile(wb, `${k.datei}${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`);
+        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
+    },
+
+    // ==========================================
     // SHOP & KASSE
     // ==========================================
 
@@ -22345,6 +22960,12 @@ const App = {
                         break;
                     case 'shop-besitz':
                         await this.loadShopBesitz();
+                        break;
+                    case 'shop-buecher-kommission':
+                        await this.loadShopBuecher('buecher-kommission');
+                        break;
+                    case 'shop-buecher-besitz':
+                        await this.loadShopBuecher('buecher-besitz');
                         break;
                     case 'shop-inventar':
                         await this.loadShopInventar();

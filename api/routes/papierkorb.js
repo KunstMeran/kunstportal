@@ -174,15 +174,31 @@ const LISTEN = {
     kommission: {
         tabelle: 'shop_kommission',
         // Spalten, an denen man die Zeile wiedererkennt - nicht alle 30.
-        felder: 'e.objekt, e.kuenstler, e.beschreibung, e.blatt, e.lief_stk, e.verkauf_stk'
+        felder: 'e.objekt, e.kuenstler, e.beschreibung, e.blatt, e.lief_stk, e.verkauf_stk',
+        name: 'objekt'
     },
     besitz: {
         tabelle: 'shop_besitz',
-        felder: 'e.objekt, e.hersteller, e.beschreibung, e.standort, e.stueckzahl, e.verkauf'
+        felder: 'e.objekt, e.hersteller, e.beschreibung, e.standort, e.stueckzahl, e.verkauf',
+        name: 'objekt'
+    },
+    // Die Buecher-Listen heissen ihre Zeile "titel" statt "objekt". Damit
+    // die Papierkorb-Ansicht eine Spalte weniger kennen muss, kommt der
+    // Titel zusaetzlich als "objekt" mit.
+    buecher_kommission: {
+        tabelle: 'shop_buecher_kommission',
+        felder: 'e.titel AS objekt, e.titel, e.autor, e.verlag, e.blatt, e.lief_stk, e.verkauf_stk',
+        name: 'titel'
+    },
+    buecher_besitz: {
+        tabelle: 'shop_buecher_besitz',
+        felder: 'e.titel AS objekt, e.titel, e.autor, e.verlag, e.gruppe_zu, e.lief_stk, e.verkauf_stk',
+        name: 'titel'
     }
 };
 
-// GET /shop-listen?liste=kommission|besitz  (ohne Angabe: beide)
+// GET /shop-listen?liste=kommission|besitz|buecher_kommission|buecher_besitz
+//     (ohne Angabe: alle vier)
 router.get('/shop-listen', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
     const limit = parseLimit(req.query.limit);
@@ -235,7 +251,7 @@ router.post('/shop-listen/:liste/:id/wiederherstellen', requireAuth, requirePerm
             `UPDATE ${eintrag.tabelle}
                 SET deleted_at = NULL, deleted_by = NULL
               WHERE id = $1 AND deleted_at IS NOT NULL
-          RETURNING id, objekt`,
+          RETURNING id, ${eintrag.name} AS objekt`,
             [req.params.id]
         );
 

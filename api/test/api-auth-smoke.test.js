@@ -75,6 +75,63 @@ test('alle Endpunkte antworten ohne Session mit 401', { skip: BASE ? false : 'AP
     assert.deepEqual(fehler, [], 'Endpunkte ohne Autorisierung:\n' + fehler.join('\n'));
 });
 
+// Die Shop-Listen haengen unter EINER Ressource, aber an vier
+// Unterpfaden mit eigenen Routen (Verkauf, Verschieben). Die Schleife
+// oben trifft nur /shop-listen und /shop-listen/0 - eine neue Liste
+// koennte also offen stehen, ohne dass es auffaellt.
+const SHOP_LISTEN_PFADE = [
+    ['GET', '/shop-listen/kommission'],
+    ['POST', '/shop-listen/kommission'],
+    ['PUT', `/shop-listen/kommission/${TEST_ID}`],
+    ['POST', `/shop-listen/kommission/${TEST_ID}/verkauf`],
+    ['POST', `/shop-listen/kommission/${TEST_ID}/verschieben`],
+    ['DELETE', `/shop-listen/kommission/${TEST_ID}`],
+    ['GET', '/shop-listen/besitz'],
+    ['POST', '/shop-listen/besitz'],
+    ['PUT', `/shop-listen/besitz/${TEST_ID}`],
+    ['POST', `/shop-listen/besitz/${TEST_ID}/verkauf`],
+    ['DELETE', `/shop-listen/besitz/${TEST_ID}`],
+    ['GET', '/shop-listen/buecher-kommission'],
+    ['POST', '/shop-listen/buecher-kommission'],
+    ['PUT', `/shop-listen/buecher-kommission/${TEST_ID}`],
+    ['POST', `/shop-listen/buecher-kommission/${TEST_ID}/verkauf`],
+    ['POST', `/shop-listen/buecher-kommission/${TEST_ID}/verschieben`],
+    ['DELETE', `/shop-listen/buecher-kommission/${TEST_ID}`],
+    ['GET', '/shop-listen/buecher-besitz'],
+    ['POST', '/shop-listen/buecher-besitz'],
+    ['PUT', `/shop-listen/buecher-besitz/${TEST_ID}`],
+    ['POST', `/shop-listen/buecher-besitz/${TEST_ID}/verkauf`],
+    ['DELETE', `/shop-listen/buecher-besitz/${TEST_ID}`],
+    ['GET', '/shop-listen/fotoliste'],
+    ['POST', `/shop-listen/fotos/buecher_kommission/${TEST_ID}`],
+    ['POST', `/shop-listen/fotos/buecher_besitz/${TEST_ID}`],
+    ['DELETE', `/shop-listen/fotos/${TEST_ID}`]
+];
+
+test('jeder Unterpfad der Shop-Listen antwortet ohne Session mit 401', { skip: BASE ? false : 'API_BASE_URL nicht gesetzt' }, async () => {
+    const fehler = [];
+
+    for (const [methode, pfad] of SHOP_LISTEN_PFADE) {
+        let res;
+        try {
+            res = await fetch(BASE + pfad, {
+                method: methode,
+                headers: { 'Content-Type': 'application/json' },
+                body: ['POST', 'PUT'].includes(methode) ? '{}' : undefined
+            });
+        } catch (err) {
+            fehler.push(`${methode} ${pfad}: nicht erreichbar (${err.message})`);
+            continue;
+        }
+        // Hier ist 404 KEIN Freibrief: jeden dieser Pfade gibt es.
+        if (res.status !== 401) {
+            fehler.push(`${methode} ${pfad}: ${res.status} statt 401`);
+        }
+    }
+
+    assert.deepEqual(fehler, [], 'Shop-Listen-Pfade ohne Autorisierung:\n' + fehler.join('\n'));
+});
+
 test('Login ohne gueltiges Token wird abgewiesen', { skip: BASE ? false : 'API_BASE_URL nicht gesetzt' }, async () => {
     // Vor dem Fix vom 26.10.2026 genuegte eine E-Mail im Body fuer eine Session.
     const res = await fetch(`${BASE}/auth/login`, {

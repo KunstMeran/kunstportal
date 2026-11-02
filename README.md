@@ -170,6 +170,8 @@ immer ein Backup ziehen.
 - [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
   wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
+- [docs/BUECHER_LISTEN.md](docs/BUECHER_LISTEN.md) - die zwei Buecher-Listen
+  (auf Kommission / im Besitz): Rechenregeln, Technik, Einspielen
 - [docs/AENDERUNGEN_SHOPLISTEN_20261102.md](docs/AENDERUNGEN_SHOPLISTEN_20261102.md) -
   Kommission und Besitz vom 02.11.2026: Maske scrollt, Excel-Export folgt
   dem Filter, Uebersicht zeigt verkaufte Stueck und Einkaufspreis

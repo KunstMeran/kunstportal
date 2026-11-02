@@ -157,8 +157,14 @@ const Papierkorb = {
     // -----------------------------------------------------------------
 
     /** Anzeigename der Shop-Liste */
+    LISTEN_SCHLUESSEL: {
+        besitz: 'trash.listBesitz',
+        buecher_kommission: 'trash.listBuecherKommission',
+        buecher_besitz: 'trash.listBuecherBesitz'
+    },
+
     listenName(liste) {
-        return liste === 'besitz' ? I18n.t('trash.listBesitz') : I18n.t('trash.listKommission');
+        return I18n.t(this.LISTEN_SCHLUESSEL[liste] || 'trash.listKommission');
     },
 
     /** Spaltendefinition je Bereich */

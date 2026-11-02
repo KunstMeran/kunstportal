@@ -626,6 +626,34 @@ const ApiClient = {
         return await this.request(`/shop-listen/besitz/${id}`, { method: 'DELETE' });
     },
 
+    // Buecher-Listen (buecher-kommission / buecher-besitz) - gleiche
+    // Routen wie oben, nur ein anderer Pfad. Eine gemeinsame Funktion
+    // mit Listennamen als Parameter, damit nicht zehn fast gleiche
+    // Methoden entstehen.
+    async getShopBuecher(liste) {
+        return await this.request(`/shop-listen/${liste}`);
+    },
+
+    async createShopBuecher(liste, data) {
+        return await this.request(`/shop-listen/${liste}`, { method: 'POST', body: JSON.stringify(data) });
+    },
+
+    async updateShopBuecher(liste, id, data) {
+        return await this.request(`/shop-listen/${liste}/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+    },
+
+    async verkaufShopBuecher(liste, id, menge, datum) {
+        return await this.request(`/shop-listen/${liste}/${id}/verkauf`, { method: 'POST', body: JSON.stringify({ menge, datum }) });
+    },
+
+    async verschiebeShopBuecher(liste, id, blatt) {
+        return await this.request(`/shop-listen/${liste}/${id}/verschieben`, { method: 'POST', body: JSON.stringify({ blatt }) });
+    },
+
+    async deleteShopBuecher(liste, id) {
+        return await this.request(`/shop-listen/${liste}/${id}`, { method: 'DELETE' });
+    },
+
     async uploadShopFoto(liste, eintragId, blob, dateiname = 'foto.jpg') {
         const fd = new FormData();
         fd.append('foto', blob, dateiname);

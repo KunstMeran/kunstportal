@@ -61,6 +61,8 @@ const translations_de = {
         shopLists: "Shop-Listen",
         listKommission: "Kommission",
         listBesitz: "Besitz",
+        listBuecherKommission: "Bücher Kommission",
+        listBuecherBesitz: "Bücher Besitz",
         col: {
             supplier: "Lieferant",
             document: "Dokument-Nr.",

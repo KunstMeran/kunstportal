@@ -184,6 +184,126 @@ const ShopListen = {
         return { D, E, F, H, I, J, K, L, fest };
     },
 
+    // ---------- Buecher auf Kommission: Spalten A-S wie in der Excel ----------
+    // Blaetter "2026" (bestand) und "Archiv". Keine Fotospalte in der
+    // Excel - Fotos werden im Portal nachgetragen, darum steht die
+    // Spalte trotzdem da (wie bei den anderen beiden Listen).
+    BUECHER_KOMMISSION_SPALTEN: [
+        { col: 'A', feld: 'titel', titel: 'Titel', typ: 'text', breite: 230 },
+        { col: 'B', feld: 'autor', titel: 'Autor', typ: 'text', breite: 160 },
+        { col: 'C', feld: 'verlag', titel: 'Verlag', typ: 'text', breite: 130 },
+        { col: 'D', feld: 'isbn', titel: 'ISBN-Nr.', typ: 'text', breite: 120 },
+        { col: 'E', feld: 'lieferdatum', titel: 'Lief.datum', typ: 'text', breite: 100 },
+        { col: 'F', feld: 'lief_stk', titel: 'Lief. Stk.', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'G', feld: 'verkauf_stk', titel: 'Verkauf Stk.', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'H', titel: 'Depot Stk.', typ: 'rechnung', format: 'allgemein', breite: 60 },
+        { col: 'I', feld: 'ep', titel: 'Einkaufspreis', typ: 'zahl', format: 'eur2', breite: 85 },
+        { col: 'J', titel: 'Totale EP', typ: 'rechnung', format: 'eur2', breite: 85 },
+        { col: 'K', feld: 'prozent', titel: '%', typ: 'zahl', format: 'allgemein', breite: 50,
+          hinweis: 'Marge/Rabatt wie in der Excel eingetragen (0,2 = 20 %)' },
+        { col: 'L', feld: 'vp', titel: 'Verkaufspreis', typ: 'zahl', format: 'eur2', breite: 85 },
+        { col: 'M', titel: 'Totale VP', typ: 'rechnung', format: 'eur2', breite: 85 },
+        { col: 'N', feld: 'fornitore', titel: 'Fornitore', typ: 'text', breite: 130 },
+        { col: 'O', feld: 'kontakt', titel: 'Kontakt', typ: 'text', breite: 180, mehrzeilig: true },
+        { col: 'P', feld: 'ausstellung', titel: 'Ausstellung oder fix', typ: 'text', breite: 120 },
+        { col: 'Q', feld: 'datum_verkauf_rueckgabe', titel: 'Datum Verkauf/R\u00fcckgabe', typ: 'text', breite: 150, mehrzeilig: true },
+        { col: 'R', feld: 'datum_letzte_rechnung', titel: 'Datum letzte Rechnung', typ: 'text', breite: 120 },
+        { col: 'S', feld: 'info', titel: 'INFO', typ: 'text', breite: 240, mehrzeilig: true },
+        { col: 'F0', titel: 'Fotodokumentation', typ: 'fotos', breite: 150, nichtInExcel: true }
+    ],
+
+    BUECHER_KOMMISSION_BLAETTER: [
+        { key: 'bestand', titel: '2026 B\u00fccher auf Kommission' },
+        { key: 'archiv', titel: 'Archiv' }
+    ],
+
+    /**
+     * Rechenspalten einer Buecher-Kommission-Zeile - wie in der Excel
+     *   H = F - G        (Depot Stk.)
+     *   J = I x G        (Totale EP)
+     *   M = L x G        (Totale VP)
+     * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Zellen
+     * zaehlen in Rechnungen als 0 (wie Excel).
+     */
+    berechneBuecherKommission(z) {
+        const n = (v) => this.zahl(v);
+        const o = (v) => this.zahl(v) || 0;
+        const F = n(z.lief_stk), G = n(z.verkauf_stk), I = n(z.ep), K = n(z.prozent), L = n(z.vp);
+        const fest = {};
+        const wert = (key, festWert, rechne) => {
+            if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
+            return rechne();
+        };
+        const H = wert('H', z.depot_fest, () => o(F) - o(G));
+        const J = wert('J', z.j_fest, () => o(I) * o(G));
+        const M = wert('M', z.m_fest, () => o(L) * o(G));
+        return { F, G, H, I, J, K, L, M, fest };
+    },
+
+    regelTextBuecherKommission(z, col) {
+        switch (col) {
+            case 'H': return z.depot_fest != null ? 'fest eingetippt' : '= F \u2212 G';
+            case 'J': return z.j_fest != null ? 'fest eingetippt' : '= I \u00d7 G';
+            case 'M': return z.m_fest != null ? 'fest eingetippt' : '= L \u00d7 G';
+            default: return '';
+        }
+    },
+
+    // ---------- Buecher im Besitz: Spalten A-R wie in der Excel (Blatt "2026") ----------
+    BUECHER_BESITZ_SPALTEN: [
+        { col: 'A', feld: 'titel', titel: 'Titel', typ: 'text', breite: 230 },
+        { col: 'B', feld: 'autor', titel: 'Autor', typ: 'text', breite: 160 },
+        { col: 'C', feld: 'verlag', titel: 'Verlag', typ: 'text', breite: 130 },
+        { col: 'D', feld: 'jahr', titel: 'Jahr', typ: 'text', breite: 55 },
+        { col: 'E', feld: 'isbn', titel: 'ISBN-Nr.', typ: 'text', breite: 120 },
+        { col: 'F', feld: 'lieferdatum', titel: 'Lieferdatum', typ: 'text', breite: 95 },
+        { col: 'G', feld: 'lief_stk', titel: 'Lief. Stk.', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'H', feld: 'verkauf_stk', titel: 'Verkauf Stk.', typ: 'zahl', format: 'allgemein', breite: 60 },
+        { col: 'I', titel: 'Depot Stk.', typ: 'rechnung', format: 'allgemein', breite: 60 },
+        { col: 'J', feld: 'ausgeschieden', titel: 'Ausgeschieden', typ: 'zahl', format: 'allgemein', breite: 70 },
+        { col: 'K', feld: 'auf_kommission', titel: 'Auf Kommission', typ: 'zahl', format: 'allgemein', breite: 70 },
+        { col: 'L', feld: 'archiv_shop', titel: 'Archiv Shop', typ: 'zahl', format: 'allgemein', breite: 65 },
+        { col: 'M', feld: 'ep', titel: 'Einkaufspreis', typ: 'zahl', format: 'eur2', breite: 85 },
+        { col: 'N', feld: 'vp', titel: 'Verkaufspreis', typ: 'zahl', format: 'eur2', breite: 85 },
+        { col: 'O', titel: 'Totale EP', typ: 'rechnung', format: 'eur2', breite: 85 },
+        { col: 'P', titel: 'Totale VP', typ: 'rechnung', format: 'eur2', breite: 85 },
+        { col: 'Q', feld: 'reduzierter_preis', titel: 'Reduzierter Preis 2025-26', typ: 'zahl', format: 'eur2', breite: 95 },
+        { col: 'R', feld: 'info', titel: 'INFO', typ: 'text', breite: 260, mehrzeilig: true },
+        { col: 'F0', titel: 'Fotodokumentation', typ: 'fotos', breite: 150, nichtInExcel: true }
+    ],
+
+    /**
+     * Rechenspalten einer Buecher-Besitz-Zeile - wie in der Excel
+     *   I = G - H - J    (Depot; in einigen Zeilen ohne J, siehe i_basis)
+     *   O = M x G  oder  M x H     (Totale EP, siehe o_basis)
+     *   P = H x N  oder  H x Q     (Totale VP, siehe p_basis)
+     * Fest eingetippte Werte (*_fest) haben Vorrang.
+     */
+    berechneBuecherBesitz(z) {
+        const n = (v) => this.zahl(v);
+        const o = (v) => this.zahl(v) || 0;
+        const G = n(z.lief_stk), H = n(z.verkauf_stk), J = n(z.ausgeschieden),
+              K = n(z.auf_kommission), L = n(z.archiv_shop), M = n(z.ep), N = n(z.vp), Q = n(z.reduzierter_preis);
+        const fest = {};
+        const wert = (key, festWert, rechne) => {
+            if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
+            return rechne();
+        };
+        const I = wert('I', z.depot_fest, () => (z.i_basis === 'GH' ? o(G) - o(H) : o(G) - o(H) - o(J)));
+        const O = wert('O', z.o_fest, () => o(M) * (z.o_basis === 'H' ? o(H) : o(G)));
+        const P = wert('P', z.p_fest, () => o(H) * (z.p_basis === 'Q' ? o(Q) : o(N)));
+        return { G, H, I, J, K, L, M, N, O, P, Q, fest };
+    },
+
+    regelTextBuecherBesitz(z, col) {
+        switch (col) {
+            case 'I': return z.depot_fest != null ? 'fest eingetippt' : (z.i_basis === 'GH' ? '= G \u2212 H' : '= G \u2212 H \u2212 J');
+            case 'O': return z.o_fest != null ? 'fest eingetippt' : (z.o_basis === 'H' ? '= M \u00d7 H' : '= M \u00d7 G');
+            case 'P': return z.p_fest != null ? 'fest eingetippt' : (z.p_basis === 'Q' ? '= H \u00d7 Q' : '= H \u00d7 N');
+            default: return '';
+        }
+    },
+
     regelTextBesitz(z, col) {
         const f = (v) => String(this.zahl(v)).replace('.', ',');
         switch (col) {

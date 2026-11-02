@@ -9,13 +9,17 @@ const { requireAuth, requirePermission } = require('../middleware/auth');
 // SHOP-LISTEN (Nachbau der Excel-Listen)
 // Schritt 1: Kunsthandwerk und Objekte auf Kommission + Fotodokumentation
 // Schritt 2: Kunsthandwerk und Objekte im Besitz
+// Schritt 3: Bücher auf Kommission und Bücher im Besitz
 // Rechte wie der übrige Shop: Modul "einnahmen"
 // ==========================================
 
 const STORAGE_PATH = process.env.STORAGE_PATH || '/var/www/kunstmeran/storage';
 const FOTO_ORDNER = 'shop-fotos';
 const BLAETTER = ['bestand', 'rueckgabe', 'archiv'];
-const LISTEN = ['kommission', 'besitz'];
+// Die Buecher-Kommission hat nur zwei Blaetter ("2026" und Archiv) -
+// eine Ruecknahme gibt es dort nicht, deshalb eine eigene Liste.
+const BUECHER_BLAETTER = ['bestand', 'archiv'];
+const LISTEN = ['kommission', 'besitz', 'buecher_kommission', 'buecher_besitz'];
 
 // Änderbare Felder (Spalten A–T und die Rechenregeln je Zeile)
 const KOMMISSION_FELDER = {
@@ -37,6 +41,32 @@ const BESITZ_FELDER = {
     vp: 'zahl', vp_formel: 'text', k_fest: 'zahl', k_korrektur: 'zahl', l_fest: 'zahl',
     datum_eingang: 'text', datum_ausgang: 'text', verkaufsart: 'text', standort: 'text', zusatzinfo: 'text',
     notizen_rechts: 'json', markierung: 'json', formate: 'json', text_zellen: 'json'
+};
+
+// Änderbare Felder der Bücher-Kommission (Spalten A–S; H, J, M sind Rechenspalten)
+const BUECHER_KOMMISSION_FELDER = {
+    titel: 'text', autor: 'text', verlag: 'text', isbn: 'text', lieferdatum: 'text',
+    lief_stk: 'zahl', lief_stk_formel: 'text', verkauf_stk: 'zahl', verkauf_stk_formel: 'text',
+    depot_fest: 'zahl', ep: 'zahl', ep_formel: 'text', j_fest: 'zahl',
+    prozent: 'zahl', vp: 'zahl', vp_formel: 'text', m_fest: 'zahl',
+    fornitore: 'text', kontakt: 'text', ausstellung: 'text',
+    datum_verkauf_rueckgabe: 'text', datum_letzte_rechnung: 'text', info: 'text',
+    notizen_rechts: 'json', markierung: 'json', text_zellen: 'json'
+};
+
+// Änderbare Felder der Bücher im Besitz (Spalten A–R; I, O, P sind Rechenspalten).
+// gruppe_zu wird nicht übergeben, sondern aus den Gruppenzeilen aufgefüllt.
+const BUECHER_BESITZ_FELDER = {
+    gruppe: 'text', titel: 'text', autor: 'text', verlag: 'text', jahr: 'text',
+    isbn: 'text', lieferdatum: 'text',
+    lief_stk: 'zahl', lief_stk_formel: 'text', verkauf_stk: 'zahl', verkauf_stk_formel: 'text',
+    depot_fest: 'zahl', i_basis: 'basisGHJ',
+    ausgeschieden: 'zahl', ausgeschieden_formel: 'text',
+    auf_kommission: 'zahl', archiv_shop: 'zahl',
+    ep: 'zahl', ep_formel: 'text', vp: 'zahl', vp_formel: 'text',
+    o_basis: 'basisGH', o_fest: 'zahl', p_basis: 'basisNQ', p_fest: 'zahl',
+    reduzierter_preis: 'zahl', info: 'text',
+    notizen_rechts: 'json', markierung: 'json', text_zellen: 'json'
 };
 
 /** Prüft und bereinigt die übergebenen Felder. Nur vorhandene Felder werden übernommen. */
@@ -66,6 +96,24 @@ function bereinige(body, felderDef = KOMMISSION_FELDER) {
                 if (v === null || v === '' || v === undefined) werte[feld] = null;
                 else if (['M', 'L'].includes(v)) werte[feld] = v;
                 else fehler.push(`${feld}: nur M oder L`);
+                break;
+            // Die drei Basis-Spalten der Bücher im Besitz sind NOT NULL mit
+            // Vorgabewert. Ein leerer Wert wird daher nicht als NULL
+            // geschrieben, sondern gar nicht - dann gilt die Vorgabe.
+            case 'basisGHJ':
+                if (v === null || v === '' || v === undefined) break;
+                if (['GHJ', 'GH'].includes(v)) werte[feld] = v;
+                else fehler.push(`${feld}: nur GHJ oder GH`);
+                break;
+            case 'basisGH':
+                if (v === null || v === '' || v === undefined) break;
+                if (['G', 'H'].includes(v)) werte[feld] = v;
+                else fehler.push(`${feld}: nur G oder H`);
+                break;
+            case 'basisNQ':
+                if (v === null || v === '' || v === undefined) break;
+                if (['N', 'Q'].includes(v)) werte[feld] = v;
+                else fehler.push(`${feld}: nur N oder Q`);
                 break;
             case 'json':
                 if (v === null || v === undefined) werte[feld] = {};
@@ -430,16 +478,333 @@ router.delete('/besitz/:id', requireAuth, requirePermission('einnahmen', 'delete
 });
 
 // ==========================================
-// FOTOLISTE – schlanke Liste beider Listen für die Handy-Ansicht
+// BÜCHER AUF KOMMISSION – zwei Blätter (Bestand "2026" / Archiv)
+// Rechenspalten H, J, M werden nicht gespeichert, sondern je Zeile
+// gerechnet; ein fester Wert in *_fest gewinnt (wie bei den anderen Listen).
+// ==========================================
+
+const BUECHER_KOMMISSION_SELECT = `
+    SELECT bk.*,
+           COALESCE(json_agg(json_build_object('id', f.id, 'pfad', f.pfad, 'dateiname', f.dateiname)
+                             ORDER BY f.sortierung, f.created_at)
+                    FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
+    FROM shop_buecher_kommission bk
+    LEFT JOIN shop_fotos f ON f.liste = 'buecher_kommission' AND f.eintrag_id = bk.id
+   WHERE bk.deleted_at IS NULL`;
+
+async function ladeBuecherKommission(db, id) {
+    const r = await db.query(`${BUECHER_KOMMISSION_SELECT} AND bk.id = $1 GROUP BY bk.id`, [id]);
+    return r.rows[0] || null;
+}
+
+router.get('/buecher-kommission', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const r = await pool.query(`${BUECHER_KOMMISSION_SELECT} GROUP BY bk.id ORDER BY bk.blatt, bk.position`);
+        res.json(r.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Neue Zeile – am Ende des Blattes oder direkt nach einer bestehenden Zeile
+router.post('/buecher-kommission', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const blatt = req.body.blatt || 'bestand';
+    if (!BUECHER_BLAETTER.includes(blatt)) return res.status(400).json({ error: 'Ungültiges Blatt' });
+    const { werte, fehler } = bereinige(req.body, BUECHER_KOMMISSION_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        let position;
+        if (req.body.nach_id) {
+            const n = await client.query('SELECT position FROM shop_buecher_kommission WHERE id = $1 AND blatt = $2 AND deleted_at IS NULL', [req.body.nach_id, blatt]);
+            if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
+            position = n.rows[0].position + 1;
+            await client.query('UPDATE shop_buecher_kommission SET position = position + 1 WHERE blatt = $1 AND position >= $2', [blatt, position]);
+        } else {
+            const m = await client.query('SELECT COALESCE(MAX(position), 1) + 1 AS p FROM shop_buecher_kommission WHERE blatt = $1', [blatt]);
+            position = m.rows[0].p;
+        }
+        const felder = Object.keys(werte);
+        const r = await client.query(`
+            INSERT INTO shop_buecher_kommission (blatt, position, created_by, updated_by${felder.map(f => ', ' + f).join('')})
+            VALUES ($1, $2, $3, $3${felder.map((_, i) => `, $${i + 4}`).join('')})
+            RETURNING id
+        `, [blatt, position, req.user.id, ...felder.map(f => werte[f])]);
+        await client.query('COMMIT');
+        res.status(201).json(await ladeBuecherKommission(pool, r.rows[0].id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// Felder ändern (nur übergebene Felder)
+router.put('/buecher-kommission/:id', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body, BUECHER_KOMMISSION_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const felder = Object.keys(werte);
+    if (!felder.length) return res.status(400).json({ error: 'Keine Änderungen' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_buecher_kommission
+            SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
+            WHERE id = $${felder.length + 2} AND deleted_at IS NULL
+            RETURNING id
+        `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeBuecherKommission(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Verkauf erfassen: G (Verkauf Stk.) + Menge, Vermerk in Q (Datum Verkauf/Rückgabe)
+router.post('/buecher-kommission/:id/verkauf', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const menge = parseFloat(req.body.menge);
+    const datum = (req.body.datum && /^\d{2}\.\d{2}\.\d{4}$/.test(req.body.datum)) ? req.body.datum : datumHeute();
+    if (!isFinite(menge) || menge <= 0) return res.status(400).json({ error: 'Menge muss größer als 0 sein' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_buecher_kommission
+            SET verkauf_stk = COALESCE(verkauf_stk, 0) + $1,
+                verkauf_stk_formel = NULL,
+                datum_verkauf_rueckgabe = CASE
+                    WHEN datum_verkauf_rueckgabe IS NULL OR datum_verkauf_rueckgabe = '' THEN $2
+                    ELSE datum_verkauf_rueckgabe || E'\\n' || $2 END,
+                updated_at = NOW(), updated_by = $3
+            WHERE id = $4 AND deleted_at IS NULL
+            RETURNING id
+        `, [menge, `${String(menge).replace('.', ',')} verkauft am ${datum}`, req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeBuecherKommission(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// In das andere Blatt verschieben (Bestand / Archiv).
+// Ohne Künstler-Vererbung wie bei /kommission/:id/verschieben: diese
+// Liste hat keine Gruppenspalte, die Zeile wandert einfach ans Ende.
+router.post('/buecher-kommission/:id/verschieben', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const ziel = req.body.blatt;
+    if (!BUECHER_BLAETTER.includes(ziel)) return res.status(400).json({ error: 'Ungültiges Blatt' });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        const e = await client.query(
+            'SELECT * FROM shop_buecher_kommission WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+            [req.params.id]);
+        if (!e.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        const eintrag = e.rows[0];
+        if (eintrag.blatt === ziel) throw Object.assign(new Error('Eintrag ist schon in diesem Blatt'), { status: 400 });
+        const m = await client.query('SELECT COALESCE(MAX(position), 1) + 1 AS p FROM shop_buecher_kommission WHERE blatt = $1', [ziel]);
+        await client.query(`
+            UPDATE shop_buecher_kommission
+            SET blatt = $1, position = $2, updated_at = NOW(), updated_by = $3
+            WHERE id = $4
+        `, [ziel, m.rows[0].p, req.user.id, eintrag.id]);
+        await client.query('COMMIT');
+        res.json(await ladeBuecherKommission(pool, eintrag.id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+router.delete('/buecher-kommission/:id', requireAuth, requirePermission('einnahmen', 'delete'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        // Soft-Delete, Fotos bleiben - siehe die Begruendung bei
+        // DELETE /kommission/:id.
+        const r = await client.query(
+            'UPDATE shop_buecher_kommission SET deleted_at = NOW(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id',
+            [req.params.id, req.user.id]);
+        if (!r.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        await client.query('COMMIT');
+        res.json({ message: 'Eintrag gelöscht', papierkorb: true });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ==========================================
+// BÜCHER IM BESITZ – ein Blatt, Gruppen in Spalte A
+// ==========================================
+
+const BUECHER_BESITZ_SELECT = `
+    SELECT bb.*,
+           COALESCE(json_agg(json_build_object('id', f.id, 'pfad', f.pfad, 'dateiname', f.dateiname)
+                             ORDER BY f.sortierung, f.created_at)
+                    FILTER (WHERE f.id IS NOT NULL), '[]'::json) AS fotos
+    FROM shop_buecher_besitz bb
+    LEFT JOIN shop_fotos f ON f.liste = 'buecher_besitz' AND f.eintrag_id = bb.id
+   WHERE bb.deleted_at IS NULL`;
+
+async function ladeBuecherBesitz(db, id) {
+    const r = await db.query(`${BUECHER_BESITZ_SELECT} AND bb.id = $1 GROUP BY bb.id`, [id]);
+    return r.rows[0] || null;
+}
+
+/** Spalte A ist wie in Excel nur in der Gruppenzeile befüllt – Gruppe nach unten auffüllen */
+async function aktualisiereBuecherGruppen(db) {
+    await db.query(`
+        UPDATE shop_buecher_besitz bb
+        SET gruppe_zu = g.gruppe
+        FROM (
+            SELECT b1.id,
+                   (SELECT b2.gruppe FROM shop_buecher_besitz b2
+                    WHERE b2.position <= b1.position
+                      AND b2.deleted_at IS NULL
+                      AND b2.gruppe IS NOT NULL AND b2.gruppe <> ''
+                    ORDER BY b2.position DESC LIMIT 1) AS gruppe
+            FROM shop_buecher_besitz b1
+            WHERE b1.deleted_at IS NULL
+        ) g
+        WHERE bb.id = g.id AND bb.gruppe_zu IS DISTINCT FROM g.gruppe
+    `);
+}
+
+router.get('/buecher-besitz', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const r = await pool.query(`${BUECHER_BESITZ_SELECT} GROUP BY bb.id ORDER BY bb.position`);
+        res.json(r.rows);
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Neue Zeile – am Ende oder direkt nach einer bestehenden Zeile
+router.post('/buecher-besitz', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body, BUECHER_BESITZ_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        let position;
+        if (req.body.nach_id) {
+            const n = await client.query('SELECT position FROM shop_buecher_besitz WHERE id = $1 AND deleted_at IS NULL', [req.body.nach_id]);
+            if (!n.rows.length) throw Object.assign(new Error('Zeile für die Einfügeposition nicht gefunden'), { status: 404 });
+            position = n.rows[0].position + 1;
+            await client.query('UPDATE shop_buecher_besitz SET position = position + 1 WHERE position >= $1', [position]);
+        } else {
+            const m = await client.query('SELECT COALESCE(MAX(position), 0) + 1 AS p FROM shop_buecher_besitz');
+            position = m.rows[0].p;
+        }
+        const felder = Object.keys(werte);
+        const r = await client.query(`
+            INSERT INTO shop_buecher_besitz (position, created_by, updated_by${felder.map(f => ', ' + f).join('')})
+            VALUES ($1, $2, $2${felder.map((_, i) => `, $${i + 3}`).join('')})
+            RETURNING id
+        `, [position, req.user.id, ...felder.map(f => werte[f])]);
+        await aktualisiereBuecherGruppen(client);
+        await client.query('COMMIT');
+        res.status(201).json(await ladeBuecherBesitz(pool, r.rows[0].id));
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+router.put('/buecher-besitz/:id', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { werte, fehler } = bereinige(req.body, BUECHER_BESITZ_FELDER);
+    if (fehler.length) return res.status(400).json({ error: fehler.join(', ') });
+    const felder = Object.keys(werte);
+    if (!felder.length) return res.status(400).json({ error: 'Keine Änderungen' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_buecher_besitz
+            SET ${felder.map((f, i) => `${f} = $${i + 1}`).join(', ')}, updated_at = NOW(), updated_by = $${felder.length + 1}
+            WHERE id = $${felder.length + 2} AND deleted_at IS NULL
+            RETURNING id
+        `, [...felder.map(f => werte[f]), req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        if ('gruppe' in werte) await aktualisiereBuecherGruppen(pool);
+        res.json(await ladeBuecherBesitz(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+// Verkauf erfassen: H (Verkauf Stk.) + Menge, Vermerk "1 x 05.10.2026" in R (INFO)
+router.post('/buecher-besitz/:id/verkauf', requireAuth, requirePermission('einnahmen', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const menge = parseFloat(req.body.menge);
+    const datum = (req.body.datum && /^\d{2}\.\d{2}\.\d{4}$/.test(req.body.datum)) ? req.body.datum : datumHeute();
+    if (!isFinite(menge) || menge <= 0) return res.status(400).json({ error: 'Menge muss größer als 0 sein' });
+    try {
+        const r = await pool.query(`
+            UPDATE shop_buecher_besitz
+            SET verkauf_stk = COALESCE(verkauf_stk, 0) + $1,
+                verkauf_stk_formel = NULL,
+                info = CASE
+                    WHEN info IS NULL OR info = '' THEN $2
+                    ELSE info || E'\\n' || $2 END,
+                updated_at = NOW(), updated_by = $3
+            WHERE id = $4 AND deleted_at IS NULL
+            RETURNING id
+        `, [menge, `${String(menge).replace('.', ',')} x ${datum}`, req.user.id, req.params.id]);
+        if (!r.rows.length) return res.status(404).json({ error: 'Eintrag nicht gefunden' });
+        res.json(await ladeBuecherBesitz(pool, req.params.id));
+    } catch (err) {
+        res.status(500).json({ error: err.message });
+    }
+});
+
+router.delete('/buecher-besitz/:id', requireAuth, requirePermission('einnahmen', 'delete'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        // Soft-Delete, Fotos bleiben - siehe die Begruendung bei
+        // DELETE /kommission/:id.
+        const r = await client.query(
+            'UPDATE shop_buecher_besitz SET deleted_at = NOW(), deleted_by = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id',
+            [req.params.id, req.user.id]);
+        if (!r.rows.length) throw Object.assign(new Error('Eintrag nicht gefunden'), { status: 404 });
+        await aktualisiereBuecherGruppen(client);
+        await client.query('COMMIT');
+        res.json({ message: 'Eintrag gelöscht', papierkorb: true });
+    } catch (err) {
+        await client.query('ROLLBACK');
+        res.status(err.status || 500).json({ error: err.message });
+    } finally {
+        client.release();
+    }
+});
+
+// ==========================================
+// FOTOLISTE – schlanke Liste aller vier Listen für die Handy-Ansicht
 // ==========================================
 //
 // public/foto.html laedt das: Objekt suchen, antippen, Foto aufnehmen.
-// Bewusst eine eigene Route statt GET /kommission + GET /besitz - die
-// liefern jede Spalte samt Rechenregeln und jsonb-Markierungen, rund
-// das Zwanzigfache. Im Shop steht man mit dem Handy im Mobilfunknetz.
+// Bewusst eine eigene Route statt GET je Liste - die liefern jede Spalte
+// samt Rechenregeln und jsonb-Markierungen, rund das Zwanzigfache. Im
+// Shop steht man mit dem Handy im Mobilfunknetz.
 //
-// Felder: id, liste, objekt, person (Kuenstler*in bzw. Hersteller*in),
-// zusatz (Blatt bzw. Standort) und die Fotos.
+// Felder: id, liste, objekt (Objekt bzw. Titel), person (Kuenstler*in,
+// Hersteller*in bzw. Autor), zusatz (Blatt, Standort bzw. Gruppe) und
+// die Fotos.
 
 router.get('/fotoliste', requireAuth, requirePermission('einnahmen', 'read'), async (req, res) => {
     const pool = req.app.locals.pool;
@@ -447,15 +812,15 @@ router.get('/fotoliste', requireAuth, requirePermission('einnahmen', 'read'), as
     if (nurListe && !LISTEN.includes(nurListe)) {
         return res.status(400).json({ error: 'Ungültige Liste' });
     }
-    // Die Fotos haengen in EINER Tabelle an beiden Listen, deshalb ein
-    // Aggregat je Eintrag statt zwei Unterabfragen.
+    // Die Fotos haengen in EINER Tabelle an allen Listen, deshalb ein
+    // Aggregat je Eintrag statt einer Unterabfrage je Liste.
     const fotoAggregat = (liste, alias) => `
         COALESCE((SELECT json_agg(json_build_object('id', f.id, 'pfad', f.pfad)
                                   ORDER BY f.sortierung, f.created_at)
                     FROM shop_fotos f
                    WHERE f.liste = '${liste}' AND f.eintrag_id = ${alias}.id), '[]'::json) AS fotos`;
     const teile = [];
-    if (nurListe !== 'besitz') {
+    if (!nurListe || nurListe === 'kommission') {
         teile.push(`
             SELECT 'kommission' AS liste, k.id, k.objekt,
                    COALESCE(NULLIF(k.kuenstler, ''), k.kuenstler_gruppe) AS person,
@@ -463,12 +828,28 @@ router.get('/fotoliste', requireAuth, requirePermission('einnahmen', 'read'), as
               FROM shop_kommission k
              WHERE k.deleted_at IS NULL`);
     }
-    if (nurListe !== 'kommission') {
+    if (!nurListe || nurListe === 'besitz') {
         teile.push(`
             SELECT 'besitz' AS liste, b.id, b.objekt, b.hersteller AS person,
                    b.standort AS zusatz, b.position, ${fotoAggregat('besitz', 'b')}
               FROM shop_besitz b
              WHERE b.deleted_at IS NULL`);
+    }
+    if (!nurListe || nurListe === 'buecher_kommission') {
+        teile.push(`
+            SELECT 'buecher_kommission' AS liste, bk.id, bk.titel AS objekt,
+                   bk.autor AS person,
+                   bk.blatt AS zusatz, bk.position, ${fotoAggregat('buecher_kommission', 'bk')}
+              FROM shop_buecher_kommission bk
+             WHERE bk.deleted_at IS NULL`);
+    }
+    if (!nurListe || nurListe === 'buecher_besitz') {
+        teile.push(`
+            SELECT 'buecher_besitz' AS liste, bb.id, bb.titel AS objekt,
+                   bb.autor AS person,
+                   bb.gruppe_zu AS zusatz, bb.position, ${fotoAggregat('buecher_besitz', 'bb')}
+              FROM shop_buecher_besitz bb
+             WHERE bb.deleted_at IS NULL`);
     }
     try {
         const r = await pool.query(`${teile.join(' UNION ALL ')} ORDER BY liste, zusatz NULLS FIRST, position`);
@@ -493,7 +874,11 @@ const fotoUpload = multer({
         filename: (req, file, cb) => {
             const ext = file.mimetype === 'image/png' ? '.png' : (file.mimetype === 'image/webp' ? '.webp' : '.jpg');
             const kurz = String(req.params.eintragId || '').replace(/[^a-f0-9]/gi, '').substring(0, 8);
-            cb(null, `${req.params.liste === 'besitz' ? 'bes' : 'kom'}_${kurz}_${Date.now()}${ext}`);
+            const praefix = {
+                kommission: 'kom', besitz: 'bes',
+                buecher_kommission: 'bkom', buecher_besitz: 'bbes'
+            }[req.params.liste] || 'kom';
+            cb(null, `${praefix}_${kurz}_${Date.now()}${ext}`);
         }
     }),
     limits: { fileSize: 15 * 1024 * 1024 },
@@ -511,7 +896,11 @@ router.post('/fotos/:liste/:eintragId', requireAuth, requirePermission('einnahme
         if (uploadFehler) return res.status(400).json({ error: uploadFehler.message });
         if (!req.file) return res.status(400).json({ error: 'Kein Foto übertragen' });
         try {
-            const tabelle = { kommission: 'shop_kommission', besitz: 'shop_besitz' }[liste];
+            const tabelle = {
+                kommission: 'shop_kommission', besitz: 'shop_besitz',
+                buecher_kommission: 'shop_buecher_kommission',
+                buecher_besitz: 'shop_buecher_besitz'
+            }[liste];
             if (tabelle) {
                 const e = await pool.query(`SELECT id FROM ${tabelle} WHERE id = $1 AND deleted_at IS NULL`, [eintragId]);
                 if (!e.rows.length) {
