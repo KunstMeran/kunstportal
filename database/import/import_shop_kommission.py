@@ -36,6 +36,11 @@ ROT, GRUEN = 'FFFF0000', 'FF00B050'
 MAX_PX, JPEG_QUALITAET = 1600, 82
 
 
+# Ausgabe immer relativ zum Projekt, nicht zum aktuellen Ordner:
+# die Anleitung ruft die Skripte aus database/import auf.
+PROJEKT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def text(v):
     if v is None:
         return None
@@ -318,12 +323,65 @@ SPALTEN = ['id', 'blatt', 'position', 'kuenstler', 'kuenstler_gruppe', 'objekt',
            'info', 'markierung', 'text_zellen', 'excel_herkunft']
 
 
+
+# ---------------------------------------------------------------------------
+# Fotos, die im Portal dazugekommen sind, ueberleben das Neu-Einspielen
+# ---------------------------------------------------------------------------
+# Die SQL ersetzt die ganze Liste. Fotos aus der Excel kommen dabei neu
+# mit - Fotos, die jemand im Portal oder am Handy nachgetragen hat,
+# waeren sonst weg. Die werden deshalb vorher gemerkt und danach wieder
+# an ihre Zeile gehaengt.
+#
+# Woran man sie erkennt: der Import benennt seine Dateien
+# "kom_<id8>_<laufende Nummer>.jpg", die API haengt beim Hochladen
+# stattdessen einen Zeitstempel an (13 Stellen). Alles mit einer langen
+# Zahl am Ende stammt also aus dem Portal.
+PORTAL_FOTO = r"_[0-9]{12,}\.[A-Za-z]+$"
+
+
+def sql_fotos_merken(liste, tabelle, schluessel, herkunft):
+    """SQL-Block: Portal-Fotos samt Erkennungsmerkmalen ihrer Zeile sichern."""
+    felder = ',\n           '.join(
+        f"lower(btrim(coalesce(e.{sp}::text, ''))) AS s{i}" for i, sp in enumerate(schluessel))
+    return (
+        f"-- Fotos, die im Portal dazugekommen sind, mit ihrer Zeile merken\n"
+        f"CREATE TEMP TABLE portal_fotos AS\n"
+        f"SELECT f.id, f.pfad, f.dateiname, f.sortierung, f.created_at, f.created_by,\n"
+        f"       {felder},\n"
+        f"       coalesce(nullif(e.{herkunft}, ''), 'ohne Namen') AS herkunft\n"
+        f"  FROM shop_fotos f\n"
+        f"  JOIN {tabelle} e ON e.id = f.eintrag_id\n"
+        f" WHERE f.liste = '{liste}' AND f.dateiname ~ '{PORTAL_FOTO}';\n\n")
+
+
+def sql_fotos_zurueck(liste, tabelle, schluessel):
+    """SQL-Block: gemerkte Fotos wieder anhaengen, Rest ins Auffangbecken."""
+    bedingung = '\n           AND '.join(
+        f"lower(btrim(coalesce(e.{sp}::text, ''))) = p.s{i}" for i, sp in enumerate(schluessel))
+    return (
+        f"-- Portal-Fotos wieder anhaengen: dieselbe Zeile wird ueber ihre\n"
+        f"-- Bezeichnung wiedergefunden, weil die Zeilennummer der Excel sich\n"
+        f"-- zwischen zwei Staenden verschiebt.\n"
+        f"INSERT INTO shop_fotos (id, liste, eintrag_id, pfad, dateiname, sortierung, created_at, created_by)\n"
+        f"SELECT p.id, '{liste}', z.id, p.pfad, p.dateiname, 1000 + p.sortierung, p.created_at, p.created_by\n"
+        f"  FROM portal_fotos p\n"
+        f"  JOIN LATERAL (SELECT e.id FROM {tabelle} e\n"
+        f"                 WHERE {bedingung}\n"
+        f"                 ORDER BY e.position LIMIT 1) z ON true;\n\n"
+        f"-- Was sich nicht zuordnen liess, geht nicht verloren: die Datei\n"
+        f"-- bleibt im Storage, der Eintrag wandert ins Auffangbecken.\n"
+        f"INSERT INTO shop_fotos_verwaist (id, liste, pfad, dateiname, herkunft, created_at, created_by)\n"
+        f"SELECT p.id, '{liste}', p.pfad, p.dateiname, p.herkunft, p.created_at, p.created_by\n"
+        f"  FROM portal_fotos p\n"
+        f" WHERE NOT EXISTS (SELECT 1 FROM shop_fotos f WHERE f.id = p.id);\n\n")
+
 def schreibe_sql(pfad, excel, zeilen, foto_zeilen):
     with open(pfad, 'w', encoding='utf-8') as fh:
         fh.write('-- Import "Kunsthandwerk und Objekte auf Kommission" – erzeugt von database/import/import_shop_kommission.py\n')
         fh.write(f'-- Quelle: {os.path.basename(excel)} · erstellt {datetime.datetime.now():%d.%m.%Y %H:%M}\n')
-        fh.write('-- ACHTUNG: ersetzt alle bisherigen Kommission-Einträge und deren Fotos im Portal.\n\n')
+        fh.write('-- ACHTUNG: ersetzt alle bisherigen Kommission-Einträge im Portal.\n-- Fotos aus der Excel kommen neu mit; Fotos, die im Portal nachgetragen\n-- wurden, werden gemerkt und wieder an ihre Zeile gehängt.\n\n')
         fh.write('BEGIN;\n')
+        fh.write(sql_fotos_merken('kommission', 'shop_kommission', ['kuenstler_gruppe', 'objekt', 'beschreibung'], 'objekt'))
         fh.write("DELETE FROM shop_fotos WHERE liste = 'kommission';\n")
         fh.write('DELETE FROM shop_kommission;\n\n')
         for z in zeilen:
@@ -334,8 +392,11 @@ def schreibe_sql(pfad, excel, zeilen, foto_zeilen):
         for f in foto_zeilen:
             fh.write('INSERT INTO shop_fotos (id, liste, eintrag_id, pfad, dateiname, sortierung) VALUES '
                      f"({sql(f['id'])}, 'kommission', {sql(f['eintrag_id'])}, {sql(f['pfad'])}, {sql(f['dateiname'])}, {f['sortierung']});\n")
+        fh.write('\n')
+        fh.write(sql_fotos_zurueck('kommission', 'shop_kommission', ['kuenstler_gruppe', 'objekt', 'beschreibung']))
         fh.write('\nCOMMIT;\n\n')
         fh.write('SELECT blatt, COUNT(*) AS eintraege FROM shop_kommission GROUP BY blatt ORDER BY blatt;\n')
+        fh.write("SELECT COUNT(*) AS verwaiste_fotos FROM shop_fotos_verwaist WHERE liste = 'kommission';\n")
         fh.write("SELECT COUNT(*) AS fotos FROM shop_fotos WHERE liste = 'kommission';\n")
 
 
@@ -376,7 +437,7 @@ def main():
         print(__doc__)
         sys.exit(1)
     excel = sys.argv[1]
-    aus = sys.argv[2] if len(sys.argv) > 2 else os.path.join('data', 'shop-import', 'kommission')
+    aus = sys.argv[2] if len(sys.argv) > 2 else os.path.join(PROJEKT, 'data', 'shop-import', 'kommission')
     foto_dir = os.path.join(aus, 'fotos')
     os.makedirs(foto_dir, exist_ok=True)
     for f in os.listdir(foto_dir):

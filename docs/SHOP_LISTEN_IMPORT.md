@@ -22,9 +22,15 @@ Excel  ──(1) python3 import_shop_*.py──►  Ordner mit SQL + Fotos
 
 ```bash
 cd database/import
-python3 import_shop_besitz.py     "<Pfad>/2026_Kunsthandwerk und Objekte im Besitz.xlsx"
-python3 import_shop_kommission.py "<Pfad>/2026_Kunsthandwerk und Objekte auf Kommission.xlsx"
+python3 import_shop_besitz.py       "<Pfad>/2026_Kunsthandwerk und Objekte im Besitz.xlsx"
+python3 import_shop_kommission.py   "<Pfad>/2026_Kunsthandwerk und Objekte auf Kommission.xlsx"
+python3 import_buecher_kommission.py "<Pfad>/.2026_Bücher auf KOMMISSION.xlsx"
+python3 import_buecher_besitz.py     "<Pfad>/.2026_Bücher im BESITZ.xlsx"
 ```
+
+Der Ausgabeordner liegt immer unter `data/shop-import/` im Projekt, egal
+aus welchem Ordner das Skript aufgerufen wird. Ein anderer Ort geht als
+zweites Argument.
 
 Gebraucht werden `openpyxl` und `Pillow`. Ergebnis landet unter
 `data/shop-import/<liste>/`:
@@ -90,9 +96,35 @@ Das Script macht der Reihe nach:
    in der SQL überein, meldet es das.
 
 Die SQL ersetzt **die ganze Liste** (sie beginnt mit `DELETE`).
-Änderungen, die seit dem Erzeugen des Ordners im Portal gemacht wurden,
-sind danach weg. Deshalb: Ordner frisch erzeugen und zeitnah einspielen,
-nicht einen zwei Wochen alten nachschieben.
+Änderungen, die seit dem Erzeugen des Ordners im Portal an den **Daten**
+gemacht wurden, sind danach weg. Deshalb: Ordner frisch erzeugen und
+zeitnah einspielen, nicht einen zwei Wochen alten nachschieben.
+
+### Fotos aus dem Portal überleben das
+
+Fotos sind die Ausnahme. Die Excel-Fotos kommen beim Einspielen neu mit,
+aber Fotos, die jemand im Portal oder am Handy nachgetragen hat, stehen
+in keiner Excel — sie wären mit dem `DELETE` weg. Die SQL macht deshalb
+vor dem Löschen Folgendes:
+
+1. Sie merkt sich jedes Foto, das aus dem Portal stammt, zusammen mit der
+   Bezeichnung seiner Zeile. Woran man sie erkennt: der Import benennt
+   seine Dateien `kom_<id>_1.jpg`, die API hängt beim Hochladen einen
+   Zeitstempel an (13 Stellen).
+2. Nach dem Einspielen hängt sie jedes dieser Fotos wieder an seine
+   Zeile. Wiedergefunden wird die Zeile über ihre Bezeichnung
+   (Kunsthandwerker\*in + Objekt + Beschreibung bzw. Objekt +
+   Hersteller\*in + Beschreibung), **nicht** über die Zeilennummer der
+   Excel — die verschiebt sich zwischen zwei Ständen.
+3. Was sich nicht zuordnen lässt (die Zeile wurde umbenannt oder gibt es
+   nicht mehr), geht nicht verloren: die Bilddatei bleibt im Storage, der
+   Eintrag wandert in die Tabelle `shop_fotos_verwaist` mit dem Namen der
+   alten Zeile. Die Kontroll-SELECTs am Ende der SQL geben aus, wie viele
+   das waren — steht dort eine Zahl > 0, lohnt ein Blick:
+
+   ```sql
+   SELECT liste, herkunft, dateiname FROM shop_fotos_verwaist ORDER BY verwaist_am DESC;
+   ```
 
 ### Voraussetzung: die Tabellen müssen es geben
 
@@ -101,8 +133,10 @@ cd api && npm run migrate:status
 ```
 
 `create-shop-listen.sql` (Kommission + `shop_fotos`) und
-`create-shop-besitz.sql` müssen als eingespielt stehen. Sonst vorher
-`npm run migrate`.
+`create-shop-besitz.sql` müssen als eingespielt stehen, für die
+Bücher-Listen zusätzlich `20261102_buecher-listen.sql` (die bringt auch
+`shop_fotos_verwaist` mit, ohne die der Import nicht durchläuft). Sonst
+vorher `npm run migrate`.
 
 ---
 
@@ -126,8 +160,14 @@ Im Portal unter **Shop → Kommission** bzw. **Shop → Besitz**:
 
 | Liste | Einträge | Fotos | Ordner erzeugt |
 |-------|---------:|------:|----------------|
-| Kommission (3 Blätter) | 346 | 182 | 05.10.2026 |
-| Besitz | 162 | 114 | 05.10.2026 |
+| Kommission (3 Blätter) | siehe Prüfbericht | | 02.11.2026 |
+| Besitz | 190 | 127 | 02.11.2026 |
+| Bücher auf Kommission (2026 / Archiv) | 108 / 49 | – | 02.11.2026 |
+| Bücher im Besitz | 235 | – | 02.11.2026 |
+
+Die Bücher-Listen haben keine Fotospalte in der Excel — Fotos kommen
+dort erst im Portal dazu. Mehr zu den zwei Listen:
+[BUECHER_LISTEN.md](BUECHER_LISTEN.md)
 
 Die Zahlen stammen aus den beiden Prüfberichten unter
 `data/shop-import/`. Weichen sie von dem ab, was das Portal zeigt, ist

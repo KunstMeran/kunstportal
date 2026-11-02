@@ -49,6 +49,11 @@ SPALTEN_AS = 'ABCDEFGHIJKLMNOPQRS'
 NOTIZ_SPALTEN = 'TUVWX'
 
 
+# Ausgabe immer relativ zum Projekt, nicht zum aktuellen Ordner:
+# die Anleitung ruft die Skripte aus database/import auf.
+PROJEKT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
 def text_roh(v):
     """Wie text(), aber ohne strip() – für die ISBN (führende Nullen/Leerzeichen bleiben)"""
     if v is None:
@@ -285,7 +290,7 @@ def main():
         print(__doc__)
         sys.exit(1)
     excel = sys.argv[1]
-    aus = sys.argv[2] if len(sys.argv) > 2 else os.path.join('data', 'shop-import', 'buecher-kommission')
+    aus = sys.argv[2] if len(sys.argv) > 2 else os.path.join(PROJEKT, 'data', 'shop-import', 'buecher-kommission')
     os.makedirs(aus, exist_ok=True)
 
     print('Lese Formeln …', flush=True)
