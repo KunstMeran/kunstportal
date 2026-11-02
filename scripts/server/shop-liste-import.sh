@@ -59,8 +59,8 @@ SQL_DATEI="${SQL_DATEIEN[0]}"
 LISTE="$(basename "$SQL_DATEI" _import.sql)"
 
 case "$LISTE" in
-    besitz|kommission) ;;
-    *) fehler "Unbekannte Liste '$LISTE' - erwartet besitz oder kommission" ;;
+    besitz|kommission|buecher_kommission|buecher_besitz) ;;
+    *) fehler "Unbekannte Liste '$LISTE' - erwartet besitz, kommission, buecher_kommission oder buecher_besitz" ;;
 esac
 
 # Die SQL darf nur die eigene Liste anfassen. Das ist die Gegenprobe
@@ -70,7 +70,10 @@ if grep -qiE '^[[:space:]]*(DROP|ALTER|TRUNCATE)[[:space:]]' "$SQL_DATEI"; then
 fi
 
 EINTRAEGE="$(grep -c "^INSERT INTO shop_${LISTE} " "$SQL_DATEI" || true)"
-FOTO_ZEILEN="$(grep -c '^INSERT INTO shop_fotos ' "$SQL_DATEI" || true)"
+# Nur die Fotos aus der Excel zaehlen: die SQL haengt am Ende auch die
+# Fotos wieder an, die im Portal dazugekommen sind - das ist ein
+# INSERT ... SELECT ohne eigene Datei und darf hier nicht mitzaehlen.
+FOTO_ZEILEN="$(grep -c '^INSERT INTO shop_fotos .*VALUES (' "$SQL_DATEI" || true)"
 FOTO_DATEIEN=0
 [ -d "$ORDNER/fotos" ] && FOTO_DATEIEN="$(find "$ORDNER/fotos" -maxdepth 1 -type f | wc -l)"
 
@@ -105,7 +108,7 @@ PSQL=(psql -v ON_ERROR_STOP=1 -h "${DB_HOST:-localhost}" -p "${DB_PORT:-5432}" -
 # ("relation shop_besitz does not exist") und sagt nicht, was zu tun
 # ist. Genau so ist es am 27.10.2026 passiert: die Migration
 # create-shop-besitz.sql war nie eingespielt.
-for TABELLE in "shop_${LISTE}" shop_fotos; do
+for TABELLE in "shop_${LISTE}" shop_fotos shop_fotos_verwaist; do
     VORHANDEN="$("${PSQL[@]}" -tAc "SELECT to_regclass('${TABELLE}') IS NOT NULL")"
     if [ "$VORHANDEN" != "t" ]; then
         cat >&2 <<HINWEIS
@@ -115,6 +118,8 @@ Die passende Migration ist noch nicht eingespielt:
 
     shop_besitz                  -> database/migrations/create-shop-besitz.sql
     shop_kommission, shop_fotos  -> database/migrations/create-shop-listen.sql
+    shop_buecher_*               -> database/migrations/20261102_buecher-listen.sql
+    shop_fotos_verwaist          -> database/migrations/20261102_buecher-listen.sql
 
 So pruefen und nachholen:
 
@@ -192,11 +197,23 @@ log "SQL einspielen..."
 
 NACHHER="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_${LISTE}")"
 FOTOS_DB="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_fotos WHERE liste = '${LISTE}'")"
+# Fotos aus dem Portal tragen einen Zeitstempel im Dateinamen, Fotos aus
+# der Excel eine laufende Nummer.
+FOTOS_PORTAL="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_fotos WHERE liste = '${LISTE}' AND dateiname ~ '_[0-9]{12,}\.'")"
+FOTOS_VERWAIST="$("${PSQL[@]}" -tAc "SELECT COUNT(*) FROM shop_fotos_verwaist WHERE liste = '${LISTE}'")"
 
 [ "$NACHHER" -eq "$EINTRAEGE" ] \
     || fehler "Nach dem Einspielen stehen $NACHHER Eintraege in der Datenbank, erwartet waren $EINTRAEGE"
-[ "$FOTOS_DB" -eq "$FOTO_ZEILEN" ] \
-    || fehler "Nach dem Einspielen stehen $FOTOS_DB Fotos in der Datenbank, erwartet waren $FOTO_ZEILEN"
+# Erwartet werden die Fotos aus der Excel plus die, die aus dem Portal
+# wieder angehaengt wurden.
+ERWARTET_FOTOS=$((FOTO_ZEILEN + FOTOS_PORTAL))
+[ "$FOTOS_DB" -eq "$ERWARTET_FOTOS" ] \
+    || fehler "Nach dem Einspielen stehen $FOTOS_DB Fotos in der Datenbank, erwartet waren $ERWARTET_FOTOS ($FOTO_ZEILEN aus der Excel, $FOTOS_PORTAL aus dem Portal)"
 
-log "Fertig: $NACHHER Eintraege, $FOTOS_DB Fotos in der Liste '$LISTE'."
-log "Im Portal unter Shop -> ${LISTE^} nachsehen (Browser einmal neu laden)."
+log "Fertig: $NACHHER Eintraege, $FOTOS_DB Fotos in der Liste '$LISTE' ($FOTO_ZEILEN aus der Excel, $FOTOS_PORTAL im Portal nachgetragen)."
+if [ "$FOTOS_VERWAIST" -gt 0 ]; then
+    log "Hinweis: $FOTOS_VERWAIST Foto(s) aus dem Portal liessen sich keiner Zeile mehr zuordnen."
+    log "         Die Dateien liegen weiter im Storage, die Zuordnung steht in shop_fotos_verwaist:"
+    log "         SELECT herkunft, dateiname FROM shop_fotos_verwaist WHERE liste = '${LISTE}';"
+fi
+log "Im Portal unter Shop nachsehen (Browser einmal neu laden)."

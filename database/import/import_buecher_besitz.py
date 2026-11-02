@@ -260,22 +260,77 @@ SPALTEN = ['id', 'position', 'gruppe', 'gruppe_zu', 'titel', 'autor', 'verlag', 
 JSON_SPALTEN = ('notizen_rechts', 'markierung', 'text_zellen')
 
 
+# ---------------------------------------------------------------------------
+# Fotos, die im Portal dazugekommen sind, ueberleben das Neu-Einspielen
+# ---------------------------------------------------------------------------
+# Die SQL ersetzt die ganze Liste. Fotos aus der Excel kommen dabei neu
+# mit - Fotos, die jemand im Portal oder am Handy nachgetragen hat,
+# waeren sonst weg. Die werden deshalb vorher gemerkt und danach wieder
+# an ihre Zeile gehaengt.
+#
+# Woran man sie erkennt: der Import benennt seine Dateien
+# "kom_<id8>_<laufende Nummer>.jpg", die API haengt beim Hochladen
+# stattdessen einen Zeitstempel an (13 Stellen). Alles mit einer langen
+# Zahl am Ende stammt also aus dem Portal.
+PORTAL_FOTO = r"_[0-9]{12,}\.[A-Za-z]+$"
+
+
+def sql_fotos_merken(liste, tabelle, schluessel, herkunft):
+    """SQL-Block: Portal-Fotos samt Erkennungsmerkmalen ihrer Zeile sichern."""
+    felder = ',\n           '.join(
+        f"lower(btrim(coalesce(e.{sp}::text, ''))) AS s{i}" for i, sp in enumerate(schluessel))
+    return (
+        f"-- Fotos, die im Portal dazugekommen sind, mit ihrer Zeile merken\n"
+        f"CREATE TEMP TABLE portal_fotos AS\n"
+        f"SELECT f.id, f.pfad, f.dateiname, f.sortierung, f.created_at, f.created_by,\n"
+        f"       {felder},\n"
+        f"       coalesce(nullif(e.{herkunft}, ''), 'ohne Namen') AS herkunft\n"
+        f"  FROM shop_fotos f\n"
+        f"  JOIN {tabelle} e ON e.id = f.eintrag_id\n"
+        f" WHERE f.liste = '{liste}' AND f.dateiname ~ '{PORTAL_FOTO}';\n\n")
+
+
+def sql_fotos_zurueck(liste, tabelle, schluessel):
+    """SQL-Block: gemerkte Fotos wieder anhaengen, Rest ins Auffangbecken."""
+    bedingung = '\n           AND '.join(
+        f"lower(btrim(coalesce(e.{sp}::text, ''))) = p.s{i}" for i, sp in enumerate(schluessel))
+    return (
+        f"-- Portal-Fotos wieder anhaengen: dieselbe Zeile wird ueber ihre\n"
+        f"-- Bezeichnung wiedergefunden, weil die Zeilennummer der Excel sich\n"
+        f"-- zwischen zwei Staenden verschiebt.\n"
+        f"INSERT INTO shop_fotos (id, liste, eintrag_id, pfad, dateiname, sortierung, created_at, created_by)\n"
+        f"SELECT p.id, '{liste}', z.id, p.pfad, p.dateiname, 1000 + p.sortierung, p.created_at, p.created_by\n"
+        f"  FROM portal_fotos p\n"
+        f"  JOIN LATERAL (SELECT e.id FROM {tabelle} e\n"
+        f"                 WHERE {bedingung}\n"
+        f"                 ORDER BY e.position LIMIT 1) z ON true;\n\n"
+        f"-- Was sich nicht zuordnen liess, geht nicht verloren: die Datei\n"
+        f"-- bleibt im Storage, der Eintrag wandert ins Auffangbecken.\n"
+        f"INSERT INTO shop_fotos_verwaist (id, liste, pfad, dateiname, herkunft, created_at, created_by)\n"
+        f"SELECT p.id, '{liste}', p.pfad, p.dateiname, p.herkunft, p.created_at, p.created_by\n"
+        f"  FROM portal_fotos p\n"
+        f" WHERE NOT EXISTS (SELECT 1 FROM shop_fotos f WHERE f.id = p.id);\n\n")
+
 def schreibe_sql(pfad, excel, zeilen):
     with open(pfad, 'w', encoding='utf-8') as fh:
         fh.write('-- Import "Bücher im BESITZ" – erzeugt von database/import/import_buecher_besitz.py\n')
         fh.write(f'-- Quelle: {os.path.basename(excel)} · erstellt {datetime.datetime.now():%d.%m.%Y %H:%M}\n')
-        fh.write('-- ACHTUNG: ersetzt alle bisherigen Einträge der Liste "Bücher im Besitz" im Portal.\n\n')
+        fh.write('-- ACHTUNG: ersetzt alle bisherigen Einträge der Liste "Bücher im Besitz" im Portal.\n-- Fotos, die im Portal nachgetragen wurden, werden gemerkt und wieder\n-- an ihre Zeile gehängt.\n\n')
         fh.write('BEGIN;\n')
+        fh.write(sql_fotos_merken('buecher_besitz', 'shop_buecher_besitz', ['titel', 'autor', 'verlag', 'jahr'], 'titel'))
         fh.write("DELETE FROM shop_fotos WHERE liste = 'buecher_besitz';\n")
         fh.write('DELETE FROM shop_buecher_besitz;\n\n')
         for z in zeilen:
             werte = [sql(json.dumps(z[s], ensure_ascii=False)) + '::jsonb' if s in JSON_SPALTEN else sql(z.get(s))
                      for s in SPALTEN]
             fh.write(f'INSERT INTO shop_buecher_besitz ({", ".join(SPALTEN)}) VALUES ({", ".join(werte)});\n')
+        fh.write('\n')
+        fh.write(sql_fotos_zurueck('buecher_besitz', 'shop_buecher_besitz', ['titel', 'autor', 'verlag', 'jahr']))
         fh.write('\nCOMMIT;\n\n')
         fh.write('SELECT COUNT(*) AS eintraege FROM shop_buecher_besitz;\n')
         fh.write('SELECT gruppe_zu, COUNT(*) AS eintraege FROM shop_buecher_besitz GROUP BY gruppe_zu ORDER BY gruppe_zu;\n')
         fh.write("SELECT COUNT(*) AS fotos FROM shop_fotos WHERE liste = 'buecher_besitz';\n")
+        fh.write("SELECT COUNT(*) AS verwaiste_fotos FROM shop_fotos_verwaist WHERE liste = 'buecher_besitz';\n")
 
 
 def schreibe_bericht(pfad, excel, zeilen, summen, bericht):

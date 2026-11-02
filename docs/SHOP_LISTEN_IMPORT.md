@@ -68,6 +68,10 @@ Vom eigenen Rechner, z. B. aus PowerShell:
 scp -r "data\shop-import\besitz" kunstmeran@<server>:~/shop-import-besitz
 ```
 
+Das Einspielskript kennt alle vier Listen; welche es ist, liest es am
+Namen der SQL ab (`besitz_import.sql`, `kommission_import.sql`,
+`buecher_kommission_import.sql`, `buecher_besitz_import.sql`).
+
 ---
 
 ## 3. Einspielen
@@ -160,8 +164,8 @@ Im Portal unter **Shop → Kommission** bzw. **Shop → Besitz**:
 
 | Liste | Einträge | Fotos | Ordner erzeugt |
 |-------|---------:|------:|----------------|
-| Kommission (3 Blätter) | siehe Prüfbericht | | 02.11.2026 |
-| Besitz | 190 | 127 | 02.11.2026 |
+| Kommission (Bestand / Rückgabe / Archiv) | 251 / 92 / 25 | 195 | 02.11.2026 |
+| Besitz | 169 | 114 | 02.11.2026 |
 | Bücher auf Kommission (2026 / Archiv) | 108 / 49 | – | 02.11.2026 |
 | Bücher im Besitz | 235 | – | 02.11.2026 |
 
@@ -256,6 +260,16 @@ sudo bash scripts/server/kassabuch-import.sh ~/kassabuch
 Das Script prüft die SQL, zieht ein Backup, fragt nach, spielt ein und
 zählt nach. Am Ende gibt es die Monatssummen aus — die müssen mit dem
 Blatt „Zusammenfassung" der Excel übereinstimmen.
+
+### Gegen eine echte Datenbank geprüft
+
+Die vier Import-SQLs wurden vor der Übergabe gegen ein frisch
+aufgesetztes PostgreSQL 16 mit den echten Migrationen laufen gelassen:
+alle vier laufen durch, die Zeilenzahlen stimmen mit den Prüfberichten
+überein. Ebenfalls getestet: ein im Portal nachgetragenes Foto wird nach
+dem Neu-Einspielen wieder an seiner Zeile gefunden, und ein Foto an einer
+Zeile, die es in der Excel nicht mehr gibt, landet in
+`shop_fotos_verwaist` statt im Nichts.
 
 ### Was der Prüfbericht nachrechnet
 
