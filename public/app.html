@@ -390,8 +390,32 @@
         .kom-aktionen > div { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
         table.kom-tabelle .bes-notiz { margin-top: 4px; padding-top: 3px; border-top: 1px dashed #ccc; color: #666; font-size: 11.5px; font-style: italic; }
         #besitz-form-modal .kom-regeln-grid { grid-template-columns: auto 1fr auto; }
+
+        /* Masken Kommission/Besitz scrollen.
+           Die .modal ist flex-column mit max-height und overflow:hidden,
+           das <form> dazwischen war aber kein Flex-Container - dadurch
+           bekam .modal-body kein flex:1 und der untere Teil der Maske
+           (Fotos, Aktionen) wurde abgeschnitten statt scrollbar. */
+        #kommission-form-modal .modal > form,
+        #besitz-form-modal .modal > form {
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+        #kommission-form-modal .modal-body,
+        #besitz-form-modal .modal-body {
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        #kommission-form-modal .modal-header,
+        #besitz-form-modal .modal-header,
+        #kommission-form-modal .modal-footer,
+        #besitz-form-modal .modal-footer { flex: 0 0 auto; }
         @media (max-width: 700px) {
-            #kommission-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; min-height: 100%; border-radius: 0; margin: 0; }
+            #kommission-form-modal .modal, #besitz-form-modal .modal, #kom-lightbox .modal { max-width: 100% !important; width: 100%; height: 100%; max-height: 100%; border-radius: 0; margin: 0; }
             .kom-regeln-grid { grid-template-columns: 1fr 1fr; }
             .kom-tabelle-wrap { max-height: none; }
         }
