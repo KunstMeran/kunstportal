@@ -1220,6 +1220,10 @@ const translations_it = {
         cancelled: "Annullato"
     },
 
+    // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
+    pl: {
+        unassigned: "non assegnato"
+    },
     // Project details page
     projectDetails: {
         editor: "Modificato da",

@@ -4152,19 +4152,19 @@
                         <div class="form-row" style="gap: 0.5rem;">
                             <div class="form-group" style="margin-bottom: 0;">
                                 <label class="form-label" style="font-size: 0.75rem;" data-i18n="modals.pl1Exhibition">PL1 - Ausstellung</label>
-                                <select id="project-pl1" class="form-control">
+                                <select id="project-pl1" class="form-control" onchange="App.aktualisierePlBudgetBeschriftung()">
                                     <option value="">--</option>
                                 </select>
                             </div>
                             <div class="form-group" style="margin-bottom: 0;">
                                 <label class="form-label" style="font-size: 0.75rem;" data-i18n="modals.pl2Communication">PL2 - Kommunikation</label>
-                                <select id="project-pl2" class="form-control">
+                                <select id="project-pl2" class="form-control" onchange="App.aktualisierePlBudgetBeschriftung()">
                                     <option value="">--</option>
                                 </select>
                             </div>
                             <div class="form-group" style="margin-bottom: 0;">
                                 <label class="form-label" style="font-size: 0.75rem;" data-i18n="modals.pl3Mediation">PL3 - Vermittlung</label>
-                                <select id="project-pl3" class="form-control">
+                                <select id="project-pl3" class="form-control" onchange="App.aktualisierePlBudgetBeschriftung()">
                                     <option value="">--</option>
                                 </select>
                             </div>
@@ -4173,15 +4173,15 @@
                         <h4 style="margin: 1rem 0 0.5rem 0; font-size: 0.85rem; color: #1565c0;">Budget-Aufteilung pro PL</h4>
                         <div class="form-row" style="gap: 0.5rem;">
                             <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.75rem;">Budget PL1</label>
+                                <label class="form-label" style="font-size: 0.75rem;">Budget PL1 <span id="project-budget-pl1-name" style="color: #666; font-weight: normal;"></span></label>
                                 <input type="text" id="project-budget-pl1" class="form-control budget-input" placeholder="0,00" oninput="App.formatBudgetInput(this); App.updatePlBudgetRest()">
                             </div>
                             <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.75rem;">Budget PL2</label>
+                                <label class="form-label" style="font-size: 0.75rem;">Budget PL2 <span id="project-budget-pl2-name" style="color: #666; font-weight: normal;"></span></label>
                                 <input type="text" id="project-budget-pl2" class="form-control budget-input" placeholder="0,00" oninput="App.formatBudgetInput(this); App.updatePlBudgetRest()">
                             </div>
                             <div class="form-group" style="margin-bottom: 0;">
-                                <label class="form-label" style="font-size: 0.75rem;">Budget PL3</label>
+                                <label class="form-label" style="font-size: 0.75rem;">Budget PL3 <span id="project-budget-pl3-name" style="color: #666; font-weight: normal;"></span></label>
                                 <input type="text" id="project-budget-pl3" class="form-control budget-input" placeholder="0,00" oninput="App.formatBudgetInput(this); App.updatePlBudgetRest()">
                             </div>
                         </div>

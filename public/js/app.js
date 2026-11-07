@@ -1431,9 +1431,9 @@ const App = {
         document.getElementById('fp-hours').textContent = '- Std.'; // TODO: Später berechnen
 
         // Projektleiter anzeigen (falls vorhanden)
-        document.getElementById('fp-pl1').textContent = project.pl1 || '-';
-        document.getElementById('fp-pl2').textContent = project.pl2 || '-';
-        document.getElementById('fp-pl3').textContent = project.pl3 || '-';
+        document.getElementById('fp-pl1').textContent = this.benutzerAnzeigename(project.pl1) || '-';
+        document.getElementById('fp-pl2').textContent = this.benutzerAnzeigename(project.pl2) || '-';
+        document.getElementById('fp-pl3').textContent = this.benutzerAnzeigename(project.pl3) || '-';
 
         // Budget-Übersicht
         const budget = project.budget || 0;
@@ -1486,6 +1486,11 @@ const App = {
             // Manuelle IST-Kosten (aus der DB kommen sie als 'effektiv', im Formular heißen sie 'ist')
             const manuelleIstKosten = manuelleKosten.filter(k => k.type === 'ist' || k.type === 'effektiv');
             const geplanteTotal = geplanteKosten.reduce((sum, k) => sum + (k.amount || 0), 0);
+
+            // Projekt merken: die PL-Auswahl in der Bewegungstabelle holt
+            // sich daraus die Namen, und nach einem PL-Wechsel wird damit
+            // die Kachel "Budget pro PL" neu gerechnet.
+            this.currentProject = project;
 
             // Rechnungen speichern für Filter (DATEV + manuelle)
             this.currentProjectRechnungen = projektRechnungen;
@@ -2038,6 +2043,99 @@ const App = {
         container.innerHTML = html;
     },
 
+    // =================================================================
+    // Projektleiter mit Namen
+    // =================================================================
+    //
+    // Gewuenscht am 07.11.2026: "da wo sie den PL auswaehlen direkt im
+    // projekt das mit namen machen ... weil das wird ja immer festgelegt".
+    //
+    // Gespeichert bleibt der Code (costs.pl_category und
+    // datev_bookings.pl_category = 'PL1' | 'PL2' | 'PL3'). Welche Person
+    // dahintersteht, legt das Projekt fest (projects.pl1/pl2/pl3 =
+    // username). Der Name wird deshalb erst beim Anzeigen aus dem
+    // Projekt geholt: wechselt der PL im Projekt, ziehen alle Buchungen
+    // automatisch mit, ohne dass eine Buchung angefasst wird.
+
+    PL_SCHLUESSEL: ['PL1', 'PL2', 'PL3'],
+    PL_FARBEN: { PL1: '#3498db', PL2: '#9b59b6', PL3: '#1abc9c' },
+
+    /** I18n mit Rueckfall, damit die Funktionen auch ohne I18n laufen (Tests). */
+    plText: function(schluessel, rueckfall) {
+        if (typeof I18n !== 'undefined' && I18n && typeof I18n.t === 'function') {
+            const text = I18n.t(schluessel);
+            if (text && text !== schluessel) return text;
+        }
+        return rueckfall;
+    },
+
+    /**
+     * Anzeigename zu einem username. Gleiche Reihenfolge wie
+     * resolveUserName: displayName (Entra) vor username (aus der E-Mail).
+     */
+    benutzerAnzeigename: function(username) {
+        if (!username) return '';
+        const user = (this.allUsers || []).find(u => u.username === username);
+        return (user && (user.displayName || user.name)) || username;
+    },
+
+    /** Name des PL im Projekt, leer wenn nicht zugewiesen. */
+    plName: function(project, schluessel) {
+        if (!project || !schluessel) return '';
+        return this.benutzerAnzeigename(project[String(schluessel).toLowerCase()]);
+    },
+
+    /**
+     * Text fuer eine PL-Auswahl: "Maria Rossi (PL1)".
+     * Ohne Zuweisung im Projekt: "PL2 – nicht zugewiesen".
+     * Ohne Projekt (noch keins gewaehlt): nur "PL1".
+     */
+    plOptionText: function(project, schluessel) {
+        if (!project) return schluessel;
+        const name = this.plName(project, schluessel);
+        if (name) return `${name} (${schluessel})`;
+        return `${schluessel} – ${this.plText('pl.unassigned', 'nicht zugewiesen')}`;
+    },
+
+    /**
+     * Fuellt die PL-Auswahl im Popup "Kosten erfassen" mit den Namen
+     * aus dem gewaehlten Projekt. Die Werte bleiben PL1/PL2/PL3, eine
+     * bereits getroffene Auswahl bleibt erhalten.
+     */
+    fuellePlAuswahl: async function(projectId) {
+        const select = document.getElementById('cost-pl');
+        if (!select) return;
+        let project = null;
+        if (projectId) {
+            try {
+                project = await DataManager.getProjectById(projectId);
+            } catch (e) {
+                console.warn('Projekt fuer PL-Auswahl nicht ladbar:', e);
+            }
+        }
+        const bisher = select.value;
+        select.innerHTML = `<option value="">${escapeHtml(this.plText('modals.pleaseSelect', 'Bitte wählen...'))}</option>` +
+            this.PL_SCHLUESSEL.map(s =>
+                `<option value="${s}">${escapeHtml(this.plOptionText(project, s))}</option>`
+            ).join('');
+        select.value = bisher;
+    },
+
+    /**
+     * Projekt-Popup: hinter "Budget PL1" den gerade gewaehlten Namen
+     * anzeigen. Laeuft beim Oeffnen und bei jeder Aenderung der PL-Felder.
+     */
+    aktualisierePlBudgetBeschriftung: function() {
+        this.PL_SCHLUESSEL.forEach(s => {
+            const k = s.toLowerCase();
+            const select = document.getElementById(`project-${k}`);
+            const ziel = document.getElementById(`project-budget-${k}-name`);
+            if (!ziel) return;
+            const option = select && select.value ? select.options[select.selectedIndex] : null;
+            ziel.textContent = option ? `(${option.textContent})` : '';
+        });
+    },
+
     /**
      * Rendert die PL-Budget-Übersicht mit Verbrauch (IST/Geplant/Frei Balken)
      */
@@ -2086,10 +2184,15 @@ const App = {
         const isPlBudgetOverTotal = gesamtBudget > 0 && totalPlBudget > gesamtBudget;
 
         const plData = [
-            { name: 'PL1 - Ausstellung', key: 'PL1', budget: budgetPl1, ist: istByPl.PL1, geplant: geplantByPl.PL1, color: '#3498db' },
-            { name: 'PL2 - Kommunikation', key: 'PL2', budget: budgetPl2, ist: istByPl.PL2, geplant: geplantByPl.PL2, color: '#9b59b6' },
-            { name: 'PL3 - Vermittlung', key: 'PL3', budget: budgetPl3, ist: istByPl.PL3, geplant: geplantByPl.PL3, color: '#1abc9c' }
-        ].filter(pl => pl.budget > 0); // Nur PLs mit Budget anzeigen
+            { rolle: this.plText('modals.pl1Exhibition', 'PL1 - Ausstellung'), key: 'PL1', budget: budgetPl1, ist: istByPl.PL1, geplant: geplantByPl.PL1, color: '#3498db' },
+            { rolle: this.plText('modals.pl2Communication', 'PL2 - Kommunikation'), key: 'PL2', budget: budgetPl2, ist: istByPl.PL2, geplant: geplantByPl.PL2, color: '#9b59b6' },
+            { rolle: this.plText('modals.pl3Mediation', 'PL3 - Vermittlung'), key: 'PL3', budget: budgetPl3, ist: istByPl.PL3, geplant: geplantByPl.PL3, color: '#1abc9c' }
+        ].filter(pl => pl.budget > 0) // Nur PLs mit Budget anzeigen
+         .map(pl => {
+            // "PL1 - Ausstellung · Maria Rossi" - Name aus dem Projekt
+            const person = this.plName(project, pl.key);
+            return { ...pl, name: person ? `${pl.rolle} · ${person}` : pl.rolle };
+         });
 
         if (plData.length === 0) {
             container.innerHTML = '<div style="color: #999; font-size: 0.875rem; text-align: center;">Keine PL-Budgets definiert</div>';
@@ -2128,7 +2231,7 @@ const App = {
             html += `
                 <div style="margin-bottom: 1.25rem;">
                     <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.25rem;">
-                        <span style="font-weight: 500; color: ${pl.color};">${pl.name}</span>
+                        <span style="font-weight: 500; color: ${pl.color};">${escapeHtml(pl.name)}</span>
                         <span style="font-weight: 600; color: ${budgetColor};">${this.formatCurrency(pl.budget)}</span>
                     </div>
                     <div style="background: #e9ecef; border-radius: 4px; height: 12px; overflow: hidden; display: flex;">
@@ -2807,18 +2910,20 @@ const App = {
             }
 
             // PL-Dropdown - einheitlich für DATEV und manuelle Kosten
+            // Beschriftung mit dem Namen aus dem Projekt, Wert bleibt PL1/PL2/PL3
             const plValue = k.plCategory || '';
-            const plColor = plValue === 'PL1' ? '#3498db' : plValue === 'PL2' ? '#9b59b6' : plValue === 'PL3' ? '#1abc9c' : '#999';
+            const plColor = this.PL_FARBEN[plValue] || '#999';
             const updateFn = k.isDatev
                 ? `App.updateDatevPlCategory(${k.rechnungId}, this.value)`
                 : `App.updateCostPlCategory('${k.costId}', this.value)`;
+            const plOptionen = this.PL_SCHLUESSEL.map(s =>
+                `<option value="${s}" ${plValue === s ? 'selected' : ''} style="color: ${this.PL_FARBEN[s]};">${escapeHtml(this.plOptionText(this.currentProject, s))}</option>`
+            ).join('');
             const plCell = `
-                <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; width: 50px;"
+                <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; min-width: 110px; max-width: 170px;"
                         onchange="${updateFn}">
                     <option value="" ${!plValue ? 'selected' : ''} style="color: #999;">-</option>
-                    <option value="PL1" ${plValue === 'PL1' ? 'selected' : ''} style="color: #3498db;">PL1</option>
-                    <option value="PL2" ${plValue === 'PL2' ? 'selected' : ''} style="color: #9b59b6;">PL2</option>
-                    <option value="PL3" ${plValue === 'PL3' ? 'selected' : ''} style="color: #1abc9c;">PL3</option>
+                    ${plOptionen}
                 </select>`;
 
             row.innerHTML = `
@@ -3186,16 +3291,29 @@ const App = {
     },
 
     /**
+     * Kachel "Budget pro PL" nach einem PL-Wechsel in der Tabelle neu
+     * rechnen. Wie beim Laden (loadProjectDetails) nur Kostenbuchungen,
+     * ohne Erloese.
+     */
+    aktualisierePlBudgetNachWechsel: function() {
+        if (!this.currentProject) return;
+        const kostenBuchungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
+        this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], kostenBuchungen);
+    },
+
+    /**
      * Aktualisiert die PL-Kategorie einer DATEV-Buchung
      */
     updateDatevPlCategory: async function(datevId, plCategory) {
         try {
             await ApiClient.updateDatevBooking(datevId, { pl_category: plCategory || null });
             this.showToast('PL aktualisiert', 'success');
-            // Budget-Breakdown aktualisieren
-            if (this.currentProject) {
-                this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], this.currentProjectRechnungen || []);
+            // Cache aktualisieren
+            if (this.currentProjectRechnungen) {
+                const buchung = this.currentProjectRechnungen.find(r => String(r.id) === String(datevId));
+                if (buchung) buchung.plCategory = plCategory || null;
             }
+            this.aktualisierePlBudgetNachWechsel();
         } catch (error) {
             console.error('Fehler beim Aktualisieren des PL:', error);
             this.showToast('Fehler beim Speichern', 'error');
@@ -3214,10 +3332,7 @@ const App = {
                 const cost = this.currentProjectManuelleKosten.find(c => c.id === costId);
                 if (cost) cost.plCategory = plCategory || null;
             }
-            // Budget-Breakdown aktualisieren
-            if (this.currentProject) {
-                this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], this.currentProjectRechnungen || []);
-            }
+            this.aktualisierePlBudgetNachWechsel();
         } catch (error) {
             console.error('Fehler beim Aktualisieren des PL:', error);
             this.showToast('Fehler beim Speichern', 'error');
@@ -3331,6 +3446,7 @@ const App = {
 
         // User für PL-Dropdowns laden
         await this.loadUserDropdowns();
+        this.aktualisierePlBudgetBeschriftung();
         await this.setzeProjektSichtbarkeit(null);
 
         this.showModal('project-form-modal');
@@ -3377,6 +3493,7 @@ const App = {
         document.getElementById('project-pl1').value = project.pl1 || '';
         document.getElementById('project-pl2').value = project.pl2 || '';
         document.getElementById('project-pl3').value = project.pl3 || '';
+        this.aktualisierePlBudgetBeschriftung();
         document.getElementById('project-dropbox').value = project.dropboxLink || '';
         document.getElementById('project-hide-reporting').checked = project.hideInReporting || false;
         const artFeld = document.getElementById('project-art');
@@ -4120,8 +4237,12 @@ const App = {
             const pl3Select = document.getElementById('project-pl3');
 
             // Options erstellen
-            const optionsHtml = '<option value="">-- Nicht zugewiesen --</option>' +
-                (users || []).map(u => `<option value="${u.username}">${u.username}</option>`).join('');
+            // Wert bleibt der username (so steht er in projects.pl1..3),
+            // angezeigt wird der volle Name.
+            const optionsHtml = `<option value="">-- ${escapeHtml(this.plText('pl.unassigned', 'nicht zugewiesen'))} --</option>` +
+                (users || []).filter(u => u.username).map(u =>
+                    `<option value="${escapeHtml(u.username)}">${escapeHtml(u.displayName || u.name || u.username)}</option>`
+                ).join('');
 
             pl1Select.innerHTML = optionsHtml;
             pl2Select.innerHTML = optionsHtml;
@@ -4438,10 +4559,9 @@ const App = {
 
         this.updateMwstPreview();
 
-        // PL automatisch ausfüllen basierend auf aktuellem Benutzer
-        if (preselectedProjectId) {
-            this.autoSelectPlForCost();
-        }
+        // PL-Auswahl: Namen aus dem Projekt, dann automatisch den
+        // aktuellen Benutzer vorschlagen (ohne Projekt nur PL1/PL2/PL3)
+        this.autoSelectPlForCost();
     },
 
     /**
@@ -4449,6 +4569,8 @@ const App = {
      */
     autoSelectPlForCost: async function() {
         const projectId = document.getElementById('cost-project')?.value;
+        // Zuerst die Namen des (neu) gewaehlten Projekts in die Auswahl
+        await this.fuellePlAuswahl(projectId);
         if (!projectId) return;
 
         try {
@@ -4549,6 +4671,7 @@ const App = {
         document.getElementById('cost-form-id').value = cost.id;
         document.getElementById('cost-type').value = cost.type;
         document.getElementById('cost-pl').value = cost.plCategory || '';
+        this.fuellePlAuswahl(cost.projectId); // Namen nachladen, Auswahl bleibt
         document.getElementById('cost-description').value = cost.description;
         document.getElementById('cost-amount').value = cost.amount;
 

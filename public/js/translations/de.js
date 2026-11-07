@@ -1220,6 +1220,10 @@ const translations_de = {
         cancelled: "Abgesagt"
     },
 
+    // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
+    pl: {
+        unassigned: "nicht zugewiesen"
+    },
     // Project details page
     projectDetails: {
         editor: "Bearbeiter",
