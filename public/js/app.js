@@ -6147,18 +6147,9 @@ const App = {
             projectSelect.innerHTML += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
         });
 
-        // Mitarbeiter-Dropdown befüllen
-        const userSelect = document.getElementById('time-user');
-        const users = await DataManager.getUsers();
+        // Mitarbeiter- und Lieferanten-Dropdown befüllen
         const currentUser = await Auth.getCurrentUser();
-        userSelect.innerHTML = '<option value="">Bitte wählen...</option>';
-        users.forEach(u => {
-            const selected = currentUser && String(u.id) === String(currentUser.id) ? 'selected' : '';
-            userSelect.innerHTML += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.name || u.username || u.email)}</option>`;
-        });
-
-        // Lieferanten-Dropdown befüllen
-        await this.populateTimeSupplierDropdown();
+        await this.populateTimeEntryDropdowns(currentUser ? currentUser.id : null, null);
 
         // Heutiges Datum als Standard
         document.getElementById('time-date').value = new Date().toISOString().split('T')[0];
@@ -6199,19 +6190,49 @@ const App = {
     },
 
     /**
-     * Befüllt das Lieferanten-Dropdown im Zeiteintrag-Formular
+     * Befüllt Mitarbeiter- und Lieferanten-Dropdown im Zeiteintrag-Formular.
+     *
+     * Quelle ist /zeiterfassung/auswahl (Recht "projekte lesen"), nicht
+     * /users und /suppliers - die hängen an "konfiguration" bzw.
+     * "lieferanten", und ohne diese Rechte blieben die Listen leer.
+     *
+     * - Admins: alle Mitarbeiter, frei wählbar.
+     * - Alle anderen: nur sie selbst, Feld fix (gesperrt).
+     * - Lieferanten: für alle die komplette Liste.
      */
-    populateTimeSupplierDropdown: async function(selectedPartitaIva = null) {
-        const select = document.getElementById('time-supplier');
-        if (!select) return;
+    populateTimeEntryDropdowns: async function(selectedUserId = null, selectedPartitaIva = null) {
+        const userSelect = document.getElementById('time-user');
+        const supplierSelect = document.getElementById('time-supplier');
 
-        const suppliers = await DataManager.getDatevLieferanten();
-        select.innerHTML = '<option value="">Bitte wählen...</option>';
-        suppliers.forEach(s => {
-            const displayName = s.name || s.partitaIva;
-            const selected = s.partitaIva === selectedPartitaIva ? 'selected' : '';
-            select.innerHTML += `<option value="${escapeHtml(s.partitaIva)}" ${selected}>${escapeHtml(displayName)}</option>`;
-        });
+        let auswahl = { nurEigene: true, mitarbeiter: [], lieferanten: [] };
+        try {
+            auswahl = await ApiClient.getZeitAuswahl();
+        } catch (error) {
+            console.error('Fehler beim Laden der Auswahllisten:', error);
+        }
+
+        if (userSelect) {
+            const mitarbeiter = auswahl.mitarbeiter || [];
+            const nurEigene = !!auswahl.nurEigene;
+            // Wer nur sich selbst sieht, braucht kein "Bitte wählen..."
+            userSelect.innerHTML = nurEigene && mitarbeiter.length === 1
+                ? ''
+                : '<option value="">Bitte wählen...</option>';
+            mitarbeiter.forEach(u => {
+                const selected = nurEigene || String(u.id) === String(selectedUserId) ? 'selected' : '';
+                userSelect.innerHTML += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.name || '')}</option>`;
+            });
+            userSelect.disabled = nurEigene;
+        }
+
+        if (supplierSelect) {
+            supplierSelect.innerHTML = '<option value="">Bitte wählen...</option>';
+            (auswahl.lieferanten || []).forEach(s => {
+                const displayName = s.fornitore_name || s.partita_iva;
+                const selected = s.partita_iva === selectedPartitaIva ? 'selected' : '';
+                supplierSelect.innerHTML += `<option value="${escapeHtml(s.partita_iva)}" ${selected}>${escapeHtml(displayName)}</option>`;
+            });
+        }
     },
 
     editTimeEntry: async function(entryId) {
@@ -6232,17 +6253,8 @@ const App = {
             projectSelect.innerHTML += `<option value="${escapeHtml(p.id)}" ${selected}>${escapeHtml(p.name)}</option>`;
         });
 
-        // Mitarbeiter-Dropdown befüllen
-        const userSelect = document.getElementById('time-user');
-        const users = await DataManager.getUsers();
-        userSelect.innerHTML = '<option value="">Bitte wählen...</option>';
-        users.forEach(u => {
-            const selected = String(u.id) === String(entry.userId) ? 'selected' : '';
-            userSelect.innerHTML += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.name || u.username || u.email)}</option>`;
-        });
-
-        // Lieferanten-Dropdown befüllen
-        await this.populateTimeSupplierDropdown(entry.supplierPartitaIva);
+        // Mitarbeiter- und Lieferanten-Dropdown befüllen
+        await this.populateTimeEntryDropdowns(entry.userId, entry.supplierPartitaIva);
 
         document.getElementById('time-form-id').value = entry.id;
         document.getElementById('time-date').value = entry.date;

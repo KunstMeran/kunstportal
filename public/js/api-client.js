@@ -970,6 +970,13 @@ const ApiClient = {
         return await this.request(`/zeiterfassung/stats/summary${params ? '?' + params : ''}`);
     },
 
+    // Auswahllisten fuer das Popup "Zeit erfassen": Mitarbeiter (Admins
+    // alle, sonst nur man selbst) und alle Lieferanten. Braucht nur
+    // "projekte lesen" - /users haengt an "konfiguration".
+    async getZeitAuswahl() {
+        return await this.request('/zeiterfassung/auswahl');
+    },
+
     async createTimeEntry(data) {
         return await this.request('/zeiterfassung', {
             method: 'POST',

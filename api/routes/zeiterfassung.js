@@ -3,6 +3,59 @@ const router = express.Router();
 const { requireAuth, requirePermission, projektZeileSichtbarSql } = require("../middleware/auth");
 const { quoteIdent, pruefeSpalten, antworteFehler } = require("../middleware/spalten");
 
+// ---------------------------------------------------------------------
+// Wer darf fuer wen Zeit erfassen? (11.11.2026)
+// ---------------------------------------------------------------------
+// Gemeldet: Mitarbeiter konnten im Popup "Zeit erfassen" keinen
+// Mitarbeiter auswaehlen. Die Liste kam aus /api/v1/users, und die
+// haengt am Modul "konfiguration" - das haben normale Mitarbeiter nicht.
+//
+// Entscheidung (Sophie):
+//   - Admins sehen alle Mitarbeiter und duerfen fuer jeden buchen.
+//   - Alle anderen sehen nur sich selbst und duerfen nur eigene Zeiten
+//     erfassen bzw. bearbeiten.
+//   - Lieferanten-Eintraege (user_id NULL) darf jeder fuer jeden
+//     Lieferanten erfassen.
+//
+// Die Auswahllisten kommen deshalb aus GET /zeiterfassung/auswahl, das
+// nur das Recht "projekte lesen" braucht und nur Id + Name liefert.
+const istAdmin = (req) => Boolean(req.permissions && req.permissions.is_admin);
+
+// true, wenn der Benutzer fuer diese user_id buchen darf.
+// null/leer = Lieferanten-Eintrag -> immer erlaubt.
+function darfFuerBenutzerBuchen(req, userId) {
+    if (istAdmin(req)) return true;
+    if (userId === null || userId === undefined || userId === '') return true;
+    return Boolean(req.user) && String(userId) === String(req.user.id);
+}
+
+const NUR_EIGENE_ZEITEN = 'Du kannst nur eigene Zeiten erfassen.';
+
+// GET Auswahllisten fuer das Popup "Zeit erfassen"
+// Muss vor "/:id" stehen, sonst wird "auswahl" als Id gelesen.
+router.get("/auswahl", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const admin = istAdmin(req);
+        const mitarbeiter = await pool.query(
+            `SELECT id, COALESCE(NULLIF(display_name, ''), NULLIF(username, ''), email) AS name
+               FROM users` + (admin ? '' : ' WHERE id = $1') + `
+              ORDER BY name ASC`,
+            admin ? [] : [req.user.id]
+        );
+        const lieferanten = await pool.query(
+            "SELECT partita_iva, fornitore_name FROM suppliers ORDER BY fornitore_name ASC"
+        );
+        res.json({
+            nurEigene: !admin,
+            mitarbeiter: mitarbeiter.rows,
+            lieferanten: lieferanten.rows
+        });
+    } catch (err) {
+        antworteFehler(res, err, 'GET zeiterfassung/auswahl');
+    }
+});
+
 // GET all time entries
 // Permission auf 'projekte' geändert, da Zeiterfassung Teil der Projektverwaltung ist
 router.get("/", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
@@ -123,6 +176,10 @@ router.post("/", requireAuth, requirePermission("projekte", "write"), async (req
     const pool = req.app.locals.pool;
     const data = req.body;
 
+    if (!darfFuerBenutzerBuchen(req, data.user_id)) {
+        return res.status(403).json({ error: NUR_EIGENE_ZEITEN });
+    }
+
     try {
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
@@ -146,7 +203,22 @@ router.put("/:id", requireAuth, requirePermission("projekte", "write"), async (r
     const pool = req.app.locals.pool;
     const data = req.body;
 
+    // Neuer Wert: nur fuer sich selbst (oder Lieferant)
+    if ('user_id' in data && !darfFuerBenutzerBuchen(req, data.user_id)) {
+        return res.status(403).json({ error: NUR_EIGENE_ZEITEN });
+    }
+
     try {
+        // Bestehender Eintrag: Zeiten anderer Mitarbeiter darf nur ein
+        // Admin aendern. Unbekannte Id faellt unten auf 404.
+        if (!istAdmin(req)) {
+            const bisher = await pool.query(
+                "SELECT user_id FROM time_entries WHERE id = $1", [req.params.id]);
+            if (bisher.rows.length > 0 && !darfFuerBenutzerBuchen(req, bisher.rows[0].user_id)) {
+                return res.status(403).json({ error: NUR_EIGENE_ZEITEN });
+            }
+        }
+
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
         // Request und wurden frueher roh ins SQL interpoliert.
@@ -183,3 +255,4 @@ router.delete("/:id", requireAuth, requirePermission("projekte", "delete"), asyn
 });
 
 module.exports = router;
+module.exports.darfFuerBenutzerBuchen = darfFuerBenutzerBuchen;
