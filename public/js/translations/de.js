@@ -113,7 +113,9 @@ const translations_de = {
         previous: "Vorherige",
         selectAll: "Alle auswählen",
         deselectAll: "Auswahl aufheben",
-        newEntry: "+ Neuer Eintrag"
+        newEntry: "+ Neuer Eintrag",
+        actions: "Aktionen",
+        select: "-- Auswählen --"
     },
 
     // Status labels
@@ -165,7 +167,8 @@ const translations_de = {
         allSuppliers: "Alle Lieferanten",
         showEntries: "Einträge",
         perPage: "Pro Seite",
-        modifiedSince: "Geändert ab"
+        modifiedSince: "Geändert ab",
+        code: "Code"
     },
 
     // Placeholders
@@ -176,7 +179,11 @@ const translations_de = {
         searchGeneral: "Suchen...",
         searchMovements: "Bewegungen durchsuchen (Rechnungs-Nr., Lieferant, Betrag, Notizen...)",
         searchMembers: "Mitglied suchen (Name, Adresse, E-Mail)...",
-        searchArticles: "Artikel suchen..."
+        searchArticles: "Artikel suchen...",
+        autoAssigned: "wird automatisch vergeben",
+        incomeExample: "z.B. Förderung Webseite",
+        sourceExample: "z.B. Gemeinde Meran, Stiftung Sparkasse...",
+        additionalInfo: "Zusätzliche Informationen..."
     },
 
     // Dashboard
@@ -419,7 +426,21 @@ const translations_de = {
         searchPlaceholder: "Bezeichnung suchen...",
         inventoryNo: "Inv.-Nr.",
         condition: "Zustand",
-        acquisition: "Anschaffung"
+        acquisition: "Anschaffung",
+        inventoryNumber: "Inventar-Nr.",
+        purchaseDate: "Anschaffungsdatum",
+        categoryTech: "Technik (Beamer, Audio, etc.)",
+        categoryFurniture: "Möbel & Aufbau",
+        categoryArt: "Kunstwerke",
+        categoryTransport: "Transportmittel",
+        categoryOther: "Sonstiges",
+        locationKunsthaus: "Kunsthaus Meran",
+        locationStorage: "Lager",
+        locationExternal: "Extern/Verliehen",
+        conditionGood: "Gut",
+        conditionUsed: "Gebraucht",
+        conditionRepair: "Reparaturbedürftig",
+        conditionDefect: "Defekt"
     },
 
     // Shop
@@ -1046,7 +1067,8 @@ const translations_de = {
         movements: "Bewegungen (DATEV)",
         areaInvoices: "Bewegungen (Rechnungen)",
         areaRevenueShop: "Einnahmenplanung & Shop",
-        timeTracking: "Zeiterfassung"
+        timeTracking: "Zeiterfassung",
+        incomeDesignation: "Bezeichnung"
     },
 
     // Reporting tabs
@@ -1200,24 +1222,31 @@ const translations_de = {
 
     // Revenue types
     revenueTypes: {
+        // Typen einer Einnahme - dieselbe Liste in Formular und Filter (18.11.2026)
         all: "Alle Typen",
-        grantProvince: "Zuschuss Provinz",
-        grantMunicipality: "Zuschuss Gemeinde",
-        grantRegion: "Zuschuss Region",
-        grantFoundation: "Zuschuss Stiftung",
         sponsoring: "Sponsoring",
         donation: "Spende",
-        membershipFee: "Mitgliedsbeitrag",
-        revenues: "Erlöse (Shop, Ausstellungen)",
-        other: "Sonstige"
+        publicContribution: "Öffentlicher Beitrag",
+        crowdfunding: "Crowdfunding",
+        other: "Anderes"
     },
 
     // Revenue status
     revenueStatus: {
-        confirmed: "Bestätigt (Dokument vorhanden)",
-        expected: "Erwartet",
-        uncertain: "Unsicher",
-        cancelled: "Abgesagt"
+        // Status einer Einnahme - dieselben Werte in Formular, Filter und Liste (18.11.2026)
+        open: "Offen",
+        applied: "Beantragt",
+        approved: "Zugesagt",
+        received: "Eingegangen",
+        rejected: "Abgelehnt"
+    },
+
+    contributionKinds: {
+        label: "Beitragsart",
+        none: "-- Keine Angabe --",
+        publication: "Publikation",
+        investment: "Investition",
+        ordinary: "Ordentlicher Beitrag"
     },
 
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt

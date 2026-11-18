@@ -113,7 +113,9 @@ const translations_en = {
         previous: "Previous",
         selectAll: "Select all",
         deselectAll: "Deselect all",
-        newEntry: "+ New Entry"
+        newEntry: "+ New Entry",
+        actions: "Actions",
+        select: "-- Select --"
     },
 
     // Status labels
@@ -165,7 +167,8 @@ const translations_en = {
         allSuppliers: "All suppliers",
         showEntries: "Entries",
         perPage: "Per page",
-        modifiedSince: "Modified since"
+        modifiedSince: "Modified since",
+        code: "Code"
     },
 
     // Placeholders
@@ -176,7 +179,11 @@ const translations_en = {
         searchGeneral: "Search...",
         searchMovements: "Search transactions (Invoice no., Supplier, Amount, Notes...)",
         searchMembers: "Search member (Name, Address, Email)...",
-        searchArticles: "Search articles..."
+        searchArticles: "Search articles...",
+        autoAssigned: "assigned automatically",
+        incomeExample: "e.g. Website funding",
+        sourceExample: "e.g. Municipality of Merano, Stiftung Sparkasse...",
+        additionalInfo: "Additional information..."
     },
 
     // Dashboard
@@ -419,7 +426,21 @@ const translations_en = {
         searchPlaceholder: "Search description...",
         inventoryNo: "Inv. No.",
         condition: "Condition",
-        acquisition: "Acquisition"
+        acquisition: "Acquisition",
+        inventoryNumber: "Inventory No.",
+        purchaseDate: "Purchase date",
+        categoryTech: "Technology (Projectors, Audio, etc.)",
+        categoryFurniture: "Furniture & Setup",
+        categoryArt: "Artworks",
+        categoryTransport: "Vehicles",
+        categoryOther: "Other",
+        locationKunsthaus: "Kunsthaus Meran",
+        locationStorage: "Warehouse",
+        locationExternal: "External/On Loan",
+        conditionGood: "Good",
+        conditionUsed: "Used",
+        conditionRepair: "Needs repair",
+        conditionDefect: "Defective"
     },
 
     // Shop
@@ -1046,7 +1067,8 @@ const translations_en = {
         movements: "Movements (DATEV)",
         areaInvoices: "Movements (invoices)",
         areaRevenueShop: "Revenue planning & shop",
-        timeTracking: "Time Tracking"
+        timeTracking: "Time Tracking",
+        incomeDesignation: "Description"
     },
 
     // Reporting tabs
@@ -1200,24 +1222,31 @@ const translations_en = {
 
     // Revenue types
     revenueTypes: {
+        // Typen einer Einnahme - dieselbe Liste in Formular und Filter (18.11.2026)
         all: "All Types",
-        grantProvince: "Province Grant",
-        grantMunicipality: "Municipality Grant",
-        grantRegion: "Region Grant",
-        grantFoundation: "Foundation Grant",
         sponsoring: "Sponsoring",
         donation: "Donation",
-        membershipFee: "Membership Fee",
-        revenues: "Revenue (Shop, Exhibitions)",
+        publicContribution: "Public contribution",
+        crowdfunding: "Crowdfunding",
         other: "Other"
     },
 
     // Revenue status
     revenueStatus: {
-        confirmed: "Confirmed (document available)",
-        expected: "Expected",
-        uncertain: "Uncertain",
-        cancelled: "Cancelled"
+        // Status einer Einnahme - dieselben Werte in Formular, Filter und Liste (18.11.2026)
+        open: "Open",
+        applied: "Applied for",
+        approved: "Confirmed",
+        received: "Received",
+        rejected: "Rejected"
+    },
+
+    contributionKinds: {
+        label: "Contribution type",
+        none: "-- Not specified --",
+        publication: "Publication",
+        investment: "Investment",
+        ordinary: "Ordinary contribution"
     },
 
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt

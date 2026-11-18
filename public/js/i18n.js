@@ -99,14 +99,72 @@ const I18n = {
     },
 
     /**
-     * Apply translations to all elements with data-i18n attributes
+     * Check whether a key has a text - in the current locale or in the
+     * German fallback. Mirrors the lookup order of t().
+     * @param {string} key - Translation key
+     * @returns {boolean}
+     */
+    hasText(key) {
+        const lookup = (locale) => {
+            let value = this.translations[locale];
+            for (const k of String(key).split('.')) {
+                if (value && typeof value === 'object') {
+                    value = value[k];
+                } else {
+                    return undefined;
+                }
+            }
+            return value;
+        };
+        return typeof lookup(this.currentLocale) === 'string' || typeof lookup('de') === 'string';
+    },
+
+    // Keys already reported as missing - one warning per key is enough
+    reportedMissing: new Set(),
+
+    /**
+     * Text for an element: the translation, or - if the key has no text
+     * in any language - the text written in the HTML.
+     *
+     * t() returns the key itself for a missing key. Written into the
+     * page, that replaced the German text from the HTML with the key
+     * name: the inventory form showed "inventory.categoryTech" instead
+     * of "Technik (Beamer, Audio, etc.)" (reported 18.11.2026).
+     *
+     * The HTML text is remembered on the first pass, before anything
+     * overwrites it, so a later language switch can restore it.
+     *
+     * @param {Element} el
+     * @param {string} key - Translation key
+     * @param {string} memo - Attribute that keeps the HTML text
+     * @param {string} current - What the element shows right now
+     * @returns {string}
+     */
+    textOrDefault(el, key, memo, current) {
+        if (!el.hasAttribute(memo)) {
+            el.setAttribute(memo, current || '');
+        }
+        if (this.hasText(key)) {
+            return this.t(key);
+        }
+        if (!this.reportedMissing.has(key)) {
+            this.reportedMissing.add(key);
+            console.warn(`Missing translation: ${key} - keeping the text from the HTML`);
+        }
+        return el.getAttribute(memo);
+    },
+
+    /**
+     * Apply translations to all elements with data-i18n attributes.
+     * Elements whose key has no text keep the text from the HTML
+     * (see textOrDefault).
      */
     applyTranslations() {
         // Text content
         document.querySelectorAll('[data-i18n]').forEach(el => {
             const key = el.getAttribute('data-i18n');
             if (key) {
-                el.textContent = this.t(key);
+                el.textContent = this.textOrDefault(el, key, 'data-i18n-default', el.textContent);
             }
         });
 
@@ -114,7 +172,7 @@ const I18n = {
         document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
             const key = el.getAttribute('data-i18n-placeholder');
             if (key) {
-                el.placeholder = this.t(key);
+                el.placeholder = this.textOrDefault(el, key, 'data-i18n-default-placeholder', el.placeholder);
             }
         });
 
@@ -122,7 +180,7 @@ const I18n = {
         document.querySelectorAll('[data-i18n-title]').forEach(el => {
             const key = el.getAttribute('data-i18n-title');
             if (key) {
-                el.title = this.t(key);
+                el.title = this.textOrDefault(el, key, 'data-i18n-default-title', el.title);
             }
         });
 

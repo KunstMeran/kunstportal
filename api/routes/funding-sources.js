@@ -219,7 +219,16 @@ router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (re
 // von beiden irgendwann wegfallen soll, ist eine eigene Entscheidung.
 // ---------------------------------------------------------------------
 const FS_FELDER = ['code', 'name', 'source', 'amount', 'is_abgabestelle',
-    'status', 'notes', 'document_path', 'project_id'];
+    'status', 'notes', 'document_path', 'project_id', 'typ', 'beitragsart'];
+
+// Typ einer Einnahme und Art des Beitrags (gewuenscht am 18.11.2026).
+// Dieselben Werte stehen im CHECK der Migration
+// 20261118_einnahme-typ-beitragsart.sql und in public/js/app.js
+// (EINNAHME_TYPEN, EINNAHME_BEITRAGSARTEN) - der Test
+// einnahme-typ-beitragsart.test.js haelt die drei Stellen zusammen.
+const EINNAHME_TYPEN = ['sponsoring', 'spende', 'oeffentlicher_beitrag',
+    'crowdfunding', 'anderes'];
+const EINNAHME_BEITRAGSARTEN = ['publikation', 'investition', 'ordentlich'];
 
 /**
  * Liest die Felder aus dem Request-Body.
@@ -245,7 +254,35 @@ function fsFelderAusBody(body = {}) {
     }
     // Leerer String aus einem Dropdown bedeutet "kein Projekt".
     if (daten.project_id === '') daten.project_id = null;
+    // Typ ohne Wert heisst "nicht mitgeschickt": beim Anlegen gilt dann
+    // der Default der Spalte (anderes), beim Aendern bleibt der
+    // bisherige Typ stehen. NULL darf die Spalte nicht werden.
+    if (daten.typ === '' || daten.typ === null) delete daten.typ;
+    // Die Beitragsart ist freiwillig: '' aus dem Dropdown = keine Angabe.
+    if (daten.beitragsart === '') daten.beitragsart = null;
     return daten;
+}
+
+/**
+ * Prueft Typ und Beitragsart gegen die erlaubten Werte.
+ *
+ * Ohne diese Pruefung liefe ein unbekannter Wert in den CHECK der
+ * Tabelle und kaeme als HTTP 500 zurueck - ein Eingabefehler ist aber
+ * ein 400. Der Wert selbst steht absichtlich nicht in der Meldung: sie
+ * wird in der Oberflaeche angezeigt.
+ *
+ * @param {object} daten Ergebnis von fsFelderAusBody
+ * @returns {string|null} Fehlermeldung oder null
+ */
+function fsWertFehler(daten) {
+    if (daten.typ !== undefined && !EINNAHME_TYPEN.includes(daten.typ)) {
+        return 'Unbekannter Typ der Einnahme';
+    }
+    if (daten.beitragsart !== undefined && daten.beitragsart !== null
+        && !EINNAHME_BEITRAGSARTEN.includes(daten.beitragsart)) {
+        return 'Unbekannte Beitragsart';
+    }
+    return null;
 }
 
 // POST create funding source
@@ -254,6 +291,8 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
     const userId = req.user.id;
 
     const daten = fsFelderAusBody(req.body);
+    const wertFehler = fsWertFehler(daten);
+    if (wertFehler) return res.status(400).json({ error: wertFehler });
     daten.amount = daten.amount || 0;
     daten.is_abgabestelle = daten.is_abgabestelle || false;
     daten.status = daten.status || 'offen';
@@ -297,6 +336,8 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
     if (Object.keys(daten).length === 0) {
         return res.status(400).json({ error: 'Keine aenderbaren Felder uebergeben' });
     }
+    const wertFehler = fsWertFehler(daten);
+    if (wertFehler) return res.status(400).json({ error: wertFehler });
     daten.updated_by = userId;
 
     // Spaltennamen gegen das Schema pruefen - Begruendung in POST / oben.
@@ -328,7 +369,8 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
  *
  * 23505 = Unique-Verletzung (Code pro Jahr), 23503 = Fremdschluessel
  * (project_id zeigt auf ein Projekt, das es nicht gibt), 23502 = eine
- * Pflichtspalte fehlt.
+ * Pflichtspalte fehlt, 23514 = ein CHECK greift (Typ, Beitragsart -
+ * faengt fsWertFehler schon vorher ab, das hier ist das Netz darunter).
  */
 function antworteFundingFehler(res, err, kontext) {
     if (err.code === '23505') {
@@ -339,6 +381,9 @@ function antworteFundingFehler(res, err, kontext) {
     }
     if (err.code === '23502') {
         return res.status(400).json({ error: `Pflichtfeld fehlt: ${err.column || 'unbekannt'}` });
+    }
+    if (err.code === '23514') {
+        return res.status(400).json({ error: 'Ein Wert ist nicht zulaessig (Typ oder Beitragsart)' });
     }
     console.error(`[funding-sources] ${kontext}:`, err.message);
     res.status(500).json({
@@ -393,5 +438,9 @@ router.delete('/:id', requireAuth, requirePermission('projekte', 'write'), async
         res.status(500).json({ error: err.message });
     }
 });
+
+// Fuer die Tests: die erlaubten Werte an einer Stelle abgreifbar
+router.EINNAHME_TYPEN = EINNAHME_TYPEN;
+router.EINNAHME_BEITRAGSARTEN = EINNAHME_BEITRAGSARTEN;
 
 module.exports = router;

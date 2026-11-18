@@ -2382,6 +2382,21 @@ const SupabaseDataAdapter = {
     // FUNDING SOURCES (EINNAHMEPLANUNG)
     // ==========================================
 
+    /**
+     * Typ und Beitragsart einer Einnahme, wie die Oberflaeche sie
+     * erwartet (funding_sources.typ / .beitragsart, seit 18.11.2026).
+     *
+     * Fehlt der Typ - alte API oder Migration noch nicht eingespielt -,
+     * gilt 'anderes': dann ist der gespeicherte Name die Bezeichnung,
+     * so wie es vor der Umstellung war.
+     */
+    einnahmeTypFelder(fs) {
+        return {
+            type: (fs && fs.typ) || 'anderes',
+            beitragsart: (fs && fs.beitragsart) || ''
+        };
+    },
+
     async getFundingSources(year = null) {
         try {
             const filters = {};
@@ -2401,6 +2416,7 @@ const SupabaseDataAdapter = {
                 notes: fs.notes,
                 documentPath: fs.document_path,
                 projectId: fs.project_id || null,
+                ...this.einnahmeTypFelder(fs),
                 createdAt: fs.created_at,
                 updatedAt: fs.updated_at
             }));
@@ -2436,7 +2452,8 @@ const SupabaseDataAdapter = {
                 status: fs.status,
                 isAbgabestelle: fs.is_abgabestelle,
                 notes: fs.notes,
-                projectId: fs.project_id || null
+                projectId: fs.project_id || null,
+                ...this.einnahmeTypFelder(fs)
             }));
         } catch (error) {
             console.error('Fehler beim Laden der Projekt-Einnahmen:', error);
@@ -2460,6 +2477,7 @@ const SupabaseDataAdapter = {
                 notes: data.notes,
                 documentPath: data.document_path,
                 projectId: data.project_id || null,
+                ...this.einnahmeTypFelder(data),
                 createdAt: data.created_at,
                 updatedAt: data.updated_at
             };
@@ -2489,7 +2507,10 @@ const SupabaseDataAdapter = {
                 notes: fundingSource.notes || null,
                 document_path: fundingSource.documentPath || null,
                 // null = nicht projektbezogen (z. B. Jahresfoerderung)
-                project_id: fundingSource.projectId || null
+                project_id: fundingSource.projectId || null,
+                // ohne Typ gilt der Default der Spalte (anderes)
+                typ: fundingSource.type || undefined,
+                beitragsart: fundingSource.beitragsart || null
             };
 
             const data = await ApiClient.createFundingSource(insertData);
@@ -2508,7 +2529,8 @@ const SupabaseDataAdapter = {
                 status: data.status,
                 notes: data.notes,
                 documentPath: data.document_path,
-                projectId: data.project_id || null
+                projectId: data.project_id || null,
+                ...this.einnahmeTypFelder(data)
             };
         } catch (error) {
             console.error('Fehler beim Erstellen der Einnahme:', error);
@@ -2529,6 +2551,9 @@ const SupabaseDataAdapter = {
             if (updates.notes !== undefined) apiUpdates.notes = updates.notes;
             if (updates.documentPath !== undefined) apiUpdates.document_path = updates.documentPath;
             if (updates.projectId !== undefined) apiUpdates.project_id = updates.projectId || null;
+            if (updates.type !== undefined) apiUpdates.typ = updates.type;
+            // '' aus dem Dropdown = keine Angabe
+            if (updates.beitragsart !== undefined) apiUpdates.beitragsart = updates.beitragsart || null;
 
             const data = await ApiClient.updateFundingSource(id, apiUpdates);
 
@@ -2546,7 +2571,8 @@ const SupabaseDataAdapter = {
                 status: data.status,
                 notes: data.notes,
                 documentPath: data.document_path,
-                projectId: data.project_id || null
+                projectId: data.project_id || null,
+                ...this.einnahmeTypFelder(data)
             };
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Einnahme:', error);

@@ -2771,35 +2771,32 @@
                     <div class="filter-row" style="padding: 1rem;">
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.year">Jahr</label>
-                            <select id="einnahmen-filter-jahr" class="form-control" onchange="App.loadEinnahmen()">
-                                <option value="2026">2026</option>
-                                <option value="2025">2025</option>
-                                <option value="2024">2024</option>
-                            </select>
+                            <!-- Wird von App.befuelleEinnahmenJahrFilter() gefuellt:
+                                 feste Jahre im HTML veralten, und 2027 fehlte -->
+                            <select id="einnahmen-filter-jahr" class="form-control" onchange="App.loadEinnahmen()"></select>
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.type">Typ</label>
+                            <!-- Dieselben Typen wie im Formular (einnahme-typ) -->
                             <select id="einnahmen-filter-typ" class="form-control" onchange="App.filterEinnahmen()">
                                 <option value="" data-i18n="revenueTypes.all">Alle Typen</option>
-                                <option value="zuschuss_provinz" data-i18n="revenueTypes.grantProvince">Zuschuss Provinz</option>
-                                <option value="zuschuss_gemeinde" data-i18n="revenueTypes.grantMunicipality">Zuschuss Gemeinde</option>
-                                <option value="zuschuss_region" data-i18n="revenueTypes.grantRegion">Zuschuss Region</option>
-                                <option value="zuschuss_stiftung" data-i18n="revenueTypes.grantFoundation">Zuschuss Stiftung</option>
                                 <option value="sponsoring" data-i18n="revenueTypes.sponsoring">Sponsoring</option>
                                 <option value="spende" data-i18n="revenueTypes.donation">Spende</option>
-                                <option value="mitgliedsbeitrag" data-i18n="revenueTypes.membershipFee">Mitgliedsbeitrag</option>
-                                <option value="erloese" data-i18n="revenueTypes.revenues">Erlöse (Shop, Ausstellungen)</option>
-                                <option value="sonstige" data-i18n="revenueTypes.other">Sonstige</option>
+                                <option value="oeffentlicher_beitrag" data-i18n="revenueTypes.publicContribution">Öffentlicher Beitrag</option>
+                                <option value="crowdfunding" data-i18n="revenueTypes.crowdfunding">Crowdfunding</option>
+                                <option value="anderes" data-i18n="revenueTypes.other">Anderes</option>
                             </select>
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.status">Status</label>
+                            <!-- Dieselben Status wie im Formular (einnahme-status) -->
                             <select id="einnahmen-filter-status" class="form-control" onchange="App.filterEinnahmen()">
                                 <option value="" data-i18n="forms.allStatus">Alle Status</option>
-                                <option value="bestaetigt" data-i18n="revenueStatus.confirmed">Bestätigt (Dokument vorhanden)</option>
-                                <option value="erwartet" data-i18n="revenueStatus.expected">Erwartet</option>
-                                <option value="unsicher" data-i18n="revenueStatus.uncertain">Unsicher</option>
-                                <option value="abgesagt" data-i18n="revenueStatus.cancelled">Abgesagt</option>
+                                <option value="offen" data-i18n="revenueStatus.open">Offen</option>
+                                <option value="beantragt" data-i18n="revenueStatus.applied">Beantragt</option>
+                                <option value="zugesagt" data-i18n="revenueStatus.approved">Zugesagt</option>
+                                <option value="eingegangen" data-i18n="revenueStatus.received">Eingegangen</option>
+                                <option value="abgelehnt" data-i18n="revenueStatus.rejected">Abgelehnt</option>
                             </select>
                         </div>
                     </div>
@@ -5130,19 +5127,50 @@
 
                     <div class="form-row">
                         <div class="form-group" style="flex: 0 0 120px;">
-                            <label class="form-label" data-i18n="forms.code">Code *</label>
+                            <label class="form-label"><span data-i18n="forms.code">Code</span> *</label>
                             <input type="text" id="einnahme-code" class="form-control" required placeholder="2026-01">
                             <small style="color: #666;" data-i18n="modals.uniquePerYear">Eindeutig pro Jahr</small>
                         </div>
                         <div class="form-group" style="flex: 1;">
-                            <label class="form-label" data-i18n="modals.nameOrDescription">Name / Bezeichnung *</label>
-                            <input type="text" id="einnahme-name" class="form-control" required data-i18n-placeholder="placeholders.incomeExample" placeholder="z.B. Förderung Webseite">
+                            <label class="form-label"><span data-i18n="forms.type">Typ</span> *</label>
+                            <!-- Dieselben Typen wie im Filter (einnahmen-filter-typ) -->
+                            <select id="einnahme-typ" class="form-control" required onchange="App.einnahmeTypGeaendert()">
+                                <option value="" data-i18n="modals.pleaseSelect">Bitte wählen...</option>
+                                <option value="sponsoring" data-i18n="revenueTypes.sponsoring">Sponsoring</option>
+                                <option value="spende" data-i18n="revenueTypes.donation">Spende</option>
+                                <option value="oeffentlicher_beitrag" data-i18n="revenueTypes.publicContribution">Öffentlicher Beitrag</option>
+                                <option value="crowdfunding" data-i18n="revenueTypes.crowdfunding">Crowdfunding</option>
+                                <option value="anderes" data-i18n="revenueTypes.other">Anderes</option>
+                            </select>
                         </div>
                     </div>
 
-                    <div class="form-group">
-                        <label class="form-label" data-i18n="modals.source">Quelle / Geber</label>
-                        <input type="text" id="einnahme-quelle" class="form-control" data-i18n-placeholder="placeholders.sourceExample" placeholder="z.B. Gemeinde Meran, Stiftung Sparkasse...">
+                    <!-- Nur beim Typ "Anderes" sichtbar, dort Pflicht: die vier festen
+                         Typen brauchen keine eigene Bezeichnung. Ein- und ausgeblendet
+                         von App.einnahmeTypGeaendert() -->
+                    <div class="form-group" id="einnahme-name-gruppe" style="display: none;">
+                        <label class="form-label"><span data-i18n="modals.incomeDesignation">Bezeichnung</span> *</label>
+                        <input type="text" id="einnahme-name" class="form-control" data-i18n-placeholder="placeholders.incomeExample" placeholder="z.B. Förderung Webseite">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="modals.source">Quelle / Geber</label>
+                            <input type="text" id="einnahme-quelle" class="form-control" list="einnahme-quelle-liste" autocomplete="off" data-i18n-placeholder="placeholders.sourceExample" placeholder="z.B. Gemeinde Meran, Stiftung Sparkasse...">
+                            <!-- Bisher eingetragene Geber als Vorschlaege, gefuellt von
+                                 App.befuelleEinnahmeGeberVorschlaege() -->
+                            <datalist id="einnahme-quelle-liste"></datalist>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" data-i18n="contributionKinds.label">Beitragsart</label>
+                            <!-- Freiwillig, bei jedem Typ waehlbar -->
+                            <select id="einnahme-beitragsart" class="form-control">
+                                <option value="" data-i18n="contributionKinds.none">-- Keine Angabe --</option>
+                                <option value="publikation" data-i18n="contributionKinds.publication">Publikation</option>
+                                <option value="investition" data-i18n="contributionKinds.investment">Investition</option>
+                                <option value="ordentlich" data-i18n="contributionKinds.ordinary">Ordentlicher Beitrag</option>
+                            </select>
+                        </div>
                     </div>
 
                     <div class="form-group">
@@ -5171,11 +5199,11 @@
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.status">Status *</label>
                             <select id="einnahme-status" class="form-control" required onchange="App.toggleDokumentRequired()">
-                                <option value="offen" data-i18n="status.open">Offen</option>
-                                <option value="beantragt" data-i18n="status.applied">Beantragt</option>
-                                <option value="zugesagt" data-i18n="status.approved">Zugesagt</option>
-                                <option value="eingegangen" data-i18n="status.received">Eingegangen</option>
-                                <option value="abgelehnt" data-i18n="status.rejected">Abgelehnt</option>
+                                <option value="offen" data-i18n="revenueStatus.open">Offen</option>
+                                <option value="beantragt" data-i18n="revenueStatus.applied">Beantragt</option>
+                                <option value="zugesagt" data-i18n="revenueStatus.approved">Zugesagt</option>
+                                <option value="eingegangen" data-i18n="revenueStatus.received">Eingegangen</option>
+                                <option value="abgelehnt" data-i18n="revenueStatus.rejected">Abgelehnt</option>
                             </select>
                         </div>
                         <div class="form-group">
@@ -7635,10 +7663,10 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261028b"></script>
-    <script src="js/translations/en.js?v=20261028b"></script>
-    <script src="js/translations/it.js?v=20261028b"></script>
-    <script src="js/i18n.js?v=20260825"></script>
+    <script src="js/translations/de.js?v=20261118a"></script>
+    <script src="js/translations/en.js?v=20261118a"></script>
+    <script src="js/translations/it.js?v=20261118a"></script>
+    <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
@@ -7646,11 +7674,11 @@
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261028a"></script>
+    <script src="js/data-adapter.js?v=20261118a"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261118a"></script>
+    <script src="js/app.js?v=20261118b"></script>
 </body>
 </html>

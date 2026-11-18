@@ -16667,8 +16667,164 @@ const App = {
     // EINNAHMENPLANUNG
     // ==========================================
 
+    // ------------------------------------------------------------------
+    // Typ, Beitragsart und Status einer Einnahme (18.11.2026)
+    // ------------------------------------------------------------------
+    // Reihenfolge = Reihenfolge in Formular und Filter. `text` ist der
+    // deutsche Text: er ist der Rueckfall fuer die Anzeige und geht -
+    // bei Typ und Beitragsart - in den gespeicherten Namen ein, der
+    // nicht von der Sprache des Bearbeiters abhaengen darf.
+    //
+    // Typ und Beitragsart stehen mit denselben Werten in
+    // api/routes/funding-sources.js und im CHECK der Migration
+    // 20261118_einnahme-typ-beitragsart.sql; der Test
+    // einnahme-typ-beitragsart.test.js haelt die Stellen zusammen.
+    EINNAHME_TYPEN: [
+        { wert: 'sponsoring', text: 'Sponsoring', i18n: 'revenueTypes.sponsoring' },
+        { wert: 'spende', text: 'Spende', i18n: 'revenueTypes.donation' },
+        { wert: 'oeffentlicher_beitrag', text: 'Öffentlicher Beitrag', i18n: 'revenueTypes.publicContribution' },
+        { wert: 'crowdfunding', text: 'Crowdfunding', i18n: 'revenueTypes.crowdfunding' },
+        { wert: 'anderes', text: 'Anderes', i18n: 'revenueTypes.other' }
+    ],
+    EINNAHME_BEITRAGSARTEN: [
+        { wert: 'publikation', text: 'Publikation', i18n: 'contributionKinds.publication' },
+        { wert: 'investition', text: 'Investition', i18n: 'contributionKinds.investment' },
+        { wert: 'ordentlich', text: 'Ordentlicher Beitrag', i18n: 'contributionKinds.ordinary' }
+    ],
+    EINNAHME_STATUS: [
+        { wert: 'offen', text: 'Offen', i18n: 'revenueStatus.open' },
+        { wert: 'beantragt', text: 'Beantragt', i18n: 'revenueStatus.applied' },
+        { wert: 'zugesagt', text: 'Zugesagt', i18n: 'revenueStatus.approved' },
+        { wert: 'eingegangen', text: 'Eingegangen', i18n: 'revenueStatus.received' },
+        { wert: 'abgelehnt', text: 'Abgelehnt', i18n: 'revenueStatus.rejected' }
+    ],
+
+    /**
+     * Text zu einem Wert aus einer der drei Listen, in der Sprache der
+     * Oberflaeche. Ein unbekannter Wert wird selbst zurueckgegeben -
+     * lieber ein Schluessel in der Liste als eine leere Zelle.
+     */
+    einnahmeText: function(liste, wert) {
+        const eintrag = liste.find((e) => e.wert === wert);
+        return eintrag ? this.plText(eintrag.i18n, eintrag.text) : (wert || '');
+    },
+
+    /**
+     * Name, unter dem eine Einnahme gespeichert wird (funding_sources.name).
+     *
+     * Der Name steht ueberall, wo eine Einnahme ohne ihre uebrigen
+     * Felder erscheint: als Abgabestelle bei Rechnungen, auf der
+     * Projektseite, in der Liquiditaetsplanung. Beim Typ "Anderes" ist
+     * es die eingegebene Bezeichnung. Die vier festen Typen haben keine
+     * - der Name wird aus Typ, Geber und Beitragsart gebildet, damit
+     * zwei Beitraege desselben Typs unterscheidbar bleiben:
+     *
+     *     Öffentlicher Beitrag – Autonome Provinz Bozen (Investition)
+     *
+     * Immer deutsch, unabhaengig von der Sprache der Oberflaeche: sonst
+     * hiesse dieselbe Einnahme je nach Bearbeiter anders, und der
+     * Vorjahresvergleich (gleicher Name) faende sie nicht mehr.
+     *
+     * @returns {string} leer, wenn bei "Anderes" die Bezeichnung fehlt
+     */
+    einnahmeName: function(typ, bezeichnung, geber, beitragsart) {
+        const eintrag = this.EINNAHME_TYPEN.find((t) => t.wert === typ);
+        if (!eintrag || eintrag.wert === 'anderes') {
+            return String(bezeichnung || '').trim();
+        }
+        const quelle = String(geber || '').trim();
+        const art = this.EINNAHME_BEITRAGSARTEN.find((a) => a.wert === beitragsart);
+        return eintrag.text + (quelle ? ` – ${quelle}` : '') + (art ? ` (${art.text})` : '');
+    },
+
+    /**
+     * Was in der Liste in der Spalte "Name / Quelle" steht.
+     *
+     * Feste Typen: der Typ in der Sprache der Oberflaeche. "Anderes":
+     * die Bezeichnung. Darunter jeweils Geber und Beitragsart.
+     *
+     * @returns {{titel: string, zusatz: string}}
+     */
+    einnahmeAnzeige: function(e) {
+        const typ = this.EINNAHME_TYPEN.find((t) => t.wert === e.type);
+        const titel = typ && typ.wert !== 'anderes'
+            ? this.plText(typ.i18n, typ.text)
+            : (e.name || '');
+        const art = e.beitragsart ? this.einnahmeText(this.EINNAHME_BEITRAGSARTEN, e.beitragsart) : '';
+        return { titel, zusatz: [e.source, art].filter(Boolean).join(' · ') };
+    },
+
+    /**
+     * Formular: "Bezeichnung" gibt es nur beim Typ "Anderes", dort ist
+     * sie Pflicht.
+     *
+     * Ausgeblendet darf das Feld nicht Pflicht sein - der Browser
+     * verweigert sonst das Absenden wegen eines Felds, das man nicht
+     * sieht. Der Inhalt bleibt beim Ausblenden stehen: wer den Typ
+     * versehentlich umstellt, hat seine Eingabe beim Zurueckstellen
+     * noch.
+     */
+    einnahmeTypGeaendert: function() {
+        const typ = document.getElementById('einnahme-typ');
+        const gruppe = document.getElementById('einnahme-name-gruppe');
+        const feld = document.getElementById('einnahme-name');
+        if (!typ || !gruppe || !feld) return;
+
+        const mitBezeichnung = typ.value === 'anderes';
+        gruppe.style.display = mitBezeichnung ? '' : 'none';
+        feld.required = mitBezeichnung;
+    },
+
+    // Aeltestes Jahr, das der Jahr-Filter immer anbietet. Bis zum
+    // 18.11.2026 standen 2026, 2025 und 2024 fest im HTML - was bisher
+    // waehlbar war, bleibt es.
+    EINNAHMEN_ERSTES_JAHR: 2024,
+
+    /**
+     * Befuellt den Jahr-Filter der Einnahmenplanung.
+     *
+     * Im HTML standen 2026, 2025 und 2024 fest drin. Eine Einnahme fuer
+     * 2027 liess sich seit dem 26.10.2026 anlegen, aber nicht ansehen:
+     * der Filter kannte das Jahr nicht (gemeldet 18.11.2026).
+     *
+     * Angeboten wird das kommende Jahr zurueck bis 2024, mindestens
+     * aber drei Jahre zurueck - also jedes Jahr, das auch das Formular
+     * anbietet (befuelleEinnahmeJahrDropdown). Ein Jahr ausserhalb
+     * dieser Spanne wird aufgenommen, wenn es ausdruecklich verlangt
+     * wird.
+     *
+     * @param {number|string} [auswahl] Jahr, das gewaehlt sein soll.
+     *        Ohne Angabe bleibt die bisherige Auswahl stehen, beim
+     *        ersten Aufbau ist es das laufende Jahr.
+     * @returns {number} das gewaehlte Jahr
+     */
+    befuelleEinnahmenJahrFilter: function(auswahl) {
+        const jetzt = new Date().getFullYear();
+        const select = document.getElementById('einnahmen-filter-jahr');
+
+        const verlangt = parseInt(auswahl, 10);
+        const bisher = parseInt(select ? select.value : '', 10);
+        const gewaehlt = !Number.isNaN(verlangt) ? verlangt
+            : (!Number.isNaN(bisher) ? bisher : jetzt);
+        if (!select) return gewaehlt;
+
+        const jahre = [];
+        const erstes = Math.min(jetzt - 3, this.EINNAHMEN_ERSTES_JAHR);
+        for (let jahr = jetzt + 1; jahr >= erstes; jahr--) jahre.push(jahr);
+        if (!jahre.includes(gewaehlt)) {
+            jahre.push(gewaehlt);
+            jahre.sort((a, b) => b - a);
+        }
+
+        select.innerHTML = jahre
+            .map((jahr) => `<option value="${jahr}">${jahr}</option>`)
+            .join('');
+        select.value = String(gewaehlt);
+        return gewaehlt;
+    },
+
     loadEinnahmen: async function() {
-        const jahr = parseInt(document.getElementById('einnahmen-filter-jahr')?.value || new Date().getFullYear());
+        const jahr = this.befuelleEinnahmenJahrFilter();
         const vorjahr = jahr - 1;
 
         try {
@@ -16787,14 +16943,6 @@ const App = {
             'abgelehnt': '#e74c3c'
         };
 
-        const statusLabels = {
-            'zugesagt': 'Zugesagt',
-            'eingegangen': 'Eingegangen',
-            'beantragt': 'Beantragt',
-            'offen': 'Offen',
-            'abgelehnt': 'Abgelehnt'
-        };
-
         // Projektnamen für die Projekt-Spalte. loadEinnahmen legt die
         // Liste vorher ab - auf allProjectsUnfiltered kann man sich
         // hier nicht verlassen, das füllt erst die Projekt-Ansicht.
@@ -16835,12 +16983,15 @@ const App = {
             const updatedByName = resolveUserName(e.updated_by || e.created_by);
             const updatedAtFormatted = e.updated_at ? this.formatDateTime(e.updated_at) : (e.created_at ? this.formatDateTime(e.created_at) : '-');
 
+            // Typ bzw. Bezeichnung, darunter Geber und Beitragsart
+            const anzeige = this.einnahmeAnzeige(e);
+
             const tr = document.createElement('tr');
             tr.innerHTML = `
                 <td><strong>${e.code}</strong></td>
                 <td>
-                    <div>${escapeHtml(e.name)}</div>
-                    ${e.source ? `<small style="color: #666;">${escapeHtml(e.source)}</small>` : ''}
+                    <div>${escapeHtml(anzeige.titel)}</div>
+                    ${anzeige.zusatz ? `<small style="color: #666;">${escapeHtml(anzeige.zusatz)}</small>` : ''}
                 </td>
                 <td>${e.projectId
                         ? `<a href="#" onclick="App.openProjectFullpage('${e.projectId}'); return false;" style="color: #1976d2; text-decoration: none;">${escapeHtml(projektNamen.get(String(e.projectId)) || 'Projekt nicht gefunden')}</a>`
@@ -16860,7 +17011,7 @@ const App = {
                 <td style="text-align: right; ${verfuegbarStyle}">${this.formatCurrency(e.verfuegbar || e.amount)}</td>
                 <td>
                     <span style="background: ${statusColors[e.status] || '#95a5a6'}; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
-                        ${statusLabels[e.status] || e.status}
+                        ${escapeHtml(this.einnahmeText(this.EINNAHME_STATUS, e.status))}
                     </span>
                 </td>
                 <td style="text-align: right; white-space: nowrap;">${this.renderEinnahmeRatenCell(e)}</td>
@@ -16942,8 +17093,13 @@ const App = {
         setTxt('einnahme-modal-title', 'Neue Einnahme');
         setVal('einnahme-id', '');
         setVal('einnahme-code', '');
+        // Typ bewusst leer ("Bitte wählen..."): er ist Pflicht und soll
+        // gewählt werden, nicht stehen bleiben
+        setVal('einnahme-typ', '');
         setVal('einnahme-name', '');
         setVal('einnahme-quelle', '');
+        setVal('einnahme-beitragsart', '');
+        this.einnahmeTypGeaendert();
 
         // Jahr-Dropdown aufbauen und aktuelles Jahr setzen
         this.befuelleEinnahmeJahrDropdown(new Date().getFullYear());
@@ -16957,6 +17113,10 @@ const App = {
 
         // Projekt-Dropdown befüllen und auf "kein Projekt" stellen
         await this.befuelleEinnahmeProjektDropdown('');
+
+        // Bisherige Geber als Vorschläge - läuft nebenher, das
+        // Formular wartet nicht darauf
+        this.befuelleEinnahmeGeberVorschlaege();
 
         // Generiere automatisch den nächsten Code
         this.generateNextEinnahmeCode();
@@ -17047,6 +17207,52 @@ const App = {
         select.value = ausgewaehlt || '';
     },
 
+    /**
+     * Geber aus den bisherigen Einnahmen: jeder einmal, alphabetisch.
+     *
+     * "Gemeinde Meran" und " gemeinde  meran" gelten als derselbe
+     * Geber - es bleibt die zuerst gefundene Schreibweise.
+     *
+     * @param {Array} einnahmen Einnahmen mit dem Feld source
+     * @returns {string[]}
+     */
+    einnahmeGeberListe: function(einnahmen) {
+        const gefunden = new Map();
+        (einnahmen || []).forEach((e) => {
+            const name = String((e && e.source) || '').trim().replace(/\s+/g, ' ');
+            if (!name) return;
+            const schluessel = name.toLocaleLowerCase('de');
+            if (!gefunden.has(schluessel)) gefunden.set(schluessel, name);
+        });
+        return [...gefunden.values()].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }));
+    },
+
+    /**
+     * Fuellt die Vorschlagsliste am Feld "Quelle / Geber".
+     *
+     * Gewuenscht am 18.11.2026: ein Geber, der einmal eingetragen
+     * wurde, soll danach auswaehlbar sein. Das Feld bleibt ein
+     * Textfeld - ein neuer Geber wird hingeschrieben und steht ab dem
+     * naechsten Oeffnen in der Liste. Die Vorschlaege kommen aus allen
+     * Jahren, nicht nur aus dem gerade angezeigten.
+     */
+    befuelleEinnahmeGeberVorschlaege: async function() {
+        const liste = document.getElementById('einnahme-quelle-liste');
+        if (!liste) return;
+
+        let einnahmen = [];
+        try {
+            // ohne Jahr: alle Einnahmen
+            einnahmen = await DataManager.getFundingSources();
+        } catch (error) {
+            console.error('Geber für die Vorschläge nicht ladbar:', error);
+        }
+        // escapeAttr: der Name steht in einem Attribut, ein " wuerde es beenden
+        liste.innerHTML = this.einnahmeGeberListe(einnahmen)
+            .map((name) => `<option value="${escapeAttr(name)}"></option>`)
+            .join('');
+    },
+
     generateNextEinnahmeCode: async function() {
         const jahr = document.getElementById('einnahme-jahr').value;
         const fundingSources = await DataManager.getFundingSources(parseInt(jahr));
@@ -17081,7 +17287,15 @@ const App = {
             document.getElementById('einnahme-modal-title').textContent = 'Einnahme bearbeiten';
             document.getElementById('einnahme-id').value = fs.id;
             document.getElementById('einnahme-code').value = fs.code || '';
-            document.getElementById('einnahme-name').value = fs.name || '';
+            // Typ und Beitragsart. Bei den vier festen Typen ist der
+            // gespeicherte Name zusammengesetzt (einnahmeName) und keine
+            // Bezeichnung - das Feld bleibt dann leer.
+            const typ = fs.type || 'anderes';
+            const setze = (feldId, wert) => { const el = document.getElementById(feldId); if (el) el.value = wert; };
+            setze('einnahme-typ', typ);
+            setze('einnahme-beitragsart', fs.beitragsart || '');
+            document.getElementById('einnahme-name').value = typ === 'anderes' ? (fs.name || '') : '';
+            this.einnahmeTypGeaendert();
             document.getElementById('einnahme-quelle').value = fs.source || '';
             // Dropdown erst aufbauen, dann setzen: ein Eintrag aus
             // einem Jahr ausserhalb der angebotenen Spanne wuerde sonst
@@ -17094,6 +17308,7 @@ const App = {
             document.getElementById('einnahme-notizen').value = fs.notes || '';
             document.getElementById('einnahme-dokument').value = '';
             await this.befuelleEinnahmeProjektDropdown(fs.projectId || '');
+            this.befuelleEinnahmeGeberVorschlaege();
 
             // Dokumentvorschau
             const vorschau = document.getElementById('einnahme-dokument-vorschau');
@@ -17129,10 +17344,36 @@ const App = {
         }
         console.log('Einnahme speichern - Jahr:', year, 'aus Dropdown:', jahrEl?.value);
 
+        // Typ und Beitragsart. Ohne Typ-Feld in der Seite gilt
+        // "Anderes" - dann ist die Bezeichnung der Name, wie vor der
+        // Umstellung.
+        const typFeld = document.getElementById('einnahme-typ');
+        const typ = typFeld ? typFeld.value : 'anderes';
+        const beitragsart = document.getElementById('einnahme-beitragsart')?.value || '';
+        const quelle = document.getElementById('einnahme-quelle')?.value || '';
+        const name = this.einnahmeName(typ, document.getElementById('einnahme-name')?.value, quelle, beitragsart);
+
+        // Beides prueft schon der Browser (required). Hier noch einmal,
+        // weil eine Einnahme ohne Namen in der Datenbank an NOT NULL
+        // scheitert - mit einer Meldung, die niemand einordnen kann.
+        if (!typ) {
+            this.showToast('error', 'Typ fehlt', 'Bitte einen Typ wählen.');
+            typFeld.focus?.();
+            return;
+        }
+        if (!name) {
+            this.showToast('error', 'Bezeichnung fehlt',
+                'Beim Typ „Anderes“ braucht die Einnahme eine Bezeichnung.');
+            document.getElementById('einnahme-name')?.focus?.();
+            return;
+        }
+
         const fundingSource = {
             code: document.getElementById('einnahme-code')?.value || '',
-            name: document.getElementById('einnahme-name')?.value || '',
-            source: document.getElementById('einnahme-quelle')?.value || '',
+            name: name,
+            source: quelle,
+            type: typ,
+            beitragsart: beitragsart,
             year: year,
             amount: parseFloat(document.getElementById('einnahme-betrag')?.value) || 0,
             status: document.getElementById('einnahme-status')?.value || 'offen',
@@ -17189,6 +17430,10 @@ const App = {
                 await DataManager.clearCache();
                 await this.loadProjectDetails(zurueck);
             } else {
+                // Die Liste auf das Jahr der Einnahme stellen: wer bei
+                // 2026 eine Einnahme fuer 2027 anlegt, saehe sie sonst
+                // nach dem Speichern nicht.
+                this.befuelleEinnahmenJahrFilter(year);
                 await this.loadEinnahmen();
             }
 
@@ -17634,10 +17879,14 @@ const App = {
             const fundingSources = await DataManager.getFundingSources(parseInt(jahr));
 
             let csv = '\uFEFF';
-            csv += 'Code;Name;Geldgeber;Jahr;Budget;Status;Abgabestelle;Notizen\n';
+            // Typ und Beitragsart stehen hinten: wer die Datei
+            // weiterverarbeitet, findet die bisherigen Spalten am
+            // gewohnten Platz. Deutsch wie die Spaltenkoepfe.
+            csv += 'Code;Name;Geldgeber;Jahr;Budget;Status;Abgabestelle;Notizen;Typ;Beitragsart\n';
+            const deutsch = (liste, wert) => (liste.find((e) => e.wert === wert) || {}).text || '';
 
             fundingSources.forEach(fs => {
-                csv += `"${fs.code}";"${fs.name}";"${fs.source || ''}";"${fs.year}";"${fs.amount}";"${fs.status}";"${fs.is_abgabestelle ? 'Ja' : 'Nein'}";"${fs.notes || ''}"\n`;
+                csv += `"${fs.code}";"${fs.name}";"${fs.source || ''}";"${fs.year}";"${fs.amount}";"${fs.status}";"${fs.isAbgabestelle ? 'Ja' : 'Nein'}";"${fs.notes || ''}";"${deutsch(this.EINNAHME_TYPEN, fs.type)}";"${deutsch(this.EINNAHME_BEITRAGSARTEN, fs.beitragsart)}"\n`;
             });
 
             const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });

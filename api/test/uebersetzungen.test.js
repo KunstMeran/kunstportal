@@ -59,17 +59,32 @@ for (const sprache of SPRACHEN) {
     });
 }
 
-// Von den 784 data-i18n-Schluesseln in app.html haben 140 keinen Text
-// in de.js (Stand 28.10.2026). Diese Elemente zeigen ihren im HTML
-// eingetragenen deutschen Text und bleiben im italienischen und
-// englischen Portal deutsch. Verteilung: shop 56, courses 16,
+// Von den 784 data-i18n-Schluesseln in app.html hatten 140 keinen Text
+// in de.js (Stand 28.10.2026). Verteilung damals: shop 56, courses 16,
 // inventory 13, attendance 10, modals 10, forms 8, contacts 7,
 // members 7, countries 5, projectDetails 4, budget 4.
+//
+// Diese Elemente zeigen den deutschen Text, der im HTML steht, und
+// bleiben im italienischen und englischen Portal deutsch. Das stimmt
+// erst seit dem 18.11.2026: bis dahin schrieb I18n.applyTranslations()
+// den Namen des Schluessels in die Seite ("inventory.categoryTech") -
+// siehe uebersetzung-rueckfall.test.js.
+//
+// Stand 18.11.2026: 128, nachgetragen wurden Inventar und
+// Einnahmenplanung (inventar-texte.test.js,
+// einnahme-typ-beitragsart.test.js).
+//
+// Die Zaehlung hier ist grob: sie sucht nur den letzten Namensteil
+// irgendwo in de.js. Genau gezaehlt (ganzer Schluessel) fehlen am
+// 18.11.2026 noch 224, in allen drei Sprachen dieselben: shop 75,
+// placeholders 43, forms 23, courses 20, modals 14, attendance 13,
+// members 9, contacts 7, countries 5, budget 5, projectDetails 4,
+// status 4, actions 1, messages 1.
 //
 // Das ist ein Rueckstand, kein Fehler von heute - deshalb eine
 // Obergrenze statt einer Null. Wer Texte nachtraegt, zaehlt die Zahl
 // herunter; wer neue Schluessel ohne Text einbaut, faellt auf.
-const FEHLENDE_TEXTE_HOECHSTENS = 140;
+const FEHLENDE_TEXTE_HOECHSTENS = 128;
 
 test('es kommen keine weiteren Schluessel ohne Text dazu', () => {
     const seite = fs.readFileSync(path.join(__dirname, '../../public/app.html'), 'utf8');
