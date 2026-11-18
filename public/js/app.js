@@ -4494,6 +4494,85 @@ const App = {
         }
     },
 
+    /**
+     * Optionen der Projekt-Auswahl im Kosten-Popup.
+     * mitLeer: "Bitte waehlen..." voranstellen (neue Kosten).
+     */
+    kostenProjektOptionen: function(projekte, gewaehlteId, mitLeer) {
+        const leer = mitLeer
+            ? `<option value="">${escapeHtml(this.plText('modals.pleaseSelect', 'Bitte wählen...'))}</option>`
+            : '';
+        return leer + projekte.map(p => {
+            const selected = gewaehlteId && String(p.id) === String(gewaehlteId) ? ' selected' : '';
+            return `<option value="${escapeHtml(p.id)}"${selected}>${escapeHtml(p.name)}</option>`;
+        }).join('');
+    },
+
+    // Zuletzt nachgeladene Projekte fuer das Kosten-Popup und Zaehler
+    // der Anfragen (siehe fuelleKostenProjektAuswahl)
+    kostenProjektListe: [],
+    kostenProjektAnfrage: 0,
+
+    /**
+     * Fuellt die Projekt-Auswahl im Popup "Kosten erfassen/bearbeiten".
+     *
+     * Zuerst aus der Liste der Ansicht "Projekte" (allProjectsUnfiltered),
+     * damit das Popup ohne Wartezeit steht. Diese Liste fuellt aber nur
+     * die Ansicht "Projekte": wer ein Projekt ueber das Dashboard oder
+     * die Einnahmen oeffnet, hat sie nicht. Die Auswahl blieb dann leer
+     * und die Kosten liessen sich nicht speichern (gemeldet 18.11.2026).
+     * Fehlt die Liste oder das gewaehlte Projekt darin, wird deshalb vom
+     * Server nachgeladen.
+     *
+     * gewaehlteId: Projekt, das gewaehlt sein soll (das Projekt, aus dem
+     *              das Popup geoeffnet wurde bzw. das der Buchung)
+     * mitLeer:     "Bitte waehlen..." voranstellen
+     * Rueckgabe:   true, wenn nachgeladen und die Auswahl neu gefuellt wurde
+     */
+    fuelleKostenProjektAuswahl: async function(gewaehlteId, mitLeer) {
+        const select = document.getElementById('cost-project');
+        if (!select) return false;
+
+        // Jeder Aufruf zaehlt: eine spaete Antwort darf die Auswahl eines
+        // inzwischen neu geoeffneten Popups nicht ueberschreiben
+        const anfrage = ++this.kostenProjektAnfrage;
+        const enthaelt = (liste) => !gewaehlteId ||
+            liste.some(p => String(p.id) === String(gewaehlteId));
+
+        const ausAnsicht = this.allProjectsUnfiltered || [];
+        const vorhanden = ausAnsicht.length > 0 ? ausAnsicht : this.kostenProjektListe;
+        select.innerHTML = this.kostenProjektOptionen(vorhanden, gewaehlteId, mitLeer);
+        if (vorhanden.length > 0 && enthaelt(vorhanden)) return false;
+        // Was jetzt in der Auswahl steht, hat nicht der Benutzer gewaehlt
+        const vorbelegt = select.value;
+
+        let projekte = [];
+        try {
+            projekte = await DataManager.getProjects() || [];
+            // Das Projekt, aus dem das Popup kommt, muss immer waehlbar
+            // sein - auch wenn die Liste es nicht liefert
+            if (!enthaelt(projekte)) {
+                const einzeln = await DataManager.getProjectById(gewaehlteId);
+                if (einzeln) projekte = [einzeln, ...projekte];
+            }
+        } catch (e) {
+            console.warn('Projekte fuer das Kosten-Popup nicht ladbar:', e);
+            try {
+                const einzeln = gewaehlteId ? await DataManager.getProjectById(gewaehlteId) : null;
+                if (einzeln) projekte = [einzeln];
+            } catch (e2) {
+                console.warn('Projekt fuer das Kosten-Popup nicht ladbar:', e2);
+            }
+        }
+        if (anfrage !== this.kostenProjektAnfrage) return false;
+
+        if (projekte.length > 0) this.kostenProjektListe = projekte;
+        // Hat der Benutzer inzwischen selbst gewaehlt, bleibt das stehen
+        const auswahl = select.value !== vorbelegt ? select.value : gewaehlteId;
+        select.innerHTML = this.kostenProjektOptionen(projekte, auswahl, mitLeer);
+        return true;
+    },
+
     showNewCostForm: function(preselectedProjectId) {
         // Modal SOFORT anzeigen
         this.showModal('cost-form-modal');
@@ -4512,18 +4591,13 @@ const App = {
         this.setCostMode('ist');
 
         // Gecachte Daten verwenden (keine API-Calls!)
-        const projects = this.allProjectsUnfiltered || [];
         const costTypes = DataManager.getActiveCostTypes();
         const suppliers = DataManager.getActiveSuppliers();
         const datevLieferanten = this.cachedDatevLieferanten || [];
 
-        // Projekt-Dropdown befüllen
-        const projectSelect = document.getElementById('cost-project');
-        projectSelect.innerHTML = '<option value="">Bitte wählen...</option>' +
-            projects.map(p => {
-                const selected = preselectedProjectId && String(p.id) === String(preselectedProjectId) ? ' selected' : '';
-                return `<option value="${escapeHtml(p.id)}"${selected}>${escapeHtml(p.name)}</option>`;
-            }).join('');
+        // Projekt-Dropdown befüllen: sofort aus der vorhandenen Liste,
+        // fehlt sie, wird nachgeladen (siehe fuelleKostenProjektAuswahl)
+        const projektAuswahl = this.fuelleKostenProjektAuswahl(preselectedProjectId, true);
 
         // Kategorie-Dropdown befüllen
         document.getElementById('cost-category').innerHTML = costTypes.map(ct =>
@@ -4562,6 +4636,12 @@ const App = {
         // PL-Auswahl: Namen aus dem Projekt, dann automatisch den
         // aktuellen Benutzer vorschlagen (ohne Projekt nur PL1/PL2/PL3)
         this.autoSelectPlForCost();
+
+        // Kam die Projektliste erst nachtraeglich, steht das Projekt erst
+        // jetzt in der Auswahl - PL-Auswahl dafuer wiederholen
+        projektAuswahl.then(nachgeladen => {
+            if (nachgeladen) this.autoSelectPlForCost();
+        });
     },
 
     /**
@@ -4609,7 +4689,6 @@ const App = {
         // Gecachte Daten
         const costTypes = DataManager.getActiveCostTypes();
         const suppliers = DataManager.getActiveSuppliers();
-        const projects = this.allProjectsUnfiltered || [];
         const datevLieferanten = this.cachedDatevLieferanten || [];
 
         // Cost aus Cache holen
@@ -4625,11 +4704,9 @@ const App = {
         const isGeplant = cost.type === 'geplant' || cost.type === 'provisorisch';
         const mode = isGeplant ? 'geplant' : 'ist';
 
-        // Dropdowns mit Arrays bauen (schneller als innerHTML += )
-        const projectOptions = projects.map(p =>
-            `<option value="${escapeHtml(p.id)}"${p.id === cost.projectId ? ' selected' : ''}>${escapeHtml(p.name)}</option>`
-        ).join('');
-        document.getElementById('cost-project').innerHTML = projectOptions;
+        // Projekt-Dropdown: sofort aus der vorhandenen Liste, fehlt sie,
+        // wird nachgeladen (siehe fuelleKostenProjektAuswahl)
+        this.fuelleKostenProjektAuswahl(cost.projectId, false);
 
         // Kategorie-Vergleich case-insensitive (DB speichert lowercase)
         const costCategory = (cost.category || '').toLowerCase().trim();
