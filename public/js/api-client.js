@@ -1183,11 +1183,15 @@ const ApiClient = {
     },
 
     // Waehlen bzw. die Wahl aufheben. Beim Waehlen schreibt die API den
-    // Betrag als geplanten Betrag in die Kostenposition.
-    async setPreventivoGewaehlt(id, gewaehlt) {
+    // Betrag als geplanten Betrag in die Kostenposition - ausser mit
+    // betragUebernehmen: false. So ruft es das Popup "Kosten erfassen"
+    // auf, das den Betrag der Position selbst speichert.
+    async setPreventivoGewaehlt(id, gewaehlt, { betragUebernehmen = true } = {}) {
+        const daten = { gewaehlt: gewaehlt === true };
+        if (!betragUebernehmen) daten.betrag_uebernehmen = false;
         return await this.request(`/cost-preventivi/${id}/gewaehlt`, {
             method: 'PUT',
-            body: JSON.stringify({ gewaehlt: gewaehlt === true }),
+            body: JSON.stringify(daten),
         });
     },
 

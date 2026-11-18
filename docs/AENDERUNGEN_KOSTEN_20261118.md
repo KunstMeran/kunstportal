@@ -333,6 +333,68 @@ Abschnitt 2.
 - Texte in `de.js`, `it.js`, `en.js`: Abschnitte `costLinks` und
   `preventivi`.
 
+### Nachtrag 4: Preventivi direkt im Popup „Kosten erfassen“
+
+Gemeldet mit einem Bild des Popups: „Hier kann man noch immer nicht
+mehrere Angebote eintragen.“ Die Preventivi gab es nur hinter dem Knopf
+in der Zeile – also erst, nachdem die geplante Position gespeichert war.
+Gesucht wurden sie aber dort, wo man geplante Kosten anlegt: Im Reiter
+„Geplant“ heißt es „Angebotsbetrag“, „Angebotsnummer“, „Angebot (PDF)“ –
+das Formular kannte genau ein Angebot.
+
+**Bedienung.** Der Reiter „Geplant“ (beim Erfassen und beim Bearbeiten)
+hat nach der Beschreibung einen Abschnitt „Preventivi“:
+
+- „Preventivo hinzufügen“ hängt eine Zeile an: Bezeichnung / Anbieter,
+  Betrag, Beschreibung, Anhang. Beliebig viele.
+- „Wählen“ markiert eine Zeile als die gewählte (höchstens eine) und
+  schreibt ihren Betrag in das Feld „Angebotsbetrag“. Ändert sich der
+  Betrag der gewählten Zeile, zieht das Feld mit. Ein zweiter Klick hebt
+  die Wahl auf.
+- Das Papierkorb-Symbol entfernt eine Zeile.
+- Gespeichert wird alles mit „Speichern“. „Abbrechen“ verwirft, was im
+  Abschnitt geändert wurde – auch ein Entfernen.
+- Eine angefangene Zeile ohne Bezeichnung oder Betrag hält das Speichern
+  an („Preventivo 4: Bezeichnung und Betrag angeben“); eine ganz leere
+  Zeile wird ignoriert.
+
+Der Knopf in der Zeile der Bewegungstabelle und sein Popup bleiben – für
+den schnellen Blick, ohne das Formular zu öffnen.
+
+**Umsetzung.**
+
+- `public/app.html`: Abschnitt `#cost-preventivi-group` im Formular
+  `#cost-form`, sichtbar nur im Reiter „Geplant“ (`setCostMode`).
+- `public/js/app.js`, Block `PREVENTIVI IM POPUP "KOSTEN ERFASSEN"`:
+  Die Zeilen leben bis zum Speichern nur im Formular
+  (`kostenFormPreventivi`). `saveCost` prüft sie, **bevor** etwas
+  gespeichert wird (`kostenFormPreventiviFehler`), speichert die
+  Position und danach die Zeilen (`kostenFormPreventiviSpeichern`):
+  entfernte löschen, neue anlegen, geänderte ändern (nur die geänderten
+  Felder), Anhänge hochladen, zuletzt die Wahl. Scheitert eine Zeile,
+  laufen die anderen weiter, und die Meldung nennt, was fehlt.
+- Der Upload des Anhangs steht jetzt einmal in
+  `ladePreventivoAnhangHoch` und wird vom Popup der Zeile und vom
+  Formular benutzt.
+- **API** (`api/routes/cost-preventivi.js`): `PUT /:id/gewaehlt` und
+  `PUT /:id` nehmen `betrag_uebernehmen: false` an. Dann bleibt der
+  Betrag der Position, wie er ist. Das Formular schickt das immer mit:
+  Es speichert den Betrag der Position selbst, mit seiner
+  MwSt-Behandlung – bei „Netto“ ist das der Betrag des Angebots plus
+  MwSt, und ein Überschreiben mit dem Betrag des Preventivo machte
+  daraus wieder den Nettobetrag. Ohne die Angabe verhält sich die API
+  wie bisher (Popup der Zeile).
+- Die Symbole der App sind weiß gezeichnet, für ausgefüllte Knöpfe. In
+  den Umriss-Knöpfen des Abschnitts wären sie unsichtbar; eine Regel in
+  `app.html` macht sie dort dunkel.
+- Sechs neue Texte im Abschnitt `preventivi` (de/it/en).
+
+**Einspielen:** `git pull`, dann `pm2 restart kunstmeran-api` (wegen der
+API). Keine Migration. Läuft noch die alte API, ignoriert sie die neue
+Angabe: Bei „Brutto inkl. MwSt“ ist das Ergebnis dasselbe, bei einer
+Netto-Behandlung stünde nach dem Speichern der Nettobetrag des gewählten
+Preventivo in der Position.
+
 ---
 
 ## Tests
@@ -344,6 +406,7 @@ Neu:
 | `api/test/kostentyp-an-der-buchung.test.js` | 12 | Anzeige und Schreiben nur noch über die Buchung, Text der Migration |
 | `api/test/kosten-verknuepfen-teilbetrag.test.js` | 61 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), geplante Seite nach Betrag, Vorschlag, Spalte „Verknüpft“, kein fest deutscher Text und kein Emoji im Dialog, Texte |
 | `api/test/preventivi.test.js` | 39 | Migration, Rechte und Eingabeprüfung der API, Wählen/Ändern/Löschen, Popup, Anhang, Texte |
+| `api/test/preventivi-im-kostenformular.test.js` | 37 | Abschnitt im Reiter „Geplant“, beliebig viele Zeilen, Wählen und Angebotsbetrag, Prüfung vor dem Speichern, Speichern neu und beim Bearbeiten (nur Geändertes), Entfernen erst mit „Speichern“, Fehler einzelner Zeilen, `betrag_uebernehmen` in der API, Texte |
 
 Angepasst: `api/test/kostentyp-filter.test.js` (erwartete noch das
 Schreiben in die Rechnung).
@@ -351,7 +414,8 @@ Schreiben in die Rechnung).
 Zusätzlich, nicht Teil von `npm test`:
 
 - **Echte Routen gegen PostgreSQL 16** (nachgebaute Tabellen, siehe
-  oben): 33 Prüfungen, alle bestanden. Preventivi: anlegen, wählen,
+  oben): 36 Prüfungen, alle bestanden (33 im ersten Stand, 3 für
+  `betrag_uebernehmen` aus Nachtrag 4). Preventivi: anlegen, wählen,
   umwählen, Preis ändern, Wahl aufheben, löschen, Eingabefehler,
   kaputte Ids, IST-Position, zwei gewählte unmöglich, nicht sichtbares
   Projekt. Verknüpfen: 300 von 800, 600 auf den Rest von 500
@@ -371,6 +435,12 @@ Zusätzlich, nicht Teil von `npm test`:
   (Vorschlag 300, Rest offen 500, ohne Eingabe gespeichert), alle
   sichtbaren Texte des Dialogs, leere Listen, Popup der Verknüpfungen,
   Rückfrage vor dem Löschen, Spaltentitel und Knopf im Projektdetail.
+  Für Nachtrag 4 (Deutsch und Italienisch): im Popup „Kosten erfassen“
+  drei Preventivi getippt, eines mit Anhang, eines gewählt (Betrag und
+  Netto/MwSt/Gesamt ziehen mit), halb ausgefüllte Zeile hält das
+  Speichern an, echtes Absenden; beim Bearbeiten Preis geändert, anderes
+  gewählt, eines entfernt. Dabei aufgefallen und behoben: Die Symbole
+  in den Umriss-Knöpfen waren weiß auf weiß.
 
 Nicht geprüft: der Upload des Anhangs gegen den echten Speicher und die
 Anzeige eines hochgeladenen PDFs – beides läuft über `StorageService`

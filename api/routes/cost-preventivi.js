@@ -142,6 +142,20 @@ async function ladePreventivoGesperrt(req, client, id) {
 }
 
 /**
+ * Soll der Betrag des gewaehlten Preventivo in die Position geschrieben
+ * werden? Ja - ausser der Aufrufer schickt betrag_uebernehmen: false.
+ *
+ * Das tut das Popup "Kosten erfassen" (Reiter Geplant): es speichert
+ * den Betrag der Position selbst, mit seiner MwSt-Behandlung (bei
+ * "Netto" ist der Betrag der Position der des Angebots plus MwSt). Ein
+ * Ueberschreiben mit dem Betrag des Preventivo machte daraus wieder den
+ * Nettobetrag.
+ */
+function betragUebernehmen(body) {
+    return !(body && (body.betrag_uebernehmen === false || body.betrag_uebernehmen === 'false'));
+}
+
+/**
  * Schreibt den Betrag des gewaehlten Preventivo als geplanten Betrag in
  * die Position - aber nur, solange sie eine geplante Position ist.
  * Wurde sie inzwischen in IST-Kosten umgewandelt, bleibt ihr Betrag.
@@ -262,6 +276,7 @@ router.post('/cost/:costId', requireAuth, requirePermission('projekte', 'write')
 router.put('/:id/gewaehlt', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     const waehlen = req.body && (req.body.gewaehlt === true || req.body.gewaehlt === 'true');
+    const uebernehmen = betragUebernehmen(req.body);
     try {
         const ergebnis = await inTransaktion(pool, async (client) => {
             const { preventivo, position } = await ladePreventivoGesperrt(req, client, req.params.id);
@@ -274,7 +289,9 @@ router.put('/:id/gewaehlt', requireAuth, requirePermission('projekte', 'write'),
                     `UPDATE cost_preventivi SET gewaehlt = false, updated_at = NOW(), updated_by = $1
                       WHERE cost_id = $2 AND gewaehlt AND id <> $3 AND deleted_at IS NULL`,
                     [req.user.id, position.id, preventivo.id]);
-                geplanterBetrag = await uebernimmBetrag(client, position, preventivo.betrag, req.user.id);
+                if (uebernehmen) {
+                    geplanterBetrag = await uebernimmBetrag(client, position, preventivo.betrag, req.user.id);
+                }
             }
 
             const result = await client.query(
@@ -292,6 +309,7 @@ router.put('/:id/gewaehlt', requireAuth, requirePermission('projekte', 'write'),
 // PUT Preventivo aendern
 router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
+    const uebernehmen = betragUebernehmen(req.body);
     try {
         const daten = felderAusBody(req.body, { teilweise: true });
         // "in" und nicht "!== undefined": null ist ein gueltiger Wert
@@ -316,7 +334,7 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
             // Aendert sich der Preis des gewaehlten Preventivo, aendert
             // sich der geplante Betrag der Position mit
             let geplanterBetrag = null;
-            if (preventivo.gewaehlt && daten.betrag !== undefined
+            if (uebernehmen && preventivo.gewaehlt && daten.betrag !== undefined
                 && Number(daten.betrag) !== Number(preventivo.betrag)) {
                 geplanterBetrag = await uebernimmBetrag(client, position, daten.betrag, req.user.id);
             }

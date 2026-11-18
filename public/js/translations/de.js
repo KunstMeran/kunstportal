@@ -1345,7 +1345,13 @@ const translations_de = {
         deletedToast: "Preventivo gelöscht",
         errorTitle: "Nicht gespeichert",
         loadFailed: "Preventivi konnten nicht geladen werden.",
-        uploadFailed: "Gespeichert, aber der Anhang konnte nicht hochgeladen werden"
+        uploadFailed: "Gespeichert, aber der Anhang konnte nicht hochgeladen werden",
+        formHint: "Beliebig viele Angebote zu dieser Position. Der Betrag des gewählten wird als Angebotsbetrag übernommen.",
+        formEmpty: "Noch kein Preventivo erfasst.",
+        formRemove: "Entfernen",
+        formIncomplete: "Bezeichnung und Betrag angeben",
+        formNewFile: "Neue Datei",
+        formNotSavedTitle: "Kosten gespeichert, Preventivi nicht vollständig"
     },
 
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt

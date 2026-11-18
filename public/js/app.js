@@ -4669,6 +4669,12 @@ const App = {
         if (kostentypGroup) {
             kostentypGroup.style.display = isGeplant ? 'none' : 'block';
         }
+
+        // Preventivi nur bei geplanten Kosten
+        const preventiviGroup = document.getElementById('cost-preventivi-group');
+        if (preventiviGroup) {
+            preventiviGroup.style.display = isGeplant ? 'block' : 'none';
+        }
     },
 
     /**
@@ -4766,6 +4772,9 @@ const App = {
 
         // Standard-Modus: IST
         this.setCostMode('ist');
+
+        // Abschnitt "Preventivi" (Reiter Geplant) leeren
+        this.kostenFormPreventiviLaden('');
 
         // Gecachte Daten verwenden (keine API-Calls!)
         const costTypes = DataManager.getActiveCostTypes();
@@ -4949,6 +4958,9 @@ const App = {
         this.setCostMode(mode);
         document.getElementById('cost-modal-title').textContent = isGeplant ? 'Geplante Kosten bearbeiten' : 'Kosten bearbeiten';
         this.updateMwstPreview();
+
+        // Preventivi der Position in den Abschnitt des Reiters "Geplant"
+        this.kostenFormPreventiviLaden(cost.id);
     },
 
     /**
@@ -5138,6 +5150,18 @@ const App = {
             datevLieferant: supplierId && supplierId.startsWith('datev_') ? supplierId.replace('datev_', '') : null
         };
 
+        // Preventivi gibt es nur bei geplanten Kosten. Geprueft wird,
+        // bevor irgendetwas gespeichert ist - eine halb ausgefuellte
+        // Zeile soll nicht erst nach dem Speichern der Position auffallen.
+        const mitPreventivi = costData.type === 'geplant';
+        if (mitPreventivi) {
+            const preventiviFehler = this.kostenFormPreventiviFehler();
+            if (preventiviFehler) {
+                this.showToast('error', this.preventiviText('errorTitle', 'Nicht gespeichert'), preventiviFehler);
+                return;
+            }
+        }
+
         // Speichern und ID erhalten
         console.log('💾 Speichere Kosten:', { id, costData });
         let savedCost;
@@ -5190,8 +5214,21 @@ const App = {
             }
         }
 
+        // Preventivi des Reiters "Geplant" an der gespeicherten Position
+        // speichern. Was dabei scheitert, wird genannt - die Position
+        // selbst ist gespeichert.
+        let preventiviMeldung = null;
+        if (mitPreventivi) {
+            const fehler = await this.kostenFormPreventiviSpeichern(savedCost.id);
+            if (fehler.length > 0) preventiviMeldung = fehler.join(' · ');
+        }
+
         this.hideModal('cost-form-modal');
-        this.showToast('success', 'Kosten gespeichert', `${costData.type === 'geplant' ? 'Geplant' : 'IST'} · ${this.formatCurrency(costData.amount)}`);
+        if (preventiviMeldung) {
+            this.showToast('warning', this.preventiviText('formNotSavedTitle', 'Kosten gespeichert, Preventivi nicht vollständig'), preventiviMeldung);
+        } else {
+            this.showToast('success', 'Kosten gespeichert', `${costData.type === 'geplant' ? 'Geplant' : 'IST'} · ${this.formatCurrency(costData.amount)}`);
+        }
 
         // View aktualisieren - Projekt-Ansicht komplett neu laden
         if (this.currentProjectId) {
@@ -6313,14 +6350,7 @@ const App = {
         let anhangFehler = null;
         if (datei) {
             try {
-                const endung = ((datei.name || '').split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf';
-                const upload = await StorageService.uploadFile(datei, 'costs', `preventivo-${gespeichert.id}.${endung}`);
-                const bisher = gespeichert.file_path;
-                await ApiClient.updatePreventivo(gespeichert.id, { file_path: upload.path });
-                // Alte Datei mit anderer Endung bliebe sonst liegen
-                if (bisher && bisher !== upload.path) {
-                    try { await StorageService.deleteFile(bisher); } catch (e) { console.warn('Alter Anhang nicht entfernt:', e); }
-                }
+                await this.ladePreventivoAnhangHoch(gespeichert.id, datei, gespeichert.file_path);
             } catch (error) {
                 console.error('Anhang des Preventivo nicht hochgeladen:', error);
                 anhangFehler = error;
@@ -6403,6 +6433,346 @@ const App = {
         if (this.currentProjectId && typeof this.renderProjectCostsPage === 'function') {
             this.renderProjectCostsPage();
         }
+    },
+
+    /**
+     * Laedt den Anhang eines Preventivo hoch und traegt den Pfad ein.
+     *
+     * Der Dateiname enthaelt die Id (costs/preventivo-<id>.<endung>) -
+     * hochladen geht deshalb erst, wenn es das Preventivo gibt. Eine
+     * alte Datei mit anderer Endung bliebe sonst liegen und wird
+     * entfernt.
+     *
+     * @returns {Promise<string>} der neue Pfad
+     */
+    ladePreventivoAnhangHoch: async function(id, datei, bisherigerPfad) {
+        const endung = ((datei.name || '').split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf';
+        const upload = await StorageService.uploadFile(datei, 'costs', `preventivo-${id}.${endung}`);
+        await ApiClient.updatePreventivo(id, { file_path: upload.path });
+        if (bisherigerPfad && bisherigerPfad !== upload.path) {
+            try { await StorageService.deleteFile(bisherigerPfad); } catch (e) { console.warn('Alter Anhang nicht entfernt:', e); }
+        }
+        return upload.path;
+    },
+
+    // ==========================================
+    // PREVENTIVI IM POPUP "KOSTEN ERFASSEN"
+    // ==========================================
+    //
+    // Gemeldet am 18.11.2026 mit einem Bild des Popups: "hier kann man
+    // noch immer nicht mehrere Angebote eintragen". Die Preventivi gab
+    // es nur hinter dem Knopf in der Zeile der geplanten Position - erst
+    // nach dem Speichern. Im Reiter "Geplant" heisst es aber
+    // "Angebotsbetrag", "Angebotsnummer", "Angebot (PDF)": gesucht
+    // wurden sie dort.
+    //
+    // Der Reiter "Geplant" hat deshalb einen Abschnitt mit beliebig
+    // vielen Zeilen (Bezeichnung, Betrag, Beschreibung, Anhang), eine
+    // davon waehlbar. Die Zeilen leben bis zum "Speichern" nur hier im
+    // Formular; "Abbrechen" verwirft sie. Gespeichert wird nach der
+    // Position: loeschen, anlegen bzw. aendern, Anhaenge, Wahl.
+    //
+    // Der Betrag der Position kommt aus dem Feld "Angebotsbetrag" (mit
+    // der MwSt-Behandlung des Formulars). Waehlen schreibt den Betrag
+    // des Preventivo in dieses Feld; die API bekommt
+    // betrag_uebernehmen: false und ueberschreibt die Position nicht.
+
+    // Zeilen des Formulars:
+    //   schluessel  Kennung der Zeile im Formular (p1, p2, ...)
+    //   id          Id bei der API, null fuer eine neue Zeile
+    //   bezeichnung, betrag, beschreibung   wie getippt (Text)
+    //   filePath    vorhandener Anhang, datei: neu gewaehlte Datei
+    //   gewaehlt, geloescht
+    //   vorher      Stand bei der API (null fuer eine neue Zeile)
+    kostenFormPreventivi: [],
+    kostenFormPreventiviZaehler: 0,
+    kostenFormPreventiviAnfrage: 0,
+    kostenFormPreventiviLadefehler: false,
+
+    /** Eine Zeile fuer das Formular - leer, oder aus einem Preventivo der API. */
+    kostenFormPreventivoZeile: function(p = null) {
+        this.kostenFormPreventiviZaehler += 1;
+        return {
+            schluessel: `p${this.kostenFormPreventiviZaehler}`,
+            id: p ? p.id : null,
+            bezeichnung: p ? p.bezeichnung : '',
+            betrag: p ? String(p.betrag) : '',
+            beschreibung: p ? (p.beschreibung || '') : '',
+            filePath: p ? p.filePath : null,
+            datei: null,
+            gewaehlt: p ? p.gewaehlt : false,
+            geloescht: false,
+            vorher: p ? { bezeichnung: p.bezeichnung, betrag: p.betrag, beschreibung: p.beschreibung || '', gewaehlt: p.gewaehlt } : null
+        };
+    },
+
+    /** Betrag wie getippt als Zahl; NaN, wenn leer oder keine Zahl. Komma oder Punkt. */
+    kostenFormPreventivoZahl: function(wert) {
+        const text = String(wert === null || wert === undefined ? '' : wert).trim().replace(',', '.');
+        return text === '' ? NaN : Number(text);
+    },
+
+    /** Eine neue Zeile, in die noch nichts eingetragen wurde - sie wird nicht gespeichert. */
+    kostenFormPreventivoLeer: function(p) {
+        return !p.id && !p.bezeichnung.trim() && String(p.betrag).trim() === '' && !p.beschreibung.trim() && !p.datei;
+    },
+
+    kostenFormPreventivoFinde: function(schluessel) {
+        return this.kostenFormPreventivi.find(p => p.schluessel === schluessel) || null;
+    },
+
+    /**
+     * Stellt den Abschnitt fuer das geoeffnete Formular bereit: leer
+     * fuer neue Kosten, sonst mit den Preventivi der Position.
+     *
+     * @param {string} costId Id der Position, '' fuer neue Kosten
+     */
+    kostenFormPreventiviLaden: async function(costId) {
+        const anfrage = ++this.kostenFormPreventiviAnfrage;
+        this.kostenFormPreventivi = [];
+        this.kostenFormPreventiviLadefehler = false;
+        this.renderKostenFormPreventivi();
+        if (!costId) return;
+
+        let geladen = [];
+        let fehler = false;
+        try {
+            geladen = ((await ApiClient.getPreventivi(costId)) || [])
+                .map(zeile => this.normalizePreventivo(zeile));
+        } catch (error) {
+            console.warn('Preventivi der Position nicht ladbar:', error);
+            fehler = true;
+        }
+        // Inzwischen ein anderes Formular geoeffnet: nichts mehr eintragen
+        if (anfrage !== this.kostenFormPreventiviAnfrage) return;
+
+        this.kostenFormPreventiviLadefehler = fehler;
+        // Was waehrend des Ladens schon getippt wurde, bleibt - dahinter
+        this.kostenFormPreventivi = [
+            ...geladen.map(p => this.kostenFormPreventivoZeile(p)),
+            ...this.kostenFormPreventivi
+        ];
+        this.renderKostenFormPreventivi();
+    },
+
+    /** Zeichnet die Zeilen. Nur nach Hinzufuegen, Entfernen, Waehlen und Laden - nicht beim Tippen. */
+    renderKostenFormPreventivi: function() {
+        const liste = document.getElementById('cost-preventivi-list');
+        if (!liste) return;
+        const t = (schluessel, rueckfall) => escapeHtml(this.preventiviText(schluessel, rueckfall));
+        const ta = (schluessel, rueckfall) => escapeAttr(this.preventiviText(schluessel, rueckfall));
+        const darfLoeschen = !DataManager.hasDeleteAccess || DataManager.hasDeleteAccess('access_projekte');
+
+        const ladefehler = this.kostenFormPreventiviLadefehler
+            ? `<p style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #c62828;">${t('loadFailed', 'Preventivi konnten nicht geladen werden.')}</p>`
+            : '';
+        const sichtbar = this.kostenFormPreventivi.filter(p => !p.geloescht);
+        if (sichtbar.length === 0) {
+            liste.innerHTML = ladefehler
+                + `<p style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #999;">${t('formEmpty', 'Noch kein Preventivo erfasst.')}</p>`;
+            return;
+        }
+
+        liste.innerHTML = ladefehler + sichtbar.map((p, i) => {
+            const k = p.schluessel;
+            // Ein gespeichertes Preventivo entfernen heisst loeschen - dafuer braucht es das Recht
+            const entfernen = (!p.id || darfLoeschen)
+                ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.kostenFormPreventivoEntfernen('${k}')" title="${ta('formRemove', 'Entfernen')}" aria-label="${ta('formRemove', 'Entfernen')}">${Icons.delete}</button>`
+                : '';
+            const waehlen = p.gewaehlt
+                ? `<button type="button" class="btn btn-sm" style="background: #2e7d32; border: 1px solid #2e7d32; color: #fff;" aria-pressed="true" onclick="App.kostenFormPreventivoWaehlen('${k}')"><img src="assets/icons/08-check.svg" alt="" class="icon" style="filter: brightness(0) invert(1);"> ${t('chosen', 'Gewählt')}</button>`
+                : `<button type="button" class="btn btn-outline btn-sm" aria-pressed="false" onclick="App.kostenFormPreventivoWaehlen('${k}')">${t('choose', 'Wählen')}</button>`;
+            const anhang = p.filePath
+                ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.openKostenFormPreventivoAnhang('${k}')" title="${ta('show', 'Anhang anzeigen')}" aria-label="${ta('show', 'Anhang anzeigen')}">${Icons.document}</button>`
+                : '';
+            const neueDatei = p.datei
+                ? `<div style="font-size: 0.8rem; color: #2e7d32; margin-top: 0.25rem;">${t('formNewFile', 'Neue Datei')}: ${escapeHtml(p.datei.name || '')}</div>`
+                : '';
+
+            return `
+                <div class="cost-preventivo" style="border: 1px solid ${p.gewaehlt ? '#2e7d32' : '#ddd'}; background: ${p.gewaehlt ? '#f1f8f2' : '#fff'}; border-radius: 6px; padding: 0.75rem; margin-bottom: 0.5rem;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem;">
+                        <strong style="font-size: 0.85rem;">${t('colName', 'Preventivo')} ${i + 1}</strong>
+                        <div style="display: flex; gap: 0.25rem;">${waehlen}${entfernen}</div>
+                    </div>
+                    <div style="display: grid; grid-template-columns: minmax(0, 1fr) 130px; gap: 0.5rem; margin-bottom: 0.5rem;">
+                        <input type="text" class="form-control" maxlength="200" placeholder="${ta('name', 'Bezeichnung / Anbieter')}" aria-label="${ta('name', 'Bezeichnung / Anbieter')}" value="${escapeAttr(p.bezeichnung)}" oninput="App.kostenFormPreventivoGeaendert('${k}', 'bezeichnung', this.value)">
+                        <input type="number" class="form-control" step="0.01" min="0" placeholder="0,00" aria-label="${ta('amount', 'Betrag (EUR)')}" value="${escapeAttr(p.betrag)}" oninput="App.kostenFormPreventivoGeaendert('${k}', 'betrag', this.value)">
+                    </div>
+                    <input type="text" class="form-control" maxlength="2000" style="margin-bottom: 0.5rem;" placeholder="${ta('description', 'Beschreibung')}" aria-label="${ta('description', 'Beschreibung')}" value="${escapeAttr(p.beschreibung)}" oninput="App.kostenFormPreventivoGeaendert('${k}', 'beschreibung', this.value)">
+                    <div style="display: flex; align-items: center; gap: 0.5rem;">
+                        <input type="file" style="flex: 1; min-width: 0; font-size: 0.8rem;" accept=".pdf,application/pdf,image/jpeg,image/png,image/gif" aria-label="${ta('attachment', 'Anhang (PDF oder Bild)')}" onchange="App.kostenFormPreventivoDatei('${k}', this)">
+                        ${anhang}
+                    </div>
+                    ${neueDatei}
+                </div>`;
+        }).join('');
+    },
+
+    /** Eine leere Zeile anhaengen. */
+    kostenFormPreventivoNeu: function() {
+        this.kostenFormPreventivi.push(this.kostenFormPreventivoZeile());
+        this.renderKostenFormPreventivi();
+        const felder = document.querySelectorAll('#cost-preventivi-list .cost-preventivo input[type="text"]');
+        // das Bezeichnungsfeld der neuen (letzten) Zeile: zwei Textfelder je Zeile
+        const feld = felder.length >= 2 ? felder[felder.length - 2] : null;
+        if (feld && feld.focus) feld.focus();
+    },
+
+    /**
+     * Ein Feld einer Zeile wurde geaendert. Die Zeilen werden dabei
+     * nicht neu gezeichnet - sonst verloere das Feld, in dem man gerade
+     * tippt, den Fokus.
+     */
+    kostenFormPreventivoGeaendert: function(schluessel, feld, wert) {
+        const p = this.kostenFormPreventivoFinde(schluessel);
+        if (!p || !['bezeichnung', 'betrag', 'beschreibung'].includes(feld)) return;
+        p[feld] = String(wert === null || wert === undefined ? '' : wert);
+        if (feld === 'betrag' && p.gewaehlt) this.kostenFormPreventivoBetragUebernehmen(p);
+    },
+
+    /** Die gewaehlte Datei einer Zeile merken; hochgeladen wird beim Speichern. */
+    kostenFormPreventivoDatei: function(schluessel, eingabe) {
+        const p = this.kostenFormPreventivoFinde(schluessel);
+        if (!p) return;
+        p.datei = (eingabe && eingabe.files && eingabe.files[0]) || null;
+    },
+
+    /**
+     * Schreibt den Betrag des gewaehlten Preventivo in das Feld
+     * "Angebotsbetrag". Ohne gueltigen Betrag bleibt das Feld, wie es ist.
+     */
+    kostenFormPreventivoBetragUebernehmen: function(p) {
+        const zahl = this.kostenFormPreventivoZahl(p.betrag);
+        if (!Number.isFinite(zahl) || zahl < 0) return;
+        const feld = document.getElementById('cost-amount');
+        if (!feld) return;
+        feld.value = String(p.betrag).trim().replace(',', '.');
+        this.updateMwstPreview();
+    },
+
+    /** Eine Zeile waehlen - hoechstens eine. Ein zweiter Klick hebt die Wahl auf. */
+    kostenFormPreventivoWaehlen: function(schluessel) {
+        const p = this.kostenFormPreventivoFinde(schluessel);
+        if (!p) return;
+        const waehlen = !p.gewaehlt;
+        this.kostenFormPreventivi.forEach(zeile => { zeile.gewaehlt = false; });
+        p.gewaehlt = waehlen;
+        if (waehlen) this.kostenFormPreventivoBetragUebernehmen(p);
+        this.renderKostenFormPreventivi();
+    },
+
+    /**
+     * Eine Zeile entfernen. Eine neue verschwindet einfach; ein schon
+     * gespeichertes Preventivo wird vorgemerkt und erst mit "Speichern"
+     * geloescht - "Abbrechen" laesst es stehen.
+     */
+    kostenFormPreventivoEntfernen: function(schluessel) {
+        const p = this.kostenFormPreventivoFinde(schluessel);
+        if (!p) return;
+        if (p.id) {
+            p.geloescht = true;
+            p.gewaehlt = false;
+        } else {
+            this.kostenFormPreventivi = this.kostenFormPreventivi.filter(zeile => zeile !== p);
+        }
+        this.renderKostenFormPreventivi();
+    },
+
+    openKostenFormPreventivoAnhang: async function(schluessel) {
+        const p = this.kostenFormPreventivoFinde(schluessel);
+        if (p && p.filePath) await this.previewPdfFromStorage(p.filePath);
+    },
+
+    /**
+     * Prueft die Zeilen vor dem Speichern der Position.
+     *
+     * @returns {string} '' wenn alles passt, sonst die Meldung zur
+     *          ersten Zeile, der Bezeichnung oder Betrag fehlt
+     */
+    kostenFormPreventiviFehler: function() {
+        const sichtbar = this.kostenFormPreventivi.filter(p => !p.geloescht);
+        for (let i = 0; i < sichtbar.length; i++) {
+            const p = sichtbar[i];
+            if (this.kostenFormPreventivoLeer(p)) continue;
+            const zahl = this.kostenFormPreventivoZahl(p.betrag);
+            if (!p.bezeichnung.trim() || !Number.isFinite(zahl) || zahl < 0) {
+                return `${this.preventiviText('colName', 'Preventivo')} ${i + 1}: `
+                    + this.preventiviText('formIncomplete', 'Bezeichnung und Betrag angeben');
+            }
+        }
+        return '';
+    },
+
+    /**
+     * Speichert die Zeilen des Formulars an der Position: erst
+     * loeschen, dann anlegen bzw. aendern (mit Anhang), zuletzt die
+     * Wahl. Ein Fehler bei einer Zeile haelt die anderen nicht auf.
+     *
+     * @param {string} costId Id der gespeicherten Position
+     * @returns {Promise<string[]>} Meldungen zu dem, was nicht gespeichert wurde
+     */
+    kostenFormPreventiviSpeichern: async function(costId) {
+        const fehler = [];
+        const versuche = async (name, arbeit) => {
+            try {
+                return await arbeit();
+            } catch (error) {
+                console.error('Preventivo nicht gespeichert:', name, error);
+                fehler.push(`${name}: ${error.message || String(error)}`);
+                return null;
+            }
+        };
+
+        // 1. Entfernte loeschen
+        for (const p of this.kostenFormPreventivi.filter(zeile => zeile.geloescht && zeile.id)) {
+            await versuche(p.vorher.bezeichnung, () => ApiClient.deletePreventivo(p.id));
+        }
+
+        // 2. Neue anlegen, geaenderte aendern, Anhaenge hochladen
+        const sichtbar = this.kostenFormPreventivi.filter(zeile => !zeile.geloescht);
+        for (const p of sichtbar) {
+            if (this.kostenFormPreventivoLeer(p)) continue;
+            const jetzt = {
+                bezeichnung: p.bezeichnung.trim(),
+                betrag: this.kostenFormPreventivoZahl(p.betrag),
+                beschreibung: p.beschreibung.trim()
+            };
+
+            if (!p.id) {
+                const neu = await versuche(jetzt.bezeichnung, () => ApiClient.createPreventivo(costId, jetzt));
+                if (neu) p.id = neu.id;
+            } else {
+                const geaendert = {};
+                ['bezeichnung', 'betrag', 'beschreibung'].forEach(feld => {
+                    if (jetzt[feld] !== p.vorher[feld]) geaendert[feld] = jetzt[feld];
+                });
+                if (Object.keys(geaendert).length > 0) {
+                    // Der Betrag der Position steht schon, siehe oben
+                    await versuche(jetzt.bezeichnung, () =>
+                        ApiClient.updatePreventivo(p.id, { ...geaendert, betrag_uebernehmen: false }));
+                }
+            }
+
+            if (p.id && p.datei) {
+                const name = `${jetzt.bezeichnung} (${this.preventiviText('colAttachment', 'Anhang')})`;
+                await versuche(name, () => this.ladePreventivoAnhangHoch(p.id, p.datei, p.filePath));
+            }
+        }
+
+        // 3. Die Wahl - erst jetzt, weil es ein neues Preventivo vorher
+        // nicht gab. Wird das gewaehlte geloescht, nimmt die API die
+        // Wahl mit; dafuer braucht es keinen eigenen Aufruf.
+        const ohneBetrag = { betragUebernehmen: false };
+        const gewaehlt = sichtbar.find(p => p.gewaehlt && p.id);
+        const bisher = sichtbar.find(p => p.id && p.vorher && p.vorher.gewaehlt);
+        if (gewaehlt && gewaehlt !== bisher) {
+            await versuche(gewaehlt.bezeichnung.trim(), () => ApiClient.setPreventivoGewaehlt(gewaehlt.id, true, ohneBetrag));
+        } else if (!gewaehlt && bisher) {
+            await versuche(bisher.bezeichnung.trim(), () => ApiClient.setPreventivoGewaehlt(bisher.id, false, ohneBetrag));
+        }
+
+        return fehler;
     },
 
     // ==========================================

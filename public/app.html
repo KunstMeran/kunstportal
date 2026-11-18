@@ -262,6 +262,13 @@
             color: var(--c-paper);
         }
 
+        /* Preventivi im Popup "Kosten erfassen": Die Symbole sind weiss
+           gezeichnet (fuer ausgefuellte Knoepfe). In den Umriss-Knoepfen
+           hier waeren sie nicht zu sehen - deshalb dunkel, und beim
+           Ueberfahren (der Knopf wird dann dunkel) wieder weiss. */
+        #cost-preventivi-group .btn-outline .icon { filter: brightness(0); }
+        #cost-preventivi-group .btn-outline:hover:not(:disabled) .icon { filter: none; }
+
         /* Tabs */
         .tabs {
             display: flex;
@@ -4361,6 +4368,18 @@
                         <label class="form-label" data-i18n="forms.description">Beschreibung *</label>
                         <input type="text" id="cost-description" class="form-control" required>
                     </div>
+                    <!-- Preventivi: nur im Reiter "Geplant" (App.setCostMode).
+                         Beliebig viele Zeilen, eine davon waehlbar; ihr Betrag
+                         wird in das Feld "Angebotsbetrag" uebernommen.
+                         Gespeichert wird mit "Speichern" - erst die Position,
+                         dann ihre Preventivi (App.kostenFormPreventiviSpeichern).
+                         Zeilen: App.renderKostenFormPreventivi(). -->
+                    <div class="form-group" id="cost-preventivi-group" style="display: none;">
+                        <label class="form-label" data-i18n="preventivi.title">Preventivi</label>
+                        <p style="margin: 0 0 0.5rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.formHint">Beliebig viele Angebote zu dieser Position. Der Betrag des gewählten wird als Angebotsbetrag übernommen.</p>
+                        <div id="cost-preventivi-list"></div>
+                        <button type="button" class="btn btn-outline btn-sm" id="cost-preventivi-add" onclick="App.kostenFormPreventivoNeu()"><img src="assets/icons/25-add.svg" alt="" class="icon"> <span data-i18n="preventivi.add">Preventivo hinzufügen</span></button>
+                    </div>
                     <div class="form-group">
                         <label class="form-label" id="cost-invoice-label">Rechnungsnummer</label>
                         <input type="text" id="cost-invoice" class="form-control" id="cost-invoice-placeholder" placeholder="z.B. RG-2026-0123">
@@ -7784,14 +7803,14 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261118e"></script>
-    <script src="js/translations/en.js?v=20261118e"></script>
-    <script src="js/translations/it.js?v=20261118e"></script>
+    <script src="js/translations/de.js?v=20261118f"></script>
+    <script src="js/translations/en.js?v=20261118f"></script>
+    <script src="js/translations/it.js?v=20261118f"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261118a"></script>
+    <script src="js/api-client.js?v=20261118b"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
@@ -7800,6 +7819,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261118f"></script>
+    <script src="js/app.js?v=20261118g"></script>
 </body>
 </html>

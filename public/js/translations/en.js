@@ -1345,7 +1345,13 @@ const translations_en = {
         deletedToast: "Quote deleted",
         errorTitle: "Not saved",
         loadFailed: "Quotes could not be loaded.",
-        uploadFailed: "Saved, but the attachment could not be uploaded"
+        uploadFailed: "Saved, but the attachment could not be uploaded",
+        formHint: "As many quotes as needed for this item. The amount of the chosen one is copied to the quote amount.",
+        formEmpty: "No quote entered yet.",
+        formRemove: "Remove",
+        formIncomplete: "enter a name and an amount",
+        formNewFile: "New file",
+        formNotSavedTitle: "Cost saved, quotes only partly"
     },
 
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt

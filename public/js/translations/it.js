@@ -1345,7 +1345,13 @@ const translations_it = {
         deletedToast: "Preventivo eliminato",
         errorTitle: "Non salvato",
         loadFailed: "Impossibile caricare i preventivi.",
-        uploadFailed: "Salvato, ma non è stato possibile caricare l'allegato"
+        uploadFailed: "Salvato, ma non è stato possibile caricare l'allegato",
+        formHint: "Tutti i preventivi che servono per questa voce. L'importo di quello scelto viene riportato come importo dell'offerta.",
+        formEmpty: "Nessun preventivo inserito.",
+        formRemove: "Rimuovi",
+        formIncomplete: "indicare denominazione e importo",
+        formNewFile: "Nuovo file",
+        formNotSavedTitle: "Costo salvato, preventivi non del tutto"
     },
 
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
