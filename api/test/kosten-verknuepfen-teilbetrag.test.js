@@ -411,11 +411,49 @@ test('es lassen sich mehr als 10 Bewegungen waehlen', () => {
 
 const betraege = (zeilen) => Array.from(zeilen, (z) => `${z.plannedId}<-${z.istId}: ${z.betrag}`);
 
-test('Vorschlag, eine geplante Position: der ganze offene Betrag der Rechnung', () => {
-    const { App } = dialog();
-    App.selectPlannedCost('cuffie');
+// Zuerst wurde bei einer einzelnen geplanten Position der ganze offene
+// Rest der Rechnung vorgeschlagen - im gemeldeten Beispiel 800 fuer
+// eine Position von 300, die 300 musste man von Hand eintragen. Auf
+// Rueckfrage am 18.11.2026 geaendert: vorgeschlagen wird hoechstens,
+// was der Position noch fehlt.
+
+test('Vorschlag, eine geplante Position: so viel, wie ihr fehlt - der Rest der Rechnung bleibt offen', () => {
+    const { App, elemente } = dialog();
+    App.selectPlannedCost('cuffie'); // geplant 300
+    App.selectIstCost('11');         // Rechnung 800
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-11: 300']);
+    assert.match(elemente['cost-link-rest-11'].innerHTML, /Rest offen: 500,00\s€/);
+});
+
+test('Vorschlag: ist die Rechnung kleiner als das, was fehlt, die ganze Rechnung', () => {
+    const { App, elemente } = dialog();
+    App.selectPlannedCost('licht'); // geplant 500
+    App.selectIstCost('12');        // Rechnung 44,93
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['licht<-12: 44.93']);
+    assert.match(elemente['cost-link-rest-12'].innerHTML, /ganz zugeordnet/);
+});
+
+test('Vorschlag bei einer teilweise gedeckten Position: nur noch, was ihr fehlt', () => {
+    const { App } = dialog([bestehend('licht', '12', '44.93', '44.93')]);
+    App.selectPlannedCost('licht'); // 500, davon 44,93 gedeckt
     App.selectIstCost('11');
-    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-11: 800']);
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['licht<-11: 455.07']);
+});
+
+test('Vorschlag: ist die Position schon gedeckt, der ganze offene Rest der Rechnung', () => {
+    // Wer eine gedeckte Position waehlt, will ihr Mehrkosten zuordnen.
+    // Ein Vorschlag von 0 waere hier nur ein leeres Feld.
+    const { App } = dialog([bestehend('cuffie', '11', '300.00')], { filter: 'all' });
+    App.selectPlannedCost('cuffie'); // 300, gedeckt
+    App.selectIstCost('12');
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-12: 44.93']);
+});
+
+test('Vorschlag: eine geplante Position ohne Betrag bekommt die ganze Rechnung', () => {
+    const { App } = dialog([], { geplant: [{ id: 'offen', description: 'Betrag noch unbekannt', amount: '0.00' }] });
+    App.selectPlannedCost('offen');
+    App.selectIstCost('11');
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['offen<-11: 800']);
 });
 
 test('Vorschlag bei einer teilweise verknuepften Rechnung: nur noch ihr Rest', () => {
@@ -435,21 +473,38 @@ test('Vorschlag, eine Rechnung fuer zwei geplante Positionen: aufgeteilt, nicht 
     assert.equal(Array.from(zeilen).reduce((s, z) => s + z.betrag, 0), 800, 'die Rechnung wird mehr als einmal verteilt');
 });
 
-test('Vorschlag: was die geplanten Positionen nicht decken, geht an die letzte', () => {
-    const { App } = dialog([], { geplant: [
+test('Vorschlag: was den geplanten Positionen nicht fehlt, bleibt bei der Rechnung offen', () => {
+    const { App, elemente } = dialog([], { geplant: [
         { id: 'a', description: 'A', amount: '300.00' }, { id: 'b', description: 'B', amount: '400.00' }] });
     App.selectPlannedCost('a');
     App.selectPlannedCost('b');
     App.selectIstCost('11'); // 800
-    assert.deepEqual(betraege(App.costLinkZuordnung()), ['a<-11: 300', 'b<-11: 500']);
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['a<-11: 300', 'b<-11: 400']);
+    assert.match(elemente['cost-link-rest-11'].innerHTML, /Rest offen: 100,00\s€/);
 });
 
-test('Vorschlag: mehrere Rechnungen fuer eine geplante Position - jede mit ihrem ganzen Betrag', () => {
+test('Vorschlag: mehrere Rechnungen fuer eine geplante Position - bis ihr Betrag gedeckt ist', () => {
     const { App } = dialog();
-    App.selectPlannedCost('licht');
-    App.selectIstCost('11');
-    App.selectIstCost('12');
-    assert.deepEqual(betraege(App.costLinkZuordnung()), ['licht<-11: 800', 'licht<-12: 44.93']);
+    App.selectPlannedCost('licht'); // 500
+    App.selectIstCost('12');        // 44,93
+    App.selectIstCost('11');        // 800
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['licht<-12: 44.93', 'licht<-11: 455.07']);
+});
+
+test('Vorschlag: ist die Position mit der ersten Rechnung gedeckt, bekommt die zweite nichts', () => {
+    const { App, elemente } = dialog();
+    App.selectPlannedCost('licht'); // 500
+    App.selectIstCost('11');        // 800
+    App.selectIstCost('12');        // 44,93
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['licht<-11: 500', 'licht<-12: 0']);
+    assert.match(elemente['cost-link-rest-12'].innerHTML, /Rest offen: 44,93\s€/);
+});
+
+test('Vorschlag: eine einzelne Gutschrift geht ganz an die Position', () => {
+    const { App } = dialog();
+    App.selectPlannedCost('cuffie');
+    App.selectIstCost('13');
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-13: -100']);
 });
 
 test('Vorschlag: eine Gutschrift geht mit ihrem negativen Betrag an die letzte Position', () => {
@@ -472,10 +527,8 @@ test('nur 300 von 800 zuordnen: gespeichert werden 300, als offen angezeigt werd
 
     App.selectPlannedCost('cuffie');
     App.selectIstCost('11');
-    // Vorgeschlagen sind 800 - der Rest waere 0
-    assert.match(elemente['cost-link-rest-11'].innerHTML, /ganz zugeordnet/);
-
-    App.costLinkBetragGeaendert('cuffie|11', '300');
+    // Vorgeschlagen sind die 300 der Position - ohne etwas einzutragen
+    assert.match(elemente['cost-link-zuordnung'].innerHTML, /value="300\.00"/);
     assert.match(elemente['cost-link-rest-11'].innerHTML, /Rest offen: 500,00\s€/);
     assert.equal(elemente['cost-link-confirm'].disabled, false);
 
@@ -486,6 +539,18 @@ test('nur 300 von 800 zuordnen: gespeichert werden 300, als offen angezeigt werd
     assert.equal(gesendet[0].datev_booking_id, '11');
     assert.equal(gesendet[0].amount, 300);
     assert.equal(meldungen[0].art, 'success');
+});
+
+test('der Vorschlag laesst sich ueberschreiben - nach unten und ueber den Plan hinaus', () => {
+    const { App, elemente } = dialog();
+    App.selectPlannedCost('cuffie');
+    App.selectIstCost('11');
+    App.costLinkBetragGeaendert('cuffie|11', '250');
+    assert.match(elemente['cost-link-rest-11'].innerHTML, /Rest offen: 550,00\s€/);
+    // Die Sache hat mehr gekostet als geplant: 340 statt 300
+    App.costLinkBetragGeaendert('cuffie|11', '340');
+    assert.match(elemente['cost-link-rest-11'].innerHTML, /Rest offen: 460,00\s€/);
+    assert.equal(elemente['cost-link-confirm'].disabled, false, 'der geplante Betrag ist keine Obergrenze');
 });
 
 test('Betrag mit Komma eingegeben', () => {
@@ -543,10 +608,10 @@ test('eingetragene Betraege zu abgewaehlten Positionen werden verworfen', () => 
     const { App } = dialog();
     App.selectPlannedCost('cuffie');
     App.selectIstCost('11');
-    App.costLinkBetragGeaendert('cuffie|11', '300');
+    App.costLinkBetragGeaendert('cuffie|11', '120');
     App.selectIstCost('11'); // abwaehlen
     App.selectIstCost('11'); // wieder waehlen
-    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-11: 800'], 'ein alter Betrag steht noch im Feld');
+    assert.deepEqual(betraege(App.costLinkZuordnung()), ['cuffie<-11: 300'], 'ein alter Betrag steht noch im Feld');
 });
 
 test('lehnt die API ab, steht ihre Begruendung in der Meldung', async () => {
@@ -610,6 +675,124 @@ test('der Dialog hat die Betragsfelder und den sperrbaren Knopf', () => {
     assert.match(APP_HTML, /<button id="cost-link-confirm" class="btn btn-success" onclick="App\.confirmCostLinks\(\)"/);
 });
 
+// ---------------------------------------------------------------------
+// Der Dialog ist ganz uebersetzt
+// ---------------------------------------------------------------------
+//
+// Ueberschrift, Einleitung, Suche, Filter und Spaltentitel standen fest
+// auf Deutsch in der Seite, ebenso das Popup mit den Verknuepfungen
+// einer Zeile und die Rueckfrage vor dem Loeschen. Uebersetzt war nur,
+// was am 18.11.2026 neu dazugekommen war - auf Italienisch stand der
+// Dialog halb deutsch da.
+
+/** Der Dialog "Kosten verknuepfen" aus app.html, ohne Kommentare. */
+function dialogHtml() {
+    const start = APP_HTML.indexOf('<div id="cost-link-modal"');
+    const ende = APP_HTML.indexOf('<!-- Toast Notifications Container -->', start);
+    assert.ok(start !== -1 && ende > start);
+    return APP_HTML.slice(start, ende).replace(/<!--[\s\S]*?-->/g, '');
+}
+
+/** Der Verknuepfen-Block aus app.js, ohne Kommentare. */
+function dialogJs() {
+    const quelle = fs.readFileSync(APP_JS, 'utf8');
+    const start = quelle.indexOf('    // State für Cost Link Modal');
+    const ende = quelle.indexOf('    // PREVENTIVI (Angebote zu geplanten Kosten)', start);
+    assert.ok(start !== -1 && ende > start);
+    return quelle.slice(start, ende)
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split('\n').filter((z) => !z.trim().startsWith('//')).join('\n');
+}
+
+const EMOJI = /[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}]/u;
+
+test('jeder sichtbare Text des Dialogs haengt an einem Uebersetzungsschluessel', () => {
+    const html = dialogHtml();
+    const ohne = [];
+    // Textknoten mit dem Tag, das direkt davor aufgeht
+    for (const m of html.matchAll(/<([a-z0-9]+)\b([^>]*)>([^<]+)/g)) {
+        const text = m[3].replace(/&[a-z]+;/g, '').trim();
+        if (!/[A-Za-zÄÖÜäöü]{2,}/.test(text)) continue;
+        if (!/data-i18n="/.test(m[2])) ohne.push(`<${m[1]}> ${text}`);
+    }
+    assert.deepEqual(ohne, []);
+    assert.match(html, /<input type="text" id="cost-link-search"[^>]*data-i18n-placeholder="costLinks\.searchPlaceholder"/);
+    // Die Ueberschriften der beiden Listen behalten ihren Zaehler
+    assert.match(html, /<span data-i18n="costLinks\.plannedHeading">Geplante Kosten<\/span>\s*<span id="cost-link-planned-count"/);
+    assert.match(html, /<span data-i18n="costLinks\.actualHeading">IST-Kosten \(DATEV\)<\/span>\s*<span id="cost-link-ist-count"/);
+});
+
+test('im Code des Dialogs steht kein fest deutscher Text und kein Emoji mehr', () => {
+    const js = dialogJs();
+    for (const fest of ['>Keine geplanten Kosten gefunden<', '>Keine IST-Kosten gefunden<', "'Fehler beim Laden',",
+        '>Geplant:<', '>IST:<', 'title="Verknüpfung löschen"', '>Verknüpfungen (', '>Verknüpfung löschen?<',
+        '>Diese Verknüpfung wird dauerhaft entfernt.<', "|| 'Geplante Kosten'", "|| 'IST-Kosten'"]) {
+        assert.ok(!js.includes(fest), `steht noch fest im Code: ${fest}`);
+    }
+    assert.doesNotMatch(js, EMOJI);
+});
+
+test('leere Listen: der Hinweis kommt aus den Uebersetzungen', () => {
+    const { elemente } = dialog([], { geplant: [], ist: [] });
+    assert.match(elemente['cost-link-planned-list'].innerHTML, /Keine geplanten Kosten gefunden/);
+    assert.match(elemente['cost-link-ist-list'].innerHTML, /Keine IST-Kosten gefunden/);
+});
+
+/** App, deren Popups (insertAdjacentHTML am body) mitgeschrieben werden. */
+function mitPopups() {
+    const umgebung = ladeApp();
+    const popups = [];
+    const dokument = umgebung.sandbox.document;
+    // Die Popups gibt es erst, nachdem sie eingefuegt wurden - der
+    // Stellvertreter wuerde sonst schon vorher ein Element erfinden
+    const offen = new Set();
+    dokument.body = {
+        insertAdjacentHTML: (ort, html) => {
+            popups.push(html);
+            for (const m of html.matchAll(/<div id="(cost-link-[a-z-]+-modal)"/g)) offen.add(m[1]);
+        }
+    };
+    const sonst = dokument.getElementById;
+    dokument.getElementById = (id) => {
+        if (!/^cost-link-[a-z-]+-modal$/.test(id) || id === 'cost-link-modal') return sonst(id);
+        return offen.has(id) ? { addEventListener() {}, remove() { offen.delete(id); } } : null;
+    };
+    return { ...umgebung, popups };
+}
+
+test('Popup mit den Verknuepfungen einer Zeile: Texte aus den Uebersetzungen, kein Emoji', () => {
+    const { App, popups } = mitPopups();
+    App.currentProjectCostLinks = [{
+        id: 'l1', planned_cost_id: 'cuffie', datev_booking_id: 11, amount: '300.00', datev_amount: '800.00',
+        planned_description: 'Tecnica Cuffie', planned_amount: '300.00', datev_text: 'Fattura acquisti'
+    }];
+    App.showCostLinkDetails('cuffie', 'planned');
+    assert.equal(popups.length, 1);
+    assert.match(popups[0], /Verknüpfungen \(1\) · 300,00\s€/);
+    assert.match(popups[0], />Geplant:<\/span>/);
+    assert.match(popups[0], />IST:<\/span>/);
+    assert.match(popups[0], /title="Verknüpfung löschen"/);
+    assert.match(popups[0], /Verknüpfter Betrag: 300,00\s€/);
+    assert.doesNotMatch(popups[0], EMOJI);
+});
+
+test('Rueckfrage vor dem Loeschen: Symbol statt Emoji, Texte aus den Uebersetzungen', () => {
+    const { App, popups } = mitPopups();
+    App.deleteCostLinkById('l1');
+    assert.equal(popups.length, 1);
+    assert.match(popups[0], /Verknüpfung löschen\?/);
+    assert.match(popups[0], /Diese Verknüpfung wird dauerhaft entfernt\./);
+    assert.match(popups[0], />\s*Abbrechen\s*<\/button>/);
+    assert.match(popups[0], /App\.executeDeleteCostLink\('l1'\)"[^>]*>\s*Löschen\s*<\/button>/);
+    assert.match(popups[0], /<svg width="40" height="40"/);
+    assert.doesNotMatch(popups[0], EMOJI);
+});
+
+test('Spaltentitel "Verknuepft" im Projektdetail ist uebersetzt', () => {
+    assert.match(APP_HTML,
+        /onclick="App\.sortProjectCosts\('verknuepft'\)"><span data-i18n="costLinks\.column">Verknüpft<\/span> <span id="fp-sort-verknuepft"><\/span><\/th>/);
+});
+
 test('der Knopf "Verknuepfen" im Projektdetail ist uebersetzt', () => {
     // Er stand bis zum 18.11.2026 fest auf Deutsch in der Seite. Der
     // Hinweis im Preventivi-Popup nennt ihn beim Namen - auf
@@ -656,8 +839,8 @@ test('alle Texte des Dialogs gibt es auf Deutsch, Italienisch und Englisch', () 
 test('die Sprachdateien haben eine neue Cache-Version', () => {
     for (const datei of ['js/translations/de.js', 'js/translations/it.js', 'js/translations/en.js']) {
         const treffer = APP_HTML.match(new RegExp(`src="${datei.replace(/[./]/g, '\\$&')}\\?v=(\\w+)"`));
-        assert.ok(treffer && treffer[1] >= '20261118c', `${datei}: ${treffer && treffer[1]}`);
+        assert.ok(treffer && treffer[1] >= '20261118d', `${datei}: ${treffer && treffer[1]}`);
     }
     const app = APP_HTML.match(/src="js\/app\.js\?v=(\w+)"/);
-    assert.ok(app && app[1] >= '20261118d', app && app[1]);
+    assert.ok(app && app[1] >= '20261118e', app && app[1]);
 });

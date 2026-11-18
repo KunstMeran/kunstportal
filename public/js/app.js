@@ -5270,7 +5270,8 @@ const App = {
             this.filterCostLinkLists();
         } catch (error) {
             console.error('Fehler beim Laden der Kosten:', error);
-            this.showToast('error', 'Fehler beim Laden', this.plText('costLinks.loadFailed', 'Die Kosten konnten nicht geladen werden.'));
+            this.showToast('error', this.plText('costLinks.loadFailedTitle', 'Fehler beim Laden'),
+                this.plText('costLinks.loadFailed', 'Die Kosten konnten nicht geladen werden.'));
         }
     },
 
@@ -5371,7 +5372,7 @@ const App = {
         // Geplante Kosten rendern (links)
         const plannedContainer = document.getElementById('cost-link-planned-list');
         if (this.costLinkState.filteredPlanned.length === 0) {
-            plannedContainer.innerHTML = '<p style="padding: 1rem; text-align: center; color: #666;">Keine geplanten Kosten gefunden</p>';
+            plannedContainer.innerHTML = `<p style="padding: 1rem; text-align: center; color: #666;">${text('nonePlanned', 'Keine geplanten Kosten gefunden')}</p>`;
         } else {
             plannedContainer.innerHTML = this.costLinkState.filteredPlanned.map(c => {
                 const isSelected = this.costLinkState.selectedPlannedIds.includes(c.id);
@@ -5421,7 +5422,7 @@ const App = {
         // IST Kosten rendern (rechts)
         const istContainer = document.getElementById('cost-link-ist-list');
         if (this.costLinkState.filteredIst.length === 0) {
-            istContainer.innerHTML = '<p style="padding: 1rem; text-align: center; color: #666;">Keine IST-Kosten gefunden</p>';
+            istContainer.innerHTML = `<p style="padding: 1rem; text-align: center; color: #666;">${text('noneActual', 'Keine IST-Kosten gefunden')}</p>`;
         } else {
             istContainer.innerHTML = this.costLinkState.filteredIst.map(c => {
                 const id = String(c.id);
@@ -5505,21 +5506,33 @@ const App = {
      * geplanten Positionen verteilt werden - eine Zeile je Paar.
      *
      * Verteilt wird der OFFENE Rest jeder IST-Position, in der
-     * Reihenfolge der Auswahl:
+     * Reihenfolge der Auswahl. Jede geplante Position bekommt
+     * hoechstens, was ihr noch fehlt; was dann von der Rechnung uebrig
+     * ist, bleibt offen:
      *
-     *   - Eine geplante Position: sie bekommt den ganzen offenen Rest.
-     *     Das ist das bisherige Verhalten; wer nur einen Teil zuordnen
-     *     will, traegt ihn ein.
-     *   - Mehrere geplante Positionen: jede bekommt hoechstens, was bei
-     *     ihr noch nicht gedeckt ist; was dann von der Rechnung uebrig
-     *     ist, geht an die letzte. Eine Rechnung ueber 800 fuer zwei
-     *     geplante Positionen zu 300 und 500 ergibt 300 und 500.
+     *   Rechnung 800, geplant 300              -> 300, Rest offen 500
+     *   Rechnung 800, geplant 300 und 500      -> 300 und 500
+     *   Rechnung 800, geplant 300 und 400      -> 300 und 400, Rest offen 100
+     *   Rechnungen 800 und 45, geplant 500     -> 500 und 0
+     *
+     * Zwei Ausnahmen:
+     *
+     *   - Fehlt KEINER der gewaehlten geplanten Positionen mehr etwas
+     *     (alle gedeckt oder ohne Betrag), geht der ganze offene Rest
+     *     jeder Rechnung an die letzte. Wer eine gedeckte Position
+     *     waehlt, will ihr Mehrkosten zuordnen - ein Vorschlag von 0
+     *     waere nur ein leeres Feld.
      *   - Eine Gutschrift (negativ) geht ganz an die letzte geplante
      *     Position.
      *
-     * Bis zum 18.11.2026 bekam JEDES Paar den ganzen Betrag der
-     * Rechnung: eine Rechnung, mit zwei geplanten Positionen
-     * verknuepft, zaehlte doppelt.
+     * Der Vorschlag ist nur ein Vorschlag: Das Feld laesst sich
+     * ueberschreiben, auch ueber den geplanten Betrag hinaus.
+     *
+     * Verlauf: Bis zum 18.11.2026 bekam JEDES Paar den ganzen Betrag
+     * der Rechnung - eine Rechnung, mit zwei geplanten Positionen
+     * verknuepft, zaehlte doppelt. Im ersten Stand vom 18.11. bekam die
+     * letzte (oder einzige) geplante Position den ganzen Rest; bei
+     * "geplant 300, Rechnung 800" standen 800 im Feld.
      *
      * @returns {Array<{plannedId: string, istId: string, betrag: number}>}
      */
@@ -5529,6 +5542,9 @@ const App = {
             String(p.id),
             Math.max((parseFloat(p.amount) || 0) - (p.verknuepftBetrag || 0), 0)
         ]));
+        // Stand VOR dem Verteilen: sonst bekaeme von zwei Rechnungen die
+        // zweite alles, sobald die erste die Position gedeckt hat
+        const allesGedeckt = geplante.every(p => frei.get(String(p.id)) < this.COST_LINK_CENT);
 
         const zeilen = [];
         istPositionen.forEach(ist => {
@@ -5539,12 +5555,11 @@ const App = {
             geplante.forEach((p, i) => {
                 const letzte = i === geplante.length - 1;
                 let teil;
-                if (letzte) {
-                    teil = rest;
-                } else if (rest > 0) {
-                    teil = Math.min(rest, frei.get(String(p.id)));
+                if (rest < 0 || allesGedeckt) {
+                    // Gutschrift, oder niemandem fehlt etwas: alles an die letzte
+                    teil = letzte ? rest : 0;
                 } else {
-                    teil = 0;
+                    teil = Math.min(rest, frei.get(String(p.id)));
                 }
                 teil = this.costLinkRunde(teil);
                 zeilen.push({ plannedId: String(p.id), istId: String(ist.id), betrag: teil });
@@ -5785,9 +5800,9 @@ const App = {
 
         // Popup-Inhalt erstellen
         let linksHtml = relevantLinks.map(link => {
-            const plannedDesc = link.planned_description || 'Geplante Kosten';
+            const plannedDesc = link.planned_description || this.plText('costLinks.plannedHeading', 'Geplante Kosten');
             const plannedAmount = link.planned_amount ? this.formatCurrency(link.planned_amount) : '-';
-            const istDesc = link.datev_text || link.actual_description || 'IST-Kosten';
+            const istDesc = link.datev_text || link.actual_description || this.plText('costLinks.actualCosts', 'IST-Kosten');
             const istAmount = link.datev_amount || link.actual_amount;
             const istAmountStr = istAmount ? this.formatCurrency(istAmount) : '-';
             const istDate = link.datev_date ? this.formatDate(link.datev_date) : '';
@@ -5800,12 +5815,12 @@ const App = {
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="flex: 1;">
                             <div style="margin-bottom: 0.5rem;">
-                                <span style="color: #f39c12; font-weight: 500;">Geplant:</span>
+                                <span style="color: #f39c12; font-weight: 500;">${text('planned', 'Geplant')}:</span>
                                 <span style="margin-left: 0.5rem;">${escapeHtml(plannedDesc)}</span>
                                 <span style="color: #666; margin-left: 0.5rem;">(${plannedAmount})</span>
                             </div>
                             <div>
-                                <span style="color: #27ae60; font-weight: 500;">IST:</span>
+                                <span style="color: #27ae60; font-weight: 500;">${text('actual', 'IST')}:</span>
                                 <span style="margin-left: 0.5rem;">${escapeHtml(istDesc)}</span>
                                 <span style="color: #666; margin-left: 0.5rem;">(${istAmountStr})</span>
                                 ${istDate ? `<span style="color: #999; margin-left: 0.5rem; font-size: 0.85rem;">${istDate}</span>` : ''}
@@ -5816,8 +5831,8 @@ const App = {
                             </div>
                         </div>
                         <button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
-                            onclick="App.deleteCostLinkById('${link.id}')" title="Verknüpfung löschen">
-                            ${Icons.delete || '🗑️'}
+                            onclick="App.deleteCostLinkById('${link.id}')" title="${text('deleteLink', 'Verknüpfung löschen')}">
+                            ${Icons.delete}
                         </button>
                     </div>
                 </div>
@@ -5829,7 +5844,7 @@ const App = {
             <div id="cost-link-details-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10000; display: flex; align-items: center; justify-content: center;">
                 <div style="background: white; border-radius: 8px; max-width: 600px; width: 90%; max-height: 80vh; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
                     <div style="padding: 1rem; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: center;">
-                        <h3 style="margin: 0; font-size: 1.1rem;">Verknüpfungen (${relevantLinks.length}) · ${this.formatCurrency(summeVerknuepft)}</h3>
+                        <h3 style="margin: 0; font-size: 1.1rem;">${text('detailsTitle', 'Verknüpfungen')} (${relevantLinks.length}) · ${this.formatCurrency(summeVerknuepft)}</h3>
                         <button onclick="App.closeCostLinkDetailsModal()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666;">&times;</button>
                     </div>
                     <div style="padding: 1rem; overflow-y: auto; max-height: calc(80vh - 60px);">
@@ -5863,21 +5878,26 @@ const App = {
      * Zeigt Bestätigungs-Dialog zum Löschen einer Verknüpfung
      */
     deleteCostLinkById: function(linkId) {
+        const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+        // Dasselbe Symbol wie in der Spalte "Verknuepft", nur groesser
+        // (kein Emoji - in den Oberflaechen stehen Symbole)
+        const symbol = Icons.link.replace('width="14" height="14"', 'width="40" height="40"');
+
         // Custom Confirm Dialog erstellen
         const confirmHtml = `
             <div id="cost-link-confirm-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.6); z-index: 10001; display: flex; align-items: center; justify-content: center;">
                 <div style="background: white; border-radius: 12px; max-width: 400px; width: 90%; padding: 1.5rem; box-shadow: 0 4px 20px rgba(0,0,0,0.3); text-align: center;">
-                    <div style="font-size: 2.5rem; margin-bottom: 1rem;">🔗</div>
-                    <h3 style="margin: 0 0 0.5rem 0; font-size: 1.2rem; color: #333;">Verknüpfung löschen?</h3>
-                    <p style="color: #666; margin: 0 0 1.5rem 0; font-size: 0.95rem;">Diese Verknüpfung wird dauerhaft entfernt.</p>
+                    <div style="margin-bottom: 1rem; color: #666; line-height: 0;">${symbol}</div>
+                    <h3 style="margin: 0 0 0.5rem 0; font-size: 1.2rem; color: #333;">${text('deleteQuestion', 'Verknüpfung löschen?')}</h3>
+                    <p style="color: #666; margin: 0 0 1.5rem 0; font-size: 0.95rem;">${text('deleteHint', 'Diese Verknüpfung wird dauerhaft entfernt.')}</p>
                     <div style="display: flex; gap: 0.75rem; justify-content: center;">
                         <button onclick="App.closeCostLinkConfirmModal()"
                             style="padding: 0.6rem 1.5rem; border: 1px solid #ddd; background: #f5f5f5; border-radius: 6px; cursor: pointer; font-size: 0.95rem; color: #666;">
-                            Abbrechen
+                            ${escapeHtml(this.plText('actions.cancel', 'Abbrechen'))}
                         </button>
                         <button onclick="App.executeDeleteCostLink('${linkId}')"
                             style="padding: 0.6rem 1.5rem; border: none; background: #e74c3c; color: white; border-radius: 6px; cursor: pointer; font-size: 0.95rem; font-weight: 500;">
-                            Löschen
+                            ${escapeHtml(this.plText('actions.delete', 'Löschen'))}
                         </button>
                     </div>
                 </div>

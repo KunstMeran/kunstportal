@@ -1252,7 +1252,7 @@ const translations_it = {
     costLinks: {
         createTitle: "Crea collegamento",
         linkNow: "Collega ora",
-        hint: "Viene proposto l'intero importo aperto. Se ne viene assegnata solo una parte, il resto rimane aperto.",
+        hint: "Per ogni voce pianificata viene proposto al massimo l'importo che le manca. La parte della fattura non assegnata rimane aperta.",
         planned: "Pianificato",
         actual: "Effettivo",
         amount: "Importo",
@@ -1283,7 +1283,27 @@ const translations_it = {
         openButtonTitle: "Collega costi pianificati e costi effettivi",
         covered: "coperto",
         coveredAmount: "Coperto da costi effettivi",
-        overPlan: "oltre il pianificato"
+        overPlan: "oltre il pianificato",
+        title: "Collega costi",
+        intro: "Selezionare i costi pianificati (a sinistra) e i costi effettivi (a destra) per collegarli tra loro.",
+        search: "Ricerca",
+        searchPlaceholder: "Descrizione, fornitore...",
+        filter: "Filtro",
+        filterUnlinked: "Solo non collegati",
+        filterAll: "Mostra tutti",
+        filterLinked: "Solo collegati",
+        plannedHeading: "Costi pianificati",
+        actualHeading: "Costi effettivi (DATEV)",
+        actualCosts: "Costi effettivi",
+        loading: "Caricamento...",
+        nonePlanned: "Nessun costo pianificato trovato",
+        noneActual: "Nessun costo effettivo trovato",
+        loadFailedTitle: "Errore di caricamento",
+        detailsTitle: "Collegamenti",
+        deleteLink: "Elimina collegamento",
+        deleteQuestion: "Eliminare il collegamento?",
+        deleteHint: "Questo collegamento verrà rimosso definitivamente.",
+        column: "Collegato"
     },
 
     preventivi: {

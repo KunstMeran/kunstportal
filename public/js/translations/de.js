@@ -1252,7 +1252,7 @@ const translations_de = {
     costLinks: {
         createTitle: "Verknüpfung erstellen",
         linkNow: "Jetzt verknüpfen",
-        hint: "Vorgeschlagen ist der ganze offene Betrag. Wird nur ein Teil zugeordnet, bleibt der Rest offen.",
+        hint: "Vorgeschlagen ist je geplanter Position höchstens, was ihr noch fehlt. Was von der Rechnung nicht zugeordnet wird, bleibt offen.",
         planned: "Geplant",
         actual: "IST",
         amount: "Betrag",
@@ -1283,7 +1283,27 @@ const translations_de = {
         openButtonTitle: "Geplante mit IST-Kosten verknüpfen",
         covered: "gedeckt",
         coveredAmount: "Durch IST-Kosten gedeckt",
-        overPlan: "über Plan"
+        overPlan: "über Plan",
+        title: "Kosten verknüpfen",
+        intro: "Wählen Sie geplante Kosten (links) und IST-Kosten (rechts) aus, um diese miteinander zu verknüpfen.",
+        search: "Suche",
+        searchPlaceholder: "Beschreibung, Lieferant...",
+        filter: "Filter",
+        filterUnlinked: "Nur nicht verknüpfte",
+        filterAll: "Alle anzeigen",
+        filterLinked: "Nur verknüpfte",
+        plannedHeading: "Geplante Kosten",
+        actualHeading: "IST-Kosten (DATEV)",
+        actualCosts: "IST-Kosten",
+        loading: "Lade...",
+        nonePlanned: "Keine geplanten Kosten gefunden",
+        noneActual: "Keine IST-Kosten gefunden",
+        loadFailedTitle: "Fehler beim Laden",
+        detailsTitle: "Verknüpfungen",
+        deleteLink: "Verknüpfung löschen",
+        deleteQuestion: "Verknüpfung löschen?",
+        deleteHint: "Diese Verknüpfung wird dauerhaft entfernt.",
+        column: "Verknüpft"
     },
 
     preventivi: {

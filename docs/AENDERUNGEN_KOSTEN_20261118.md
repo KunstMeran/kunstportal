@@ -128,9 +128,8 @@ abgefragt und nie geprüft.
 `// State für Cost Link Modal`; `public/app.html`):
 
 - Nach der Auswahl steht je Paar aus geplanter Position und
-  IST-Position ein Betragsfeld. Vorgeschlagen wird der ganze offene
-  Betrag der IST-Position; sind mehrere geplante gewählt, bekommt jede
-  höchstens das, was ihr noch fehlt, der Rest geht an die letzte.
+  IST-Position ein Betragsfeld. Vorgeschlagen wird je geplanter
+  Position höchstens, was ihr noch fehlt (Nachtrag 2, siehe unten).
 - Unter jeder IST-Position steht, was nach der Eingabe offen bleibt
   („Rest offen: 500,00 €“, „ganz zugeordnet“ oder „zu viel
   zugeordnet“). Bei „zu viel“ ist der Knopf gesperrt.
@@ -204,11 +203,61 @@ kostet, darf über dem Plan liegen; die API prüft deshalb weiterhin nur
 die IST-Seite. Eine alte Verknüpfung ohne Betrag zählt bei der geplanten
 Position mit dem Betrag der Rechnung.
 
-Der Vorschlag im Betragsfeld ist unverändert: Bei einer einzelnen
-geplanten Position ist es der ganze offene Rest der Rechnung, auch wenn
-der Position weniger fehlt.
-
 Keine Migration, keine Änderung an der API.
+
+### Nachtrag 2: der Vorschlag im Betragsfeld
+
+Im ersten Stand bekam eine einzelne geplante Position den ganzen
+offenen Rest der Rechnung vorgeschlagen, bei mehreren ging der Rest an
+die letzte. Im gemeldeten Beispiel (geplant 300, Rechnung 800) standen
+800 im Feld, die 300 musste man eintragen. Auf Rückfrage geändert
+(`costLinkVorschlag`):
+
+Jede geplante Position bekommt höchstens, was ihr noch fehlt. Was dann
+von der Rechnung übrig ist, bleibt offen.
+
+| gewählt | Vorschlag |
+|---|---|
+| Rechnung 800, geplant 300 | 300, Rest offen 500 |
+| Rechnung 800, geplant 300 und 500 | 300 und 500 |
+| Rechnung 800, geplant 300 und 400 | 300 und 400, Rest offen 100 |
+| Rechnungen 800 und 44,93, geplant 500 | 500 und 0 – die zweite bleibt offen |
+| Rechnung 250, geplant 450 (davon 300 gedeckt) | 150, Rest offen 100 |
+
+Zwei Ausnahmen:
+
+- Fehlt **keiner** der gewählten geplanten Positionen mehr etwas (alle
+  gedeckt oder ohne Betrag), geht der ganze offene Rest jeder Rechnung
+  an die letzte. Wer eine gedeckte Position wählt, will ihr Mehrkosten
+  zuordnen; ein Vorschlag von 0 wäre nur ein leeres Feld.
+- Eine Gutschrift geht wie bisher ganz an die letzte geplante Position.
+
+Der Vorschlag bleibt ein Vorschlag: Das Feld lässt sich überschreiben,
+auch über den geplanten Betrag hinaus (340 für eine Position von 300).
+Der Hinweistext über den Feldern ist angepasst (de/it/en).
+
+### Nachtrag 3: der Dialog ist ganz übersetzt
+
+Überschrift, Einleitung, Suche, Filter, die Überschriften der beiden
+Listen und „Schließen“ standen fest auf Deutsch in `app.html`, ebenso
+im Code die Hinweise bei leeren Listen, das Popup mit den
+Verknüpfungen einer Zeile und die Rückfrage vor dem Löschen. Auf
+Italienisch stand der Dialog halb deutsch da.
+
+- `public/app.html`: alle Texte des Dialogs hängen an `data-i18n`; die
+  Überschriften der Listen stehen in einem eigenen `span`, damit die
+  Übersetzung den Zähler daneben nicht überschreibt. Auch der
+  Spaltentitel „Verknüpft“ im Projektdetail ist übersetzt.
+- `public/js/app.js`: Leermeldungen, Fehlertitel, Popup
+  (`showCostLinkDetails`) und Rückfrage (`deleteCostLinkById`) nehmen
+  ihre Texte aus den Übersetzungen.
+- In der Rückfrage stand ein Ketten-Emoji, im Popup ein Papierkorb-Emoji
+  als Rückfall. Beides ist weg; die Rückfrage zeigt das Symbol der
+  Spalte „Verknüpft“.
+- 20 neue Texte im Abschnitt `costLinks` (de/it/en).
+
+Die Bezeichnungen aus den Daten (Beschreibung, Kategorie, Lieferant)
+bleiben, wie sie erfasst sind.
 
 ### Was sich dadurch im Alltag ändert
 
@@ -293,7 +342,7 @@ Neu:
 | Datei | Tests | prüft |
 |---|---|---|
 | `api/test/kostentyp-an-der-buchung.test.js` | 12 | Anzeige und Schreiben nur noch über die Buchung, Text der Migration |
-| `api/test/kosten-verknuepfen-teilbetrag.test.js` | 48 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), geplante Seite nach Betrag, Vorschlag, Spalte „Verknüpft“, Texte |
+| `api/test/kosten-verknuepfen-teilbetrag.test.js` | 61 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), geplante Seite nach Betrag, Vorschlag, Spalte „Verknüpft“, kein fest deutscher Text und kein Emoji im Dialog, Texte |
 | `api/test/preventivi.test.js` | 39 | Migration, Rechte und Eingabeprüfung der API, Wählen/Ändern/Löschen, Popup, Anhang, Texte |
 
 Angepasst: `api/test/kostentyp-filter.test.js` (erwartete noch das
@@ -317,7 +366,11 @@ Zusätzlich, nicht Teil von `npm test`:
   „Verknüpft“ und Preventivi-Knopf. Dabei aufgefallen und behoben: Die
   Tabelle im Popup war breiter als das Popup, und „Wählen“ stand in
   Grün auf Schwarz. Für den Nachtrag: geplante Positionen offen,
-  teilweise gedeckt, gedeckt und über Plan in allen drei Filtern.
+  teilweise gedeckt, gedeckt und über Plan in allen drei Filtern. Für
+  Nachtrag 2 und 3, zusätzlich auf Englisch: der gemeldete Fall
+  (Vorschlag 300, Rest offen 500, ohne Eingabe gespeichert), alle
+  sichtbaren Texte des Dialogs, leere Listen, Popup der Verknüpfungen,
+  Rückfrage vor dem Löschen, Spaltentitel und Knopf im Projektdetail.
 
 Nicht geprüft: der Upload des Anhangs gegen den echten Speicher und die
 Anzeige eines hochgeladenen PDFs – beides läuft über `StorageService`
@@ -325,9 +378,9 @@ und `previewPdfFromStorage`, die es schon gab.
 
 ## Nicht geändert
 
-- Überschrift, Suche, Filter und Spaltentitel des Verknüpfen-Dialogs
-  stehen fest auf Deutsch in der Seite; übersetzt ist nur, was neu
-  dazugekommen ist.
+- Im Projektdetail stehen außerhalb des Verknüpfen-Dialogs noch feste
+  deutsche Texte, z. B. der Spaltentitel „Bearbeiter“ und die
+  Summenzeilen der Bewegungstabelle.
 - `invoices.kostentyp` bleibt als Spalte bestehen und wird nicht
   geleert.
 - Außerhalb des Verknüpfen-Dialogs gibt es noch acht Aufrufe von

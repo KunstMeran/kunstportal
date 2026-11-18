@@ -1252,7 +1252,7 @@ const translations_en = {
     costLinks: {
         createTitle: "Create link",
         linkNow: "Link now",
-        hint: "The full open amount is suggested. If only part of it is assigned, the rest stays open.",
+        hint: "For each planned item, at most the amount it still lacks is suggested. Whatever is not assigned from the invoice stays open.",
         planned: "Planned",
         actual: "Actual",
         amount: "Amount",
@@ -1283,7 +1283,27 @@ const translations_en = {
         openButtonTitle: "Link planned costs to actual costs",
         covered: "covered",
         coveredAmount: "Covered by actual costs",
-        overPlan: "over plan"
+        overPlan: "over plan",
+        title: "Link costs",
+        intro: "Select planned costs (left) and actual costs (right) to link them.",
+        search: "Search",
+        searchPlaceholder: "Description, supplier...",
+        filter: "Filter",
+        filterUnlinked: "Unlinked only",
+        filterAll: "Show all",
+        filterLinked: "Linked only",
+        plannedHeading: "Planned costs",
+        actualHeading: "Actual costs (DATEV)",
+        actualCosts: "Actual costs",
+        loading: "Loading...",
+        nonePlanned: "No planned costs found",
+        noneActual: "No actual costs found",
+        loadFailedTitle: "Loading failed",
+        detailsTitle: "Links",
+        deleteLink: "Delete link",
+        deleteQuestion: "Delete link?",
+        deleteHint: "This link will be removed permanently.",
+        column: "Linked"
     },
 
     preventivi: {
