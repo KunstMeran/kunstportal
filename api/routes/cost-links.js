@@ -28,9 +28,13 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
         // Get IST costs from DATEV bookings
         let istResult = { rows: [] };
         if (datevId) {
+            // betrag_effektiv: die Handkorrektur, sonst der Wert aus
+            // DATEV (20261026h_betrag-korrigiert.sql) - derselbe Betrag
+            // wie in der Bewegungstabelle des Projekts. Gegen ihn wird
+            // der offene Rest einer Verknuepfung gerechnet.
             istResult = await pool.query(`
-                SELECT id, projekt_id, betrag, beschreibung, datum,
-                       fornitore_name, konto_nr, dokument_nr
+                SELECT id, projekt_id, COALESCE(betrag_effektiv, betrag) AS betrag,
+                       beschreibung, datum, fornitore_name, konto_nr, dokument_nr
                 FROM datev_bookings
                 WHERE projekt_id = $1
                   AND deleted_at IS NULL
@@ -68,7 +72,9 @@ router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read
         const result = await pool.query(`
             SELECT cl.*,
                    c.description as planned_description, c.amount as planned_amount,
-                   db.beschreibung as datev_text, db.betrag as datev_amount, db.datum as datev_date,
+                   db.beschreibung as datev_text,
+                   COALESCE(db.betrag_effektiv, db.betrag) as datev_amount,
+                   db.datum as datev_date, db.fornitore_name as datev_lieferant,
                    ac.description as actual_description, ac.amount as actual_amount
             FROM cost_links cl
             LEFT JOIN costs c ON cl.planned_cost_id = c.id
@@ -85,6 +91,114 @@ router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read
     }
 });
 
+// ---------------------------------------------------------------------
+// Betraege einer Verknuepfung
+// ---------------------------------------------------------------------
+// cost_links.amount ist der Teil der IST-Position, der einer geplanten
+// Position zugeordnet wird. Bis zum 18.11.2026 schrieb die Oberflaeche
+// dort immer den ganzen Betrag der Rechnung hinein. Gewuenscht: "davon
+// nur einen Teil hinzufuegen, dann soll der Rest, der offen ist, noch
+// als offen erscheinen".
+//
+// Damit ist die Summe der Verknuepfungen einer IST-Position begrenzt:
+// sie darf den Betrag der Position nicht uebersteigen. Geprueft wird
+// hier und nicht nur in der Oberflaeche - zwei Leute koennen
+// gleichzeitig verknuepfen, und eine Oberflaeche aus dem Browser-Cache
+// schickt noch den ganzen Betrag.
+
+// Rundungsgrenze fuer Betragsvergleiche: ein halber Cent
+const CENT = 0.005;
+
+/** Fehler, der dem Aufrufer als HTTP 400 gemeldet wird. */
+function eingabeFehler(text) {
+    const fehler = new Error(text);
+    fehler.status = 400;
+    return fehler;
+}
+
+/**
+ * Wie viel einer IST-Position ist noch nicht verknuepft?
+ *
+ * Gerechnet wird mit dem Vorzeichen der Position: eine Gutschrift
+ * (negativ) hat einen negativen Rest. Eine Verknuepfung ohne Betrag
+ * (aeltere Zeilen) gilt als Verknuepfung ueber den ganzen Betrag.
+ *
+ * @param {number} betrag Betrag der IST-Position
+ * @param {Array<number|null>} verknuepft Betraege der bestehenden Verknuepfungen
+ * @returns {number} offener Rest mit dem Vorzeichen von betrag, nie darueber hinaus
+ */
+function offenerRest(betrag, verknuepft) {
+    const gesamt = Number(betrag) || 0;
+    const vorzeichen = gesamt < 0 ? -1 : 1;
+    const summe = (verknuepft || []).reduce(
+        (s, wert) => s + (wert === null || wert === undefined ? gesamt : Number(wert) || 0), 0);
+    const rest = vorzeichen * (gesamt - summe);
+    return rest > CENT ? vorzeichen * rest : 0;
+}
+
+/**
+ * Prueft die neuen Verknuepfungen einer Anfrage gegen den offenen Rest
+ * ihrer IST-Positionen. Sperrt die betroffenen Zeilen (FOR UPDATE),
+ * damit zwei gleichzeitige Anfragen nicht denselben Rest vergeben.
+ *
+ * @throws {Error} mit status 400, wenn ein Betrag fehlt, das falsche
+ *         Vorzeichen hat oder den offenen Rest uebersteigt
+ */
+async function pruefeBetraege(client, links) {
+    const jeIst = new Map();
+    for (const link of links) {
+        const { datev_booking_id, actual_cost_id } = link;
+
+        // Genau eine IST-Seite: DATEV-Buchung oder manuelle IST-Kosten
+        const hatDatev = datev_booking_id != null;
+        const hatManuell = actual_cost_id != null;
+        if (hatDatev === hatManuell) {
+            throw eingabeFehler('Exactly one of datev_booking_id or actual_cost_id must be set');
+        }
+        if (link.planned_cost_id == null) {
+            throw eingabeFehler('Geplante Position fehlt');
+        }
+        const betrag = Number(link.amount);
+        if (link.amount === null || link.amount === undefined || link.amount === ''
+            || !Number.isFinite(betrag) || Math.abs(betrag) < CENT) {
+            throw eingabeFehler('Betrag der Verknuepfung fehlt oder ist 0');
+        }
+
+        const schluessel = hatDatev ? `datev:${datev_booking_id}` : `kosten:${actual_cost_id}`;
+        if (!jeIst.has(schluessel)) {
+            jeIst.set(schluessel, { datev: hatDatev, id: hatDatev ? datev_booking_id : actual_cost_id, neu: [] });
+        }
+        jeIst.get(schluessel).neu.push(betrag);
+    }
+
+    for (const ist of jeIst.values()) {
+        const position = await client.query(ist.datev
+            ? 'SELECT COALESCE(betrag_effektiv, betrag, 0) AS betrag FROM datev_bookings WHERE id = $1 AND deleted_at IS NULL FOR UPDATE'
+            : 'SELECT amount AS betrag FROM costs WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+        [ist.id]);
+        if (position.rows.length === 0) {
+            throw eingabeFehler('IST-Position nicht gefunden');
+        }
+        const betrag = Number(position.rows[0].betrag) || 0;
+
+        const bisher = await client.query(
+            `SELECT amount FROM cost_links WHERE ${ist.datev ? 'datev_booking_id' : 'actual_cost_id'} = $1`,
+            [ist.id]);
+        const rest = offenerRest(betrag, bisher.rows.map((z) => z.amount));
+
+        const vorzeichen = betrag < 0 ? -1 : 1;
+        if (ist.neu.some((wert) => vorzeichen * wert < 0)) {
+            throw eingabeFehler(betrag < 0
+                ? 'Eine Gutschrift wird mit einem negativen Betrag verknuepft'
+                : 'Der Betrag der Verknuepfung muss groesser als 0 sein');
+        }
+        const neu = ist.neu.reduce((s, wert) => s + wert, 0);
+        if (vorzeichen * neu > vorzeichen * rest + CENT) {
+            throw eingabeFehler('Der Betrag uebersteigt den offenen Rest der IST-Position');
+        }
+    }
+}
+
 // POST bulk create links
 router.post('/bulk', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
@@ -99,16 +213,13 @@ router.post('/bulk', requireAuth, requirePermission('projekte', 'write'), async 
     try {
         await client.query('BEGIN');
 
+        // Erst alles pruefen, dann schreiben - bei einem Fehler wird
+        // keine der Verknuepfungen angelegt
+        await pruefeBetraege(client, links);
+
         const createdLinks = [];
         for (const link of links) {
             const { planned_cost_id, datev_booking_id, actual_cost_id, amount, notes } = link;
-
-            // Validate: exactly one of datev_booking_id or actual_cost_id must be set
-            const hasDatev = datev_booking_id != null;
-            const hasActual = actual_cost_id != null;
-            if (hasDatev === hasActual) {
-                throw new Error('Exactly one of datev_booking_id or actual_cost_id must be set');
-            }
 
             const result = await client.query(`
                 INSERT INTO cost_links (planned_cost_id, datev_booking_id, actual_cost_id, amount, notes, created_by)
@@ -123,8 +234,10 @@ router.post('/bulk', requireAuth, requirePermission('projekte', 'write'), async 
         res.status(201).json({ created: createdLinks.length, links: createdLinks });
     } catch (err) {
         await client.query('ROLLBACK');
-        console.error('Error creating cost links:', err);
-        res.status(500).json({ error: err.message });
+        // Eingabefehler (status 400) sind kein Serverfehler und gehoeren
+        // nicht ins Fehlerprotokoll
+        if (err.status !== 400) console.error('Error creating cost links:', err);
+        res.status(err.status || 500).json({ error: err.message });
     } finally {
         client.release();
     }
@@ -172,5 +285,9 @@ router.delete('/bulk', requireAuth, requirePermission('projekte', 'delete'), asy
         res.status(500).json({ error: err.message });
     }
 });
+
+// Fuer die Tests
+router.offenerRest = offenerRest;
+router.pruefeBetraege = pruefeBetraege;
 
 module.exports = router;

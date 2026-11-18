@@ -1,0 +1,305 @@
+# Kostentyp, Verknüpfen mit Teilbetrag, Preventivi (18.11.2026)
+
+Gemeldet bzw. gewünscht:
+
+1. „Bei den Strukturkosten bleibt der Kostentyp nicht.“
+2. Projekte: mehr als 10 Bewegungen verknüpfen können.
+3. Projekte: sehen, wie hoch der verknüpfte Betrag ist.
+4. IST-Kosten: nur einen Teil einer Rechnung zuordnen; der Rest soll
+   weiter als offen erscheinen (Beispiel: geplant „Tecnica Cuffie“
+   300,00 €, Rechnung Huber Sophie 800,00 €).
+5. Projektdetail: zu einer Sache beliebig viele Preventivi erfassen –
+   Bezeichnung, Preis, Angebots-Anhang, Beschreibung.
+
+Auf Rückfrage festgelegt: Die Preventivi hängen an der geplanten
+Kostenposition. Je Position kann eines als das gewählte gekennzeichnet
+werden; mit der Rechnung verknüpft wird weiterhin die Position.
+
+**Mit zwei Migrationen.** Reihenfolge auf dem Server:
+
+```bash
+cd /var/www/kunstmeran/app
+git pull origin main
+cd api
+npm run migrate          # 20261118b_kostentyp-an-der-buchung.sql
+                         # 20261118c_preventivi.sql
+                         # (und 20261118_einnahme-typ-beitragsart.sql,
+                         #  falls der Stand von heute Vormittag noch
+                         #  nicht eingespielt ist)
+pm2 restart kunstmeran-api
+```
+
+Der Neustart ist nötig: Die API merkt sich je Prozess, welche Spalten es
+gibt, und die neue Route `/api/v1/cost-preventivi` wird erst beim Start
+eingehängt. `20261118c` legt eine Tabelle an und braucht die Verbindung
+mit Eigentümerrechten (`MIGRATE_DATABASE_URL`, siehe
+`scripts/server/README-migrationen.md`).
+
+Ohne Migration `20261118c` funktioniert alles andere weiter; der Knopf
+für die Preventivi zeigt dann 0 und das Speichern meldet einen Fehler.
+
+---
+
+## 1. Kostentyp bleibt nicht
+
+### Ursache
+
+Der Kostentyp stand an zwei Stellen:
+
+| Eingabe | schrieb nach |
+|---|---|
+| Dropdown in der Bewegungsliste (Strukturkosten) | Buchung, `datev_bookings.kostentyp` |
+| Massenzuweisung im Projektdetail, Zeilen mit PDF | Rechnung, `invoices.kostentyp` |
+
+Angezeigt wurde bei jeder Zeile mit PDF aber nur der Wert der Rechnung
+(`getRechnungenMitStatus` in `data-adapter.js` überschrieb den Wert der
+Buchung mit `firstInvoice.kostentyp || ''`). Folge:
+
+- In der Bewegungsliste gewählt oder entfernt → in der Buchung
+  gespeichert → nach dem Neuladen stand wieder der Wert des PDFs da,
+  oder nichts. Die Auswahl „blieb nicht“.
+- Ein PDF hängt an allen Buchungszeilen derselben Rechnung. Eine auf
+  mehrere Konten aufgeteilte Rechnung – bei den Strukturkosten der
+  Normalfall – konnte nur einen Kostentyp haben.
+
+### Umsetzung
+
+Der Kostentyp steht an der Buchungszeile und nur dort.
+
+- `public/js/data-adapter.js`, `getRechnungenMitStatus`: Der Wert der
+  Rechnung wird nicht mehr übernommen.
+- `public/js/app.js`, `applyMassKostentyp`: schreibt bei DATEV-Zeilen
+  immer in die Buchung (`DataManager.setKostentyp`).
+- `database/migrations/20261118b_kostentyp-an-der-buchung.sql`: zieht
+  die Werte nach, die bisher nur an der Rechnung standen – sonst wären
+  sie nach der Umstellung aus der Anzeige verschwunden. Nur Buchungen
+  ohne eigenen Kostentyp werden gefüllt; die Rechnungen bleiben
+  unverändert. Zugeordnet wird wie in der Anzeige: ausdrückliche
+  Verknüpfung (`linked_booking_id`, `linked_invoice_id`), sonst
+  Partita IVA und Belegnummer (ohne `/`). Die Migration meldet, wie
+  viele Buchungen sie gefüllt hat, und ist wiederholbar.
+
+`updateInvoiceKostentyp` gibt es im Adapter noch, wird aber nicht mehr
+aufgerufen.
+
+### Probelauf der Migration
+
+Gegen eine PostgreSQL 16 mit nachgebauten Tabellen (Spalten laut
+`database/migrations/001_All_tables_and_Columns.md`), elf Fälle:
+
+| Buchung | Ausgangslage | Ergebnis |
+|---|---|---|
+| 1 | leer, PDF ausdrücklich verknüpft (5101) | 5101 |
+| 2 | eigener Wert 2212, PDF sagt 5101 | 2212 bleibt |
+| 3, 4 | aufgeteilte Rechnung `A/100`, PDF `A100` (2212) | beide 2212 |
+| 5 | alte Verknüpfung über `linked_invoice_id` | 2111 |
+| 6 | Buchung gelöscht | bleibt leer |
+| 7 | Rechnung gelöscht | bleibt leer |
+| 8 | zwei PDFs: eines über die Nummer, eines verknüpft | das verknüpfte (5103) |
+| 9 | keine Rechnung | bleibt leer |
+| 10 | ohne Partita IVA | bleibt leer |
+| 11 | Kostentyp der Rechnung nur Leerzeichen | bleibt leer |
+
+Zweiter Lauf: 0 Buchungen geändert.
+
+Das war **nicht** die Datenbank des Kunsthauses und keine Kopie davon.
+Wie viele Buchungen dort gefüllt werden, steht nach `npm run migrate`
+in der Ausgabe („Kostentyp von der Rechnung an die Buchung
+uebernommen: … Buchung(en).“).
+
+---
+
+## 2. Verknüpfen: Teilbetrag, Betrag sichtbar, keine Grenze von 10
+
+### Vorher
+
+- Eine Verknüpfung galt immer über die ganze Rechnung. 800 € Rechnung an
+  eine geplante Position von 300 € gehängt: Die Rechnung war
+  „verknüpft“ und verschwand aus der Liste der offenen.
+- Die Spalte „Verknüpft“ im Projektdetail zeigte nur die Anzahl.
+- Je Seite ließen sich höchstens 10 Positionen wählen.
+
+Die Spalte `cost_links.amount` gab es schon; sie wurde nur nie
+abgefragt und nie geprüft.
+
+### Umsetzung
+
+**Dialog „Kosten verknüpfen“** (`public/js/app.js`, Block ab
+`// State für Cost Link Modal`; `public/app.html`):
+
+- Nach der Auswahl steht je Paar aus geplanter Position und
+  IST-Position ein Betragsfeld. Vorgeschlagen wird der ganze offene
+  Betrag der IST-Position; sind mehrere geplante gewählt, bekommt jede
+  höchstens das, was ihr noch fehlt, der Rest geht an die letzte.
+- Unter jeder IST-Position steht, was nach der Eingabe offen bleibt
+  („Rest offen: 500,00 €“, „ganz zugeordnet“ oder „zu viel
+  zugeordnet“). Bei „zu viel“ ist der Knopf gesperrt.
+- Paare mit Betrag 0 werden nicht angelegt.
+- Eine IST-Position gilt erst als verknüpft, wenn ihr ganzer Betrag
+  zugeordnet ist. Ist nur ein Teil zugeordnet, bleibt sie unter „Nur
+  nicht verknüpfte“ stehen, mit der Marke „teilweise“ und den Beträgen
+  „verknüpft: 300,00 € offen: 500,00 €“.
+- Die Grenze von 10 je Seite ist weg.
+- Gutschriften (negativer Betrag) werden mit negativem Betrag
+  zugeordnet.
+
+**Projektdetail, Spalte „Verknüpft“** (`verknuepftAnzeige`):
+
+| Zeile | Anzeige |
+|---|---|
+| geplante Position | `2 · 294,93 €` – Summe der zugeordneten Rechnungsteile |
+| IST, ganz zugeordnet | `1 · 800,00 €` |
+| IST, nur ein Teil | `1 · 300,00 € von 800,00 €` (orange), Rest im Tooltip |
+
+Im Popup mit den Verknüpfungen einer Zeile steht je Verknüpfung der
+verknüpfte Betrag und im Kopf die Summe.
+
+**API** (`api/routes/cost-links.js`):
+
+- `POST /cost-links/bulk` prüft jetzt jede Anfrage in der Transaktion
+  (`pruefeBetraege`): genau eine IST-Seite, Betrag vorhanden und nicht
+  0, Vorzeichen wie die IST-Position, und die Summe je IST-Position
+  nicht über ihrem offenen Rest. Die IST-Zeile wird dafür gesperrt
+  (`FOR UPDATE`) – zwei Personen können denselben Rest nicht doppelt
+  vergeben. Abgelehnt wird mit 400 und einer lesbaren Meldung, es wird
+  dann nichts geschrieben.
+- Gerechnet wird mit dem gültigen Betrag der Buchung
+  (`COALESCE(betrag_effektiv, betrag)`), also mit dem von Hand
+  korrigierten, wenn es einen gibt. Vorher stand im Dialog der
+  DATEV-Betrag.
+- Die Liste der Verknüpfungen liefert zusätzlich `datev_amount` und
+  `datev_lieferant`.
+
+Ältere Verknüpfungen ohne Betrag gelten wie bisher über den ganzen
+Betrag der IST-Position.
+
+Der Knopf „Verknüpfen“ im Projektdetail stand fest auf Deutsch in der
+Seite; er ist jetzt übersetzt (it: „Collega“).
+
+### Was sich dadurch im Alltag ändert
+
+Eine Rechnung kann nicht mehr **in voller Höhe** an zwei geplante
+Positionen gehängt werden – ihr Betrag wird aufgeteilt. Das ist die
+Folge von Wunsch 4: Nur so lässt sich sagen, was von einer Rechnung noch
+offen ist.
+
+---
+
+## 3. Preventivi
+
+### Bedienung
+
+In der Bewegungstabelle des Projekts hat jede **geplante** Position
+einen Knopf mit Dokument-Symbol und der Anzahl ihrer Preventivi. Er ist
+grün, sobald eines gewählt ist. Der Knopf öffnet ein Popup:
+
+- oben: geplanter Betrag der Position, Anzahl, das günstigste, das
+  gewählte;
+- Liste der Preventivi mit Betrag, Beschreibung, Anhang;
+- unten das Formular für ein weiteres: Bezeichnung / Anbieter (Pflicht),
+  Betrag (Pflicht), Beschreibung, Anhang (PDF oder Bild).
+
+„Wählen“ kennzeichnet ein Preventivo als das gewählte. Sein Betrag wird
+der geplante Betrag der Position; Summen und Budget des Projekts rechnen
+sofort damit. Ändert sich später der Preis des gewählten, zieht der
+geplante Betrag mit. „Wahl aufheben“ lässt den Betrag stehen.
+
+„Sache 2“ ist die nächste geplante Position: neue geplante Kosten
+anlegen, dort wieder beliebig viele Preventivi.
+
+Mit der Rechnung verknüpft wird die Position über „Verknüpfen“, siehe
+Abschnitt 2.
+
+### Umsetzung
+
+- `database/migrations/20261118c_preventivi.sql`: Tabelle
+  `cost_preventivi` (`cost_id` → `costs`, `bezeichnung`, `betrag`,
+  `beschreibung`, `file_path`, `gewaehlt`, die üblichen Spalten für
+  Bearbeiter und Papierkorb). Ein eindeutiger Teilindex lässt je
+  Position höchstens ein gewähltes zu – die Datenbank erzwingt das,
+  nicht nur die Oberfläche.
+- `api/routes/cost-preventivi.js`, eingehängt in `api/server.js` unter
+  `/api/v1/cost-preventivi`:
+
+  | Route | Recht (Modul `projekte`) |
+  |---|---|
+  | `GET /project/:projectId` | lesen |
+  | `GET /cost/:costId` | lesen |
+  | `POST /cost/:costId` | schreiben |
+  | `PUT /:id` | schreiben |
+  | `PUT /:id/gewaehlt` | schreiben |
+  | `DELETE /:id` | löschen (Papierkorb-Logik: `deleted_at`) |
+
+  Jede Route prüft, ob das Projekt der Position für die angemeldete
+  Person sichtbar ist (`projektZeileSichtbarSql`), sonst 404. Wählen
+  läuft in einer Transaktion: Position sperren, bisherige Wahl aufheben,
+  neue setzen, Betrag der Position schreiben. Der Betrag der Position
+  wird nur geändert, solange sie geplant ist (`cost_type =
+  'Provisorisch'`) – bei einer schon in IST-Kosten umgewandelten bleibt
+  er.
+  Der Anhang muss eine Datei direkt im Ordner `costs/` sein; andere
+  Pfade werden abgelehnt.
+- `public/js/api-client.js`: sechs Aufrufe (`getPreventiviForProject`,
+  `getPreventivi`, `createPreventivo`, `updatePreventivo`,
+  `setPreventivoGewaehlt`, `deletePreventivo`).
+- `public/js/app.js`, Block `PREVENTIVI`; `public/app.html`,
+  `#preventivi-modal`. Der Anhang wird nach dem Speichern als
+  `costs/preventivo-<id>.<endung>` hochgeladen (derselbe Ablageort wie
+  die Belege der Kosten). Scheitert der Upload, bleibt das Preventivo
+  gespeichert und die Meldung sagt es.
+- Texte in `de.js`, `it.js`, `en.js`: Abschnitte `costLinks` und
+  `preventivi`.
+
+---
+
+## Tests
+
+Neu:
+
+| Datei | Tests | prüft |
+|---|---|---|
+| `api/test/kostentyp-an-der-buchung.test.js` | 12 | Anzeige und Schreiben nur noch über die Buchung, Text der Migration |
+| `api/test/kosten-verknuepfen-teilbetrag.test.js` | 41 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), Vorschlag, Spalte „Verknüpft“, Texte |
+| `api/test/preventivi.test.js` | 39 | Migration, Rechte und Eingabeprüfung der API, Wählen/Ändern/Löschen, Popup, Anhang, Texte |
+
+Angepasst: `api/test/kostentyp-filter.test.js` (erwartete noch das
+Schreiben in die Rechnung).
+
+Zusätzlich, nicht Teil von `npm test`:
+
+- **Echte Routen gegen PostgreSQL 16** (nachgebaute Tabellen, siehe
+  oben): 33 Prüfungen, alle bestanden. Preventivi: anlegen, wählen,
+  umwählen, Preis ändern, Wahl aufheben, löschen, Eingabefehler,
+  kaputte Ids, IST-Position, zwei gewählte unmöglich, nicht sichtbares
+  Projekt. Verknüpfen: 300 von 800, 600 auf den Rest von 500
+  abgewiesen, restliche 500, korrigierte Buchung, Gutschrift, zwei
+  Verknüpfungen in einer Anfrage über dem Betrag. Einnahmen: Typ und
+  Beitragsart (Stand von heute Vormittag).
+- **Im Browser** (Chrome, die echte `app.html`, `app.js`, `style.css`,
+  Server durch Stellvertreter ersetzt), Deutsch und Italienisch:
+  Verknüpfen-Dialog mit Teilbetrag, zu viel, Speichern, Rest bleibt
+  offen, 12 Positionen je Seite; Preventivi-Popup leer, mit drei
+  Einträgen, gewählt, bearbeiten; Bewegungstabelle mit Spalte
+  „Verknüpft“ und Preventivi-Knopf. Dabei aufgefallen und behoben: Die
+  Tabelle im Popup war breiter als das Popup, und „Wählen“ stand in
+  Grün auf Schwarz.
+
+Nicht geprüft: der Upload des Anhangs gegen den echten Speicher und die
+Anzeige eines hochgeladenen PDFs – beides läuft über `StorageService`
+und `previewPdfFromStorage`, die es schon gab.
+
+## Nicht geändert
+
+- Die geplante Seite im Verknüpfen-Dialog zählt wie bisher als
+  „verknüpft“, sobald irgendeine Verknüpfung besteht – auch wenn erst
+  ein Teil ihres Betrags durch Rechnungen gedeckt ist. Nach Betrag
+  rechnet nur die IST-Seite.
+- `invoices.kostentyp` bleibt als Spalte bestehen und wird nicht
+  geleert.
+- Außerhalb des Verknüpfen-Dialogs gibt es noch acht Aufrufe von
+  `showToast` mit vertauschten Angaben (Text und Art); die Meldungen
+  erscheinen dort ohne Farbe.
+- In `api/routes/cost-links.js` steht `DELETE /:id` vor `/bulk`; ein
+  `DELETE /bulk` gibt es nicht, es stört also nichts.
+- „Kosten bearbeiten“ speichert einen geänderten Projektbezug nicht
+  (`updateCost` schickt kein `project_id`).

@@ -3695,9 +3695,7 @@
                                 <span class="badge" style="background: #e8f5e9; color: #2e7d32;" id="fp-rechnungen-bezahlt-badge">0 Bezahlt</span>
                             </div>
                             <div style="display: flex; gap: 0.5rem;">
-                                <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" title="Geplante mit IST-Kosten verknüpfen">
-                                    Verknüpfen
-                                </button>
+                                <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" data-i18n="costLinks.openButton" data-i18n-title="costLinks.openButtonTitle" title="Geplante mit IST-Kosten verknüpfen">Verknüpfen</button>
                                 <button class="btn btn-primary btn-sm" onclick="App.showNewCostFormForProject()" data-i18n="projectDetails.addCost">
                                     + Kosten hinzufügen
                                 </button>
@@ -5697,6 +5695,72 @@
         </div>
     </div>
 
+    <!-- Preventivi (Angebote) zu einer geplanten Kostenposition.
+         Geoeffnet aus der Bewegungstabelle des Projekts, gefuellt von
+         App.showPreventivi() / App.renderPreventiviModal(). -->
+    <div id="preventivi-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 980px;">
+            <div class="modal-header">
+                <h2 id="preventivi-modal-title">Preventivi</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('preventivi-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="preventivi-cost-id">
+                <div id="preventivi-summary" style="display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; font-size: 0.9rem;"></div>
+                <p style="margin: 0 0 1rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.hint">Der Betrag des gewählten Preventivo wird der geplante Betrag der Position. Mit der Rechnung verknüpft wird die Position wie bisher über „Verknüpfen“.</p>
+                <div class="table-container">
+                    <!-- width: 100% statt der sonst ueblichen max-content-Breite:
+                         die Beschreibung bricht um, die Knoepfe bleiben sichtbar -->
+                    <table style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th data-i18n="preventivi.colName">Preventivo</th>
+                                <th style="text-align: right;" data-i18n="preventivi.colAmount">Betrag</th>
+                                <th data-i18n="preventivi.colDescription">Beschreibung</th>
+                                <th data-i18n="preventivi.colAttachment">Anhang</th>
+                                <th data-i18n="preventivi.colChosen">Gewählt</th>
+                                <th data-i18n="preventivi.colActions">Aktionen</th>
+                            </tr>
+                        </thead>
+                        <tbody id="preventivi-table-body"></tbody>
+                    </table>
+                </div>
+                <form id="preventivo-form" onsubmit="App.savePreventivo(event)" style="margin-top: 1rem; padding: 1rem; background: #f8f9fa; border-radius: 8px;">
+                    <input type="hidden" id="preventivo-id">
+                    <h4 id="preventivo-form-title" style="margin: 0 0 0.75rem 0; font-size: 0.95rem;">Neues Preventivo</h4>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label"><span data-i18n="preventivi.name">Bezeichnung / Anbieter</span> *</label>
+                            <input type="text" id="preventivo-bezeichnung" class="form-control" required maxlength="200" data-i18n-placeholder="preventivi.namePlaceholder" placeholder="z.B. Preventivo 1 oder Name des Anbieters">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label"><span data-i18n="preventivi.amount">Betrag (EUR)</span> *</label>
+                            <input type="number" id="preventivo-betrag" class="form-control" step="0.01" min="0" required placeholder="0,00">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" data-i18n="preventivi.description">Beschreibung</label>
+                        <textarea id="preventivo-beschreibung" class="form-control" rows="2" maxlength="2000"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" data-i18n="preventivi.attachment">Anhang (PDF oder Bild)</label>
+                        <input type="file" id="preventivo-datei" class="form-control" accept=".pdf,application/pdf,image/jpeg,image/png,image/gif">
+                        <div id="preventivo-datei-vorhanden" style="margin-top: 0.4rem; font-size: 0.85rem; color: #666;"></div>
+                    </div>
+                    <div style="display: flex; gap: 0.5rem;">
+                        <!-- Beschriftung wechselt (hinzufuegen / aendern) und kommt
+                             deshalb aus App.resetPreventivoForm(), nicht ueber data-i18n -->
+                        <button type="submit" class="btn btn-primary" id="preventivo-submit-btn">Preventivo hinzufügen</button>
+                        <button type="button" class="btn btn-outline hidden" id="preventivo-cancel-btn" onclick="App.resetPreventivoForm()" data-i18n="actions.cancel">Abbrechen</button>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('preventivi-modal')" data-i18n="preventivi.close">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Budget-Eintrag Modal -->
     <div id="budget-entry-modal" class="modal-overlay" onclick="if(event.target===this) App.closeBudgetEntryModal()">
         <div class="modal" style="max-width: 800px;">
@@ -7621,22 +7685,17 @@
                 </div>
 
                 <!-- Preview Section -->
-                <div id="cost-link-preview" style="display: none; margin-top: 1rem; padding: 1rem; background: #e8f5e9; border-radius: 8px; border: 2px solid #27ae60; flex-shrink: 0;">
-                    <h4 style="margin-bottom: 0.75rem;">Verknüpfung erstellen:</h4>
-                    <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
-                        <div style="flex: 1;">
-                            <strong style="color: #f39c12;">Geplant:</strong>
-                            <div id="cost-link-preview-planned" style="font-size: 0.9rem; color: #666;"></div>
-                        </div>
-                        <div style="font-size: 1.5rem; color: #27ae60; align-self: center;">⟷</div>
-                        <div style="flex: 1;">
-                            <strong style="color: #27ae60;">IST:</strong>
-                            <div id="cost-link-preview-ist" style="font-size: 0.9rem; color: #666;"></div>
-                        </div>
-                        <button class="btn btn-success" onclick="App.confirmCostLinks()" style="white-space: nowrap;">
-                            Jetzt verknüpfen
-                        </button>
+                <!-- Je gewaehlter IST-Position eine Gruppe mit einem Betragsfeld
+                     je geplanter Position, gefuellt von
+                     App.updateCostLinkPreview(). Vorgeschlagen ist der offene
+                     Rest; wer weniger eintraegt, laesst den Rest offen. -->
+                <div id="cost-link-preview" style="display: none; margin-top: 1rem; padding: 0.75rem 1rem; background: #e8f5e9; border-radius: 8px; border: 2px solid #27ae60; flex-shrink: 0; max-height: 40%; overflow-y: auto;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 0.25rem;">
+                        <h4 style="margin: 0;" data-i18n="costLinks.createTitle">Verknüpfung erstellen</h4>
+                        <button id="cost-link-confirm" class="btn btn-success" onclick="App.confirmCostLinks()" style="white-space: nowrap;" data-i18n="costLinks.linkNow">Jetzt verknüpfen</button>
                     </div>
+                    <p style="margin: 0 0 0.5rem 0; font-size: 0.8rem; color: #555;" data-i18n="costLinks.hint">Vorgeschlagen ist der ganze offene Betrag. Wird nur ein Teil zugeordnet, bleibt der Rest offen.</p>
+                    <div id="cost-link-zuordnung"></div>
                 </div>
             </div>
             <div class="modal-footer">
@@ -7663,22 +7722,22 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261118a"></script>
-    <script src="js/translations/en.js?v=20261118a"></script>
-    <script src="js/translations/it.js?v=20261118a"></script>
+    <script src="js/translations/de.js?v=20261118b"></script>
+    <script src="js/translations/en.js?v=20261118b"></script>
+    <script src="js/translations/it.js?v=20261118b"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261111a"></script>
+    <script src="js/api-client.js?v=20261118a"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261118a"></script>
+    <script src="js/data-adapter.js?v=20261118b"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261118b"></script>
+    <script src="js/app.js?v=20261118c"></script>
 </body>
 </html>

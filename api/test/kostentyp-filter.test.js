@@ -166,7 +166,10 @@ test('das Massen-Zuweisen speichert die ID, nicht den Namen', () => {
     const block = appJs.slice(start, appJs.indexOf('},', appJs.indexOf('alert(`Kostentyp', start)));
 
     // kostentypName darf nur noch fuer Meldungen verwendet werden.
-    for (const aufruf of ['updateInvoiceKostentyp', 'setKostentyp', 'costTypeName:']) {
+    // updateInvoiceKostentyp steht seit dem 18.11.2026 absichtlich
+    // nicht mehr hier: der Kostentyp gehoert zur Buchung, auch wenn ein
+    // PDF daran haengt (siehe kostentyp-an-der-buchung.test.js).
+    for (const aufruf of ['setKostentyp', 'costTypeName:']) {
         const zeile = block.split('\n').find((z) => z.includes(aufruf));
         assert.ok(zeile, `${aufruf} nicht mehr in applyMassKostentyp - Test anpassen?`);
         assert.ok(!zeile.includes('kostentypName'),

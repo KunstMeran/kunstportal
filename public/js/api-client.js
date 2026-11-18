@@ -1158,6 +1158,43 @@ const ApiClient = {
         return await this.request(`/cost-links/${linkId}`, { method: 'DELETE' });
     },
 
+    // ========== PREVENTIVI (Angebote zu geplanten Kosten) ==========
+
+    async getPreventiviForProject(projectId) {
+        return await this.request(`/cost-preventivi/project/${projectId}`);
+    },
+
+    async getPreventivi(costId) {
+        return await this.request(`/cost-preventivi/cost/${costId}`);
+    },
+
+    async createPreventivo(costId, data) {
+        return await this.request(`/cost-preventivi/cost/${costId}`, {
+            method: 'POST',
+            body: JSON.stringify(data),
+        });
+    },
+
+    async updatePreventivo(id, data) {
+        return await this.request(`/cost-preventivi/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify(data),
+        });
+    },
+
+    // Waehlen bzw. die Wahl aufheben. Beim Waehlen schreibt die API den
+    // Betrag als geplanten Betrag in die Kostenposition.
+    async setPreventivoGewaehlt(id, gewaehlt) {
+        return await this.request(`/cost-preventivi/${id}/gewaehlt`, {
+            method: 'PUT',
+            body: JSON.stringify({ gewaehlt: gewaehlt === true }),
+        });
+    },
+
+    async deletePreventivo(id) {
+        return await this.request(`/cost-preventivi/${id}`, { method: 'DELETE' });
+    },
+
     // ========== HEALTH CHECK ==========
 
     async healthCheck() {

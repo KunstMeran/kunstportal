@@ -1604,7 +1604,16 @@ const SupabaseDataAdapter = {
                         pdfExists: true,
                         status: firstInvoice.status,
                         notes: firstInvoice.notes,
-                        kostentyp: firstInvoice.kostentyp || '',
+                        // Der Kostentyp wird hier NICHT aus der Rechnung
+                        // uebernommen - er steht an der Buchung (kommt
+                        // ueber ...buchung). Bis zum 18.11.2026 stand
+                        // hier firstInvoice.kostentyp: geschrieben wurde
+                        // in die Buchung, angezeigt der Wert des PDFs,
+                        // die Auswahl "blieb nicht". Und weil ein PDF an
+                        // allen Zeilen derselben Rechnung haengt, konnte
+                        // eine aufgeteilte Rechnung nur einen Kostentyp
+                        // haben. Siehe
+                        // 20261118b_kostentyp-an-der-buchung.sql.
                         funding_source_id: firstInvoice.funding_source_id,
                         // NEU: Array mit allen verknüpften PDFs
                         linkedInvoices: matchingInvoices.map(inv => ({

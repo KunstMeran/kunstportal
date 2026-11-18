@@ -1549,6 +1549,10 @@ const App = {
             }
             this.currentProjectCostLinks = costLinks || [];
 
+            // Preventivi der geplanten Positionen - die Tabelle zeigt
+            // je Position, wie viele es gibt
+            await this.ladeProjektPreventivi(projectId);
+
             // Kosten-Tabelle befüllen (DATEV + manuelle IST + geplante Kosten)
             this.displayProjectCosts(kostenBuchungen, geplanteKosten, manuelleIstKosten);
 
@@ -2419,6 +2423,39 @@ const App = {
     allProjectCosts: [],
     selectedCostIds: new Set(),
 
+    /**
+     * Was in der Bewegungstabelle des Projekts in der Spalte
+     * "Verknuepft" steht.
+     *
+     * Bisher stand dort nur die Anzahl. Jetzt auch der Betrag:
+     *   geplante Position   "2 · 1.150,00 €"   Summe der zugeordneten Rechnungsteile
+     *   IST, ganz           "1 · 800,00 €"
+     *   IST, nur ein Teil   "1 · 300,00 € von 800,00 €"  - der Rest ist offen
+     *
+     * @param {Object} k Zeile der Bewegungstabelle
+     * @returns {{text: string, hinweis: string, teilweise: boolean}}
+     */
+    verknuepftAnzeige: function(k) {
+        const anzahl = k.verknuepftCount || 1;
+        const zugeordnet = this.costLinkRunde(k.verknuepftBetrag);
+        const betrag = parseFloat(k.betrag) || 0;
+        const wort = (schluessel, rueckfall) => this.plText(`costLinks.${schluessel}`, rueckfall);
+
+        // Nur die IST-Seite kann "teilweise" sein: dort ist der Betrag
+        // der Rechnung die Obergrenze dessen, was zugeordnet wird.
+        const offen = k.typ === 'Geplant' ? 0 : this.costLinkOffenerRest(betrag, zugeordnet);
+        const teilweise = Math.abs(offen) >= this.COST_LINK_CENT;
+
+        let text = `${anzahl} · ${this.formatCurrency(zugeordnet)}`;
+        let hinweis = `${wort('linkedAmount', 'Verknüpfter Betrag')}: ${this.formatCurrency(zugeordnet)}`;
+        if (teilweise) {
+            text += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)}`;
+            hinweis += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)} – ${wort('open', 'offen')}: ${this.formatCurrency(offen)}`;
+        }
+        hinweis += `. ${wort('showLinks', 'Klicken, um die Verknüpfungen anzuzeigen')}`;
+        return { text, hinweis, teilweise };
+    },
+
     displayProjectCosts(rechnungen, geplanteKosten = [], manuelleIstKosten = []) {
         const tbody = document.getElementById('fp-costs-table');
         if (!tbody) return;
@@ -2429,23 +2466,33 @@ const App = {
         const linkedDatevIds = new Set();
         const linkedActualIds = new Set();
 
-        // Zähle Verknüpfungen pro ID
+        // Zähle Verknüpfungen pro ID - und summiere, wie viel jeweils
+        // zugeordnet ist ("man sollte sehen, wie viel der Betrag des
+        // Verknuepften ist", 18.11.2026)
         const plannedLinkCounts = {};
         const datevLinkCounts = {};
         const actualLinkCounts = {};
+        const plannedLinkSums = {};
+        const datevLinkSums = {};
+        const actualLinkSums = {};
+        const addiere = (summen, id, betrag) => { summen[id] = (summen[id] || 0) + betrag; };
 
         costLinks.forEach(link => {
+            const betrag = this.costLinkLinkBetrag(link);
             if (link.planned_cost_id) {
                 linkedPlannedIds.add(String(link.planned_cost_id));
                 plannedLinkCounts[link.planned_cost_id] = (plannedLinkCounts[link.planned_cost_id] || 0) + 1;
+                addiere(plannedLinkSums, link.planned_cost_id, betrag);
             }
             if (link.datev_booking_id) {
                 linkedDatevIds.add(String(link.datev_booking_id));
                 datevLinkCounts[link.datev_booking_id] = (datevLinkCounts[link.datev_booking_id] || 0) + 1;
+                addiere(datevLinkSums, link.datev_booking_id, betrag);
             }
             if (link.actual_cost_id) {
                 linkedActualIds.add(String(link.actual_cost_id));
                 actualLinkCounts[link.actual_cost_id] = (actualLinkCounts[link.actual_cost_id] || 0) + 1;
+                addiere(actualLinkSums, link.actual_cost_id, betrag);
             }
         });
 
@@ -2481,6 +2528,7 @@ const App = {
                     invoiceId: r.invoiceId || null,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    verknuepftBetrag: datevLinkSums[r.id] || 0,
                     plCategory: r.plCategory || null,
                     created_by: r.created_by,
                     created_at: r.created_at,
@@ -2508,6 +2556,7 @@ const App = {
                     costId: k.id,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    verknuepftBetrag: actualLinkSums[k.id] || 0,
                     plCategory: k.plCategory || null,
                     created_by: k.created_by,
                     created_at: k.created_at,
@@ -2535,6 +2584,7 @@ const App = {
                     costId: k.id,
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
+                    verknuepftBetrag: plannedLinkSums[k.id] || 0,
                     plCategory: k.plCategory || null,
                     created_by: k.created_by,
                     created_at: k.created_at,
@@ -2874,6 +2924,9 @@ const App = {
                         <img src="assets/icons/05-move.svg" alt="Verschieben" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
             }
 
+            // Preventivi (Angebote) - nur bei geplanten Positionen
+            aktionen += this.preventiviKnopf(k);
+
             // Edit/Delete Buttons für manuelle Kosten (nicht DATEV)
             if (!k.isDatev && k.costId) {
                 if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
@@ -2889,12 +2942,12 @@ const App = {
             // Verknüpft-Badge (klickbar wenn verknüpft)
             let verknuepftBadge = '';
             if (k.verknuepft) {
-                const count = k.verknuepftCount || 1;
                 const costId = k.costId || k.rechnungId || k.id;
                 const costType = k.typ === 'Geplant' ? 'planned' : (k.isDatev ? 'datev' : 'actual');
-                verknuepftBadge = `<span class="badge" style="background: #e8f5e9; color: #2e7d32; cursor: pointer;"
-                    title="Klicken um Verknüpfungen anzuzeigen"
-                    onclick="event.stopPropagation(); App.showCostLinkDetails('${costId}', '${costType}')">${Icons.link || '🔗'} ${count}</span>`;
+                const anzeige = this.verknuepftAnzeige(k);
+                verknuepftBadge = `<span class="badge" style="background: ${anzeige.teilweise ? '#fff3e0' : '#e8f5e9'}; color: ${anzeige.teilweise ? '#e65100' : '#2e7d32'}; cursor: pointer; white-space: nowrap;"
+                    title="${escapeAttr(anzeige.hinweis)}"
+                    onclick="event.stopPropagation(); App.showCostLinkDetails('${costId}', '${costType}')">${Icons.link} ${escapeHtml(anzeige.text)}</span>`;
             } else {
                 verknuepftBadge = '<span style="color: #ccc;">-</span>';
             }
@@ -3186,12 +3239,13 @@ const App = {
                     // damit stand in der Datenbank ein Wert, den kein
                     // Dropdown und kein Filter kannte. Siehe
                     // database/migrations/20261026c_kostentyp-vereinheitlichen.sql
-                    if (cost.isDatev && cost.invoiceId) {
-                        // DATEV-Buchung mit Supabase-Invoice: Kostentyp in invoices-Tabelle speichern
-                        await DataManager.updateInvoiceKostentyp(cost.invoiceId, kostentypValue);
-                        updatedCount++;
-                    } else if (cost.isDatev && !cost.invoiceId) {
-                        // DATEV-Buchung ohne Invoice
+                    if (cost.isDatev) {
+                        // DATEV-Buchung: der Kostentyp steht an der
+                        // Buchung, ob ein PDF daran haengt oder nicht.
+                        // Mit PDF wurde er bis zum 18.11.2026 in die
+                        // Rechnung geschrieben - von dort las ihn nur
+                        // die Anzeige, das Dropdown in der
+                        // Bewegungsliste schrieb in die Buchung.
                         await DataManager.setKostentyp(cost.rechnungId || cost.id, kostentypValue);
                         updatedCount++;
                     } else if (!cost.isDatev && cost.costId) {
@@ -5096,7 +5150,56 @@ const App = {
         filteredPlanned: [],
         filteredIst: [],
         selectedPlannedIds: [],
-        selectedIstIds: []
+        selectedIstIds: [],
+        // Von Hand eingetragene Betraege je Paar "geplantId|istId"
+        zuordnung: {}
+    },
+
+    // Rundungsgrenze fuer Betragsvergleiche: ein halber Cent, wie in
+    // api/routes/cost-links.js
+    COST_LINK_CENT: 0.005,
+
+    /** Auf Cent runden - sonst steht nach 800 - 300,10 ein 499,9 im Feld. */
+    costLinkRunde: function(betrag) {
+        return Math.round((Number(betrag) || 0) * 100) / 100;
+    },
+
+    /** Betrag einer Position im Verknuepfen-Dialog (DATEV: betrag, Kosten: amount). */
+    costLinkBetrag: function(c) {
+        const roh = c.betrag !== undefined && c.betrag !== null ? c.betrag : c.amount;
+        return parseFloat(roh) || 0;
+    },
+
+    /**
+     * Betrag einer bestehenden Verknuepfung.
+     *
+     * cost_links.amount ist der Teil der IST-Position, der zugeordnet
+     * wurde. Aeltere Zeilen ohne Betrag gelten als Verknuepfung ueber
+     * den ganzen Betrag der IST-Position.
+     */
+    costLinkLinkBetrag: function(link) {
+        const roh = link.amount !== null && link.amount !== undefined
+            ? link.amount
+            : (link.datev_amount !== null && link.datev_amount !== undefined ? link.datev_amount : link.actual_amount);
+        return parseFloat(roh) || 0;
+    },
+
+    /**
+     * Wie viel einer IST-Position ist noch nicht verknuepft?
+     *
+     * Dieselbe Rechnung wie in api/routes/cost-links.js (offenerRest):
+     * mit dem Vorzeichen der Position - eine Gutschrift hat einen
+     * negativen Rest -, und nie ueber null hinaus.
+     *
+     * @param {number} betrag Betrag der IST-Position
+     * @param {number} verknuepft Summe der bestehenden Verknuepfungen
+     * @returns {number}
+     */
+    costLinkOffenerRest: function(betrag, verknuepft) {
+        const gesamt = Number(betrag) || 0;
+        const vorzeichen = gesamt < 0 ? -1 : 1;
+        const rest = vorzeichen * (gesamt - (Number(verknuepft) || 0));
+        return rest > this.COST_LINK_CENT ? this.costLinkRunde(vorzeichen * rest) : 0;
     },
 
     openCostLinkModal: async function(projectId) {
@@ -5104,6 +5207,7 @@ const App = {
         this.costLinkState.projectId = projectId || this.currentProjectId;
         this.costLinkState.selectedPlannedIds = [];
         this.costLinkState.selectedIstIds = [];
+        this.costLinkState.zuordnung = {};
 
         // Filter zurücksetzen
         const searchInput = document.getElementById('cost-link-search');
@@ -5133,7 +5237,8 @@ const App = {
             filteredPlanned: [],
             filteredIst: [],
             selectedPlannedIds: [],
-            selectedIstIds: []
+            selectedIstIds: [],
+            zuordnung: {}
         };
     },
 
@@ -5156,23 +5261,48 @@ const App = {
             this.filterCostLinkLists();
         } catch (error) {
             console.error('Fehler beim Laden der Kosten:', error);
-            this.showToast('Fehler beim Laden', 'error');
+            this.showToast('error', 'Fehler beim Laden', this.plText('costLinks.loadFailed', 'Die Kosten konnten nicht geladen werden.'));
         }
     },
 
+    /**
+     * Rechnet fuer beide Seiten aus, was schon verknuepft ist.
+     *
+     * Geplante Position: "verknuepft", sobald eine Verknuepfung
+     * besteht (wie bisher), dazu die Summe der zugeordneten Betraege.
+     *
+     * IST-Position: seit dem 18.11.2026 nach Betrag. Erst wenn der
+     * ganze Betrag zugeordnet ist, gilt sie als verknuepft. Ist nur ein
+     * Teil zugeordnet, bleibt sie mit ihrem offenen Rest in der Liste
+     * der nicht verknuepften - gewuenscht: "davon nur einen Teil
+     * hinzufuegen, dann soll der Rest, der offen ist, noch als offen
+     * erscheinen".
+     */
     markLinkedItems: function() {
-        // Geplante IDs die bereits verknüpft sind
-        const linkedPlannedIds = new Set(this.costLinkState.existingLinks.map(l => l.planned_cost_id));
-        // IST IDs die bereits verknüpft sind
-        const linkedIstIds = new Set(this.costLinkState.existingLinks.map(l => l.datev_booking_id || l.actual_cost_id));
+        const links = this.costLinkState.existingLinks;
 
         this.costLinkState.plannedCosts.forEach(c => {
-            c.isLinked = linkedPlannedIds.has(c.id);
-            c.linkCount = this.costLinkState.existingLinks.filter(l => l.planned_cost_id === c.id).length;
+            const eigene = links.filter(l => String(l.planned_cost_id) === String(c.id));
+            c.linkCount = eigene.length;
+            c.isLinked = eigene.length > 0;
+            c.verknuepftBetrag = this.costLinkRunde(
+                eigene.reduce((summe, l) => summe + this.costLinkLinkBetrag(l), 0));
         });
 
         this.costLinkState.istCosts.forEach(c => {
-            c.isLinked = linkedIstIds.has(c.id);
+            const eigene = links.filter(l => String(l.datev_booking_id || l.actual_cost_id) === String(c.id));
+            const betrag = this.costLinkBetrag(c);
+            // Ohne Betrag gilt die Verknuepfung ueber den ganzen Betrag
+            const verknuepft = eigene.reduce((summe, l) => summe
+                + (l.amount === null || l.amount === undefined ? betrag : (parseFloat(l.amount) || 0)), 0);
+
+            c.linkCount = eigene.length;
+            c.verknuepftBetrag = this.costLinkRunde(verknuepft);
+            c.offenBetrag = this.costLinkOffenerRest(betrag, verknuepft);
+            c.hatVerknuepfung = eigene.length > 0;
+            // isLinked heisst hier: vollstaendig zugeordnet
+            c.isLinked = c.hatVerknuepfung && Math.abs(c.offenBetrag) < this.COST_LINK_CENT;
+            c.isTeilweise = c.hatVerknuepfung && !c.isLinked;
         });
     },
 
@@ -5191,10 +5321,12 @@ const App = {
             return true;
         });
 
-        // IST Kosten filtern
+        // IST Kosten filtern. Eine teilweise verknuepfte Position hat
+        // noch einen offenen Rest UND schon eine Verknuepfung - sie
+        // steht deshalb in beiden Filtern.
         this.costLinkState.filteredIst = this.costLinkState.istCosts.filter(c => {
             if (filter === 'unlinked' && c.isLinked) return false;
-            if (filter === 'linked' && !c.isLinked) return false;
+            if (filter === 'linked' && !c.hatVerknuepfung) return false;
             if (search) {
                 const searchStr = `${c.beschreibung || c.description || ''} ${c.fornitore_name || ''}`.toLowerCase();
                 if (!searchStr.includes(search)) return false;
@@ -5206,6 +5338,10 @@ const App = {
     },
 
     renderCostLinkLists: function() {
+        const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+        const marke = (inhalt, farbe) =>
+            `<span style="background: ${farbe}; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${inhalt}</span>`;
+
         // Geplante Kosten rendern (links)
         const plannedContainer = document.getElementById('cost-link-planned-list');
         if (this.costLinkState.filteredPlanned.length === 0) {
@@ -5213,13 +5349,15 @@ const App = {
         } else {
             plannedContainer.innerHTML = this.costLinkState.filteredPlanned.map(c => {
                 const isSelected = this.costLinkState.selectedPlannedIds.includes(c.id);
-                const linkedBadge = c.isLinked
-                    ? `<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${c.linkCount} verknüpft</span>`
-                    : '';
+                const linkedBadge = c.isLinked ? marke(`${c.linkCount} ${text('linked', 'verknüpft')}`, '#27ae60') : '';
                 const selectedStyle = isSelected ? 'background: #fff3e0; border-left: 3px solid #f39c12;' : '';
                 const selectionIndex = this.costLinkState.selectedPlannedIds.indexOf(c.id);
                 const selectionBadge = isSelected
                     ? `<span style="background: #f39c12; color: white; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${selectionIndex + 1}</span>`
+                    : '';
+                // Wie viel ist dieser Position schon zugeordnet?
+                const betraege = c.isLinked
+                    ? `<div style="font-size: 0.75rem; color: #2e7d32; margin-top: 2px;">${text('linked', 'verknüpft')}: ${App.formatCurrency(c.verknuepftBetrag)}</div>`
                     : '';
 
                 return `
@@ -5229,8 +5367,9 @@ const App = {
                             <div style="flex: 1;">
                                 <strong>${escapeHtml(c.description || '-')}</strong>${selectionBadge}${linkedBadge}
                                 <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                    ${c.category || '-'} | ${App.formatCurrency(c.amount)}
+                                    ${escapeHtml(c.category || '-')} | ${App.formatCurrency(c.amount)}
                                 </div>
+                                ${betraege}
                             </div>
                         </div>
                     </div>
@@ -5248,12 +5387,20 @@ const App = {
                 const id = String(c.id);
                 const isSelected = this.costLinkState.selectedIstIds.includes(id);
                 const linkedBadge = c.isLinked
-                    ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">verknüpft</span>'
-                    : '';
+                    ? marke(text('linked', 'verknüpft'), '#27ae60')
+                    : (c.isTeilweise ? marke(text('partly', 'teilweise'), '#e67e22') : '');
                 const selectedStyle = isSelected ? 'background: #e8f5e9; border-left: 3px solid #27ae60;' : '';
                 const selectionIndex = this.costLinkState.selectedIstIds.indexOf(id);
                 const selectionBadge = isSelected
                     ? `<span style="background: #27ae60; color: white; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${selectionIndex + 1}</span>`
+                    : '';
+                // Teilweise verknuepft: was schon zugeordnet ist und
+                // was noch offen ist
+                const betraege = c.isTeilweise
+                    ? `<div style="font-size: 0.75rem; margin-top: 2px;">
+                           <span style="color: #2e7d32;">${text('linked', 'verknüpft')}: ${App.formatCurrency(c.verknuepftBetrag)}</span>
+                           <span style="color: #e65100; font-weight: 600; margin-left: 0.5rem;">${text('open', 'offen')}: ${App.formatCurrency(c.offenBetrag)}</span>
+                       </div>`
                     : '';
 
                 return `
@@ -5263,8 +5410,9 @@ const App = {
                             <div style="flex: 1;">
                                 <strong>${escapeHtml(c.beschreibung || c.description || '-')}</strong>${selectionBadge}${linkedBadge}
                                 <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
-                                    ${App.formatDate(c.datum || c.date)} | ${c.fornitore_name || '-'} | ${App.formatCurrency(c.betrag || c.amount)}
+                                    ${App.formatDate(c.datum || c.date)} | ${escapeHtml(c.fornitore_name || '-')} | ${App.formatCurrency(this.costLinkBetrag(c))}
                                 </div>
+                                ${betraege}
                             </div>
                         </div>
                     </div>
@@ -5274,16 +5422,15 @@ const App = {
         document.getElementById('cost-link-ist-count').textContent = `(${this.costLinkState.filteredIst.length})`;
     },
 
+    // Bis zum 18.11.2026 liessen sich je Seite hoechstens 10 Positionen
+    // waehlen ("man soll mehr als 10 Bewegungen verknuepfen koennen").
+    // Die Grenze ist weg; die Betraege begrenzen jetzt, was sinnvoll ist.
     selectPlannedCost: function(costId) {
         const index = this.costLinkState.selectedPlannedIds.indexOf(costId);
         if (index > -1) {
             this.costLinkState.selectedPlannedIds.splice(index, 1);
         } else {
-            if (this.costLinkState.selectedPlannedIds.length < 10) {
-                this.costLinkState.selectedPlannedIds.push(costId);
-            } else {
-                this.showToast('Maximum 10 Auswahl möglich', 'warning');
-            }
+            this.costLinkState.selectedPlannedIds.push(costId);
         }
         this.renderCostLinkLists();
         this.updateCostLinkPreview();
@@ -5295,74 +5442,261 @@ const App = {
         if (index > -1) {
             this.costLinkState.selectedIstIds.splice(index, 1);
         } else {
-            if (this.costLinkState.selectedIstIds.length < 10) {
-                this.costLinkState.selectedIstIds.push(id);
-            } else {
-                this.showToast('Maximum 10 Auswahl möglich', 'warning');
-            }
+            this.costLinkState.selectedIstIds.push(id);
         }
         this.renderCostLinkLists();
         this.updateCostLinkPreview();
     },
 
-    updateCostLinkPreview: function() {
-        const preview = document.getElementById('cost-link-preview');
-
-        if (this.costLinkState.selectedPlannedIds.length > 0 && this.costLinkState.selectedIstIds.length > 0) {
-            // Ausgewählte Items holen
-            const selectedPlanned = this.costLinkState.selectedPlannedIds
+    /** Die gewaehlten Positionen beider Seiten, in der Reihenfolge der Auswahl. */
+    costLinkAuswahl: function() {
+        return {
+            geplante: this.costLinkState.selectedPlannedIds
                 .map(id => this.costLinkState.plannedCosts.find(c => c.id === id))
-                .filter(Boolean);
-            const selectedIst = this.costLinkState.selectedIstIds
+                .filter(Boolean),
+            istPositionen: this.costLinkState.selectedIstIds
                 .map(id => this.costLinkState.istCosts.find(c => String(c.id) === id))
-                .filter(Boolean);
-
-            // Preview-Text erstellen
-            const plannedText = selectedPlanned.length === 1
-                ? `${selectedPlanned[0].description} (${this.formatCurrency(selectedPlanned[0].amount)})`
-                : `${selectedPlanned.length} Positionen (${this.formatCurrency(selectedPlanned.reduce((s, c) => s + (parseFloat(c.amount) || 0), 0))})`;
-
-            const istText = selectedIst.length === 1
-                ? `${selectedIst[0].beschreibung || selectedIst[0].description} (${this.formatCurrency(selectedIst[0].betrag || selectedIst[0].amount)})`
-                : `${selectedIst.length} Positionen (${this.formatCurrency(selectedIst.reduce((s, c) => s + (parseFloat(c.betrag) || parseFloat(c.amount) || 0), 0))})`;
-
-            document.getElementById('cost-link-preview-planned').textContent = plannedText;
-            document.getElementById('cost-link-preview-ist').textContent = istText;
-            preview.style.display = 'block';
-        } else {
-            preview.style.display = 'none';
-        }
+                .filter(Boolean)
+        };
     },
 
-    confirmCostLinks: async function() {
-        if (this.costLinkState.selectedPlannedIds.length === 0 || this.costLinkState.selectedIstIds.length === 0) {
-            this.showToast('Bitte mindestens eine Position auf jeder Seite auswählen', 'warning');
+    /**
+     * Vorschlag, wie die gewaehlten IST-Positionen auf die gewaehlten
+     * geplanten Positionen verteilt werden - eine Zeile je Paar.
+     *
+     * Verteilt wird der OFFENE Rest jeder IST-Position, in der
+     * Reihenfolge der Auswahl:
+     *
+     *   - Eine geplante Position: sie bekommt den ganzen offenen Rest.
+     *     Das ist das bisherige Verhalten; wer nur einen Teil zuordnen
+     *     will, traegt ihn ein.
+     *   - Mehrere geplante Positionen: jede bekommt hoechstens, was bei
+     *     ihr noch nicht gedeckt ist; was dann von der Rechnung uebrig
+     *     ist, geht an die letzte. Eine Rechnung ueber 800 fuer zwei
+     *     geplante Positionen zu 300 und 500 ergibt 300 und 500.
+     *   - Eine Gutschrift (negativ) geht ganz an die letzte geplante
+     *     Position.
+     *
+     * Bis zum 18.11.2026 bekam JEDES Paar den ganzen Betrag der
+     * Rechnung: eine Rechnung, mit zwei geplanten Positionen
+     * verknuepft, zaehlte doppelt.
+     *
+     * @returns {Array<{plannedId: string, istId: string, betrag: number}>}
+     */
+    costLinkVorschlag: function(geplante, istPositionen) {
+        // Was bei jeder geplanten Position noch nicht gedeckt ist
+        const frei = new Map(geplante.map(p => [
+            String(p.id),
+            Math.max((parseFloat(p.amount) || 0) - (p.verknuepftBetrag || 0), 0)
+        ]));
+
+        const zeilen = [];
+        istPositionen.forEach(ist => {
+            let rest = ist.offenBetrag !== undefined
+                ? ist.offenBetrag
+                : this.costLinkBetrag(ist);
+
+            geplante.forEach((p, i) => {
+                const letzte = i === geplante.length - 1;
+                let teil;
+                if (letzte) {
+                    teil = rest;
+                } else if (rest > 0) {
+                    teil = Math.min(rest, frei.get(String(p.id)));
+                } else {
+                    teil = 0;
+                }
+                teil = this.costLinkRunde(teil);
+                zeilen.push({ plannedId: String(p.id), istId: String(ist.id), betrag: teil });
+                rest = this.costLinkRunde(rest - teil);
+                if (teil > 0) frei.set(String(p.id), Math.max(frei.get(String(p.id)) - teil, 0));
+            });
+        });
+        return zeilen;
+    },
+
+    /**
+     * Die Zuordnung, wie sie gespeichert wuerde: der Vorschlag, wo
+     * nichts eingetragen ist, sonst der von Hand eingetragene Betrag.
+     */
+    costLinkZuordnung: function() {
+        const { geplante, istPositionen } = this.costLinkAuswahl();
+        return this.costLinkVorschlag(geplante, istPositionen).map(zeile => {
+            const schluessel = `${zeile.plannedId}|${zeile.istId}`;
+            const vonHand = this.costLinkState.zuordnung[schluessel];
+            if (vonHand === undefined) return { ...zeile, schluessel };
+            const zahl = parseFloat(String(vonHand).replace(',', '.'));
+            return { ...zeile, schluessel, betrag: Number.isFinite(zahl) ? this.costLinkRunde(zahl) : 0 };
+        });
+    },
+
+    /**
+     * Was bliebe je IST-Position nach dieser Zuordnung offen?
+     * Negativ (bei einer Gutschrift: positiv) heisst: zu viel zugeordnet.
+     *
+     * @returns {Array<{ist: Object, zugeordnet: number, rest: number, zuViel: boolean}>}
+     */
+    costLinkReste: function(zuordnung) {
+        const { istPositionen } = this.costLinkAuswahl();
+        return istPositionen.map(ist => {
+            const offen = ist.offenBetrag !== undefined ? ist.offenBetrag : this.costLinkBetrag(ist);
+            const vorzeichen = this.costLinkBetrag(ist) < 0 ? -1 : 1;
+            const zugeordnet = this.costLinkRunde(zuordnung
+                .filter(z => z.istId === String(ist.id))
+                .reduce((summe, z) => summe + z.betrag, 0));
+            const rest = this.costLinkRunde(offen - zugeordnet);
+            return {
+                ist, zugeordnet, rest,
+                zuViel: vorzeichen * rest < -this.COST_LINK_CENT,
+                // Betrag mit falschem Vorzeichen - bei einer Rechnung negativ
+                falschesVorzeichen: zuordnung.some(z =>
+                    z.istId === String(ist.id) && vorzeichen * z.betrag < -this.COST_LINK_CENT)
+            };
+        });
+    },
+
+    updateCostLinkPreview: function() {
+        const preview = document.getElementById('cost-link-preview');
+        const { geplante, istPositionen } = this.costLinkAuswahl();
+
+        // Eingetragene Betraege zu Paaren, die nicht mehr gewaehlt sind, verwerfen
+        const gueltig = new Set();
+        geplante.forEach(p => istPositionen.forEach(i => gueltig.add(`${p.id}|${i.id}`)));
+        Object.keys(this.costLinkState.zuordnung).forEach(schluessel => {
+            if (!gueltig.has(schluessel)) delete this.costLinkState.zuordnung[schluessel];
+        });
+
+        if (geplante.length === 0 || istPositionen.length === 0) {
+            preview.style.display = 'none';
             return;
         }
 
-        // Alle Link-Kombinationen erstellen
-        const links = [];
-        for (const plannedId of this.costLinkState.selectedPlannedIds) {
-            for (const istId of this.costLinkState.selectedIstIds) {
-                const ist = this.costLinkState.istCosts.find(c => String(c.id) === istId);
-                if (ist) {
-                    links.push({
-                        planned_cost_id: plannedId,
-                        datev_booking_id: ist.id,
-                        actual_cost_id: null,
-                        amount: parseFloat(ist.betrag || ist.amount) || 0
-                    });
-                }
+        const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+        const zuordnung = this.costLinkZuordnung();
+
+        // Eine Gruppe je IST-Position: darunter die geplanten
+        // Positionen mit dem Betrag, der ihnen zugeordnet wird.
+        const gruppen = istPositionen.map(ist => {
+            const istId = String(ist.id);
+            const zeilen = zuordnung.filter(z => z.istId === istId).map(z => {
+                const p = geplante.find(g => String(g.id) === z.plannedId);
+                return `
+                    <div style="display: grid; grid-template-columns: 1fr 140px; gap: 0.75rem; align-items: center; padding: 0.25rem 0;">
+                        <div style="font-size: 0.85rem;">
+                            <span style="color: #b26a00;">${text('planned', 'Geplant')}:</span>
+                            ${escapeHtml(p.description || '-')}
+                            <span style="color: #666;">(${App.formatCurrency(p.amount)})</span>
+                        </div>
+                        <input type="number" step="0.01" class="form-control"
+                               style="text-align: right; padding: 0.25rem 0.5rem;"
+                               aria-label="${text('amount', 'Betrag')}"
+                               value="${z.betrag.toFixed(2)}"
+                               oninput="App.costLinkBetragGeaendert('${z.schluessel}', this.value)">
+                    </div>`;
+            }).join('');
+
+            return `
+                <div style="padding: 0.5rem 0; border-top: 1px solid #c8e6c9;">
+                    <div style="display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; margin-bottom: 0.25rem;">
+                        <div>
+                            <strong style="color: #2e7d32;">${text('actual', 'IST')}:</strong>
+                            ${escapeHtml(ist.beschreibung || ist.description || '-')}
+                            <span style="color: #666;">| ${escapeHtml(ist.fornitore_name || '-')} | ${App.formatCurrency(this.costLinkBetrag(ist))}</span>
+                        </div>
+                        <div id="cost-link-rest-${istId}" style="white-space: nowrap;"></div>
+                    </div>
+                    ${zeilen}
+                </div>`;
+        }).join('');
+
+        document.getElementById('cost-link-zuordnung').innerHTML = gruppen;
+        preview.style.display = 'block';
+        this.aktualisiereCostLinkReste();
+    },
+
+    /**
+     * Ein Betrag in der Zuordnung wurde geaendert. Die Felder werden
+     * dabei nicht neu aufgebaut - sonst verloere das Feld, in dem man
+     * gerade tippt, den Fokus.
+     */
+    costLinkBetragGeaendert: function(schluessel, wert) {
+        this.costLinkState.zuordnung[schluessel] = wert;
+        this.aktualisiereCostLinkReste();
+    },
+
+    /**
+     * Schreibt neben jede IST-Position, was nach dieser Zuordnung
+     * offen bleibt, und sperrt den Knopf, solange zu viel zugeordnet ist.
+     */
+    aktualisiereCostLinkReste: function() {
+        const reste = this.costLinkReste(this.costLinkZuordnung());
+        const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+
+        reste.forEach(r => {
+            const el = document.getElementById(`cost-link-rest-${r.ist.id}`);
+            if (!el) return;
+            if (r.falschesVorzeichen) {
+                el.innerHTML = `<span style="color: #c62828; font-weight: 600;">${text('invalidAmount', 'Betrag ungültig')}</span>`;
+            } else if (r.zuViel) {
+                el.innerHTML = `<span style="color: #c62828; font-weight: 600;">${text('overAssigned', 'zu viel zugeordnet')}: ${App.formatCurrency(Math.abs(r.rest))}</span>`;
+            } else if (Math.abs(r.rest) < this.COST_LINK_CENT) {
+                el.innerHTML = `<span style="color: #2e7d32;">${text('fullyAssigned', 'ganz zugeordnet')}</span>`;
+            } else {
+                el.innerHTML = `<span style="color: #e65100; font-weight: 600;">${text('restOpen', 'Rest offen')}: ${App.formatCurrency(r.rest)}</span>`;
             }
+        });
+
+        const knopf = document.getElementById('cost-link-confirm');
+        if (knopf) knopf.disabled = reste.some(r => r.zuViel || r.falschesVorzeichen);
+    },
+
+    confirmCostLinks: async function() {
+        const { geplante, istPositionen } = this.costLinkAuswahl();
+        if (geplante.length === 0 || istPositionen.length === 0) {
+            this.showToast('warning', this.plText('costLinks.selectBothTitle', 'Auswahl fehlt'),
+                this.plText('costLinks.selectBoth', 'Bitte mindestens eine Position auf jeder Seite auswählen.'));
+            return;
+        }
+
+        const zuordnung = this.costLinkZuordnung();
+
+        // Zu viel zugeordnet? Der Knopf ist dann gesperrt - hier noch
+        // einmal, falls er auf anderem Weg ausgeloest wird.
+        const zuViel = this.costLinkReste(zuordnung).find(r => r.zuViel || r.falschesVorzeichen);
+        if (zuViel) {
+            this.showToast('error', this.plText('costLinks.tooMuchTitle', 'Zu viel zugeordnet'),
+                `${zuViel.ist.beschreibung || zuViel.ist.description || ''}: `
+                + this.plText('costLinks.tooMuch', 'Es ist mehr zugeordnet, als bei dieser Position offen ist.'));
+            return;
+        }
+
+        // Paare ohne Betrag werden nicht angelegt
+        const links = zuordnung
+            .filter(z => Math.abs(z.betrag) >= this.COST_LINK_CENT)
+            .map(z => ({
+                planned_cost_id: z.plannedId,
+                datev_booking_id: z.istId,
+                actual_cost_id: null,
+                amount: z.betrag
+            }));
+
+        if (links.length === 0) {
+            this.showToast('warning', this.plText('costLinks.noAmountTitle', 'Kein Betrag'),
+                this.plText('costLinks.noAmount', 'Es ist kein Betrag eingetragen, der verknüpft werden könnte.'));
+            return;
         }
 
         try {
             await DataManager.createBulkCostLinks(links);
-            this.showToast(`${links.length} Verknüpfung(en) erstellt`, 'success');
+            const summe = links.reduce((s, l) => s + l.amount, 0);
+            this.showToast('success', this.plText('costLinks.createdTitle', 'Verknüpft'),
+                `${links.length} × · ${this.formatCurrency(summe)}`);
 
             // Auswahl zurücksetzen und Modal-Daten neu laden
             this.costLinkState.selectedPlannedIds = [];
             this.costLinkState.selectedIstIds = [];
+            this.costLinkState.zuordnung = {};
+            document.getElementById('cost-link-preview').style.display = 'none';
             await this.loadCostLinkData();
 
             // Projektdetails auch neu laden um Verknüpfungs-Spalte zu aktualisieren
@@ -5372,7 +5706,10 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Erstellen der Verknüpfungen:', error);
-            this.showToast('Fehler beim Verknüpfen', 'error');
+            // Die Meldung der API sagt, woran es liegt - z. B. wenn
+            // inzwischen jemand anderes denselben Rest vergeben hat
+            this.showToast('error', this.plText('costLinks.failedTitle', 'Nicht verknüpft'),
+                (error && error.message) || this.plText('costLinks.failed', 'Die Verknüpfung konnte nicht gespeichert werden.'));
         }
     },
 
@@ -5393,9 +5730,13 @@ const App = {
         }
 
         if (relevantLinks.length === 0) {
-            this.showToast('Keine Verknüpfungen gefunden', 'info');
+            this.showToast('info', this.plText('costLinks.noneFound', 'Keine Verknüpfungen gefunden'));
             return;
         }
+
+        const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+        // Summe der zugeordneten Betraege - steht im Kopf des Popups
+        const summeVerknuepft = relevantLinks.reduce((s, l) => s + this.costLinkLinkBetrag(l), 0);
 
         // Popup-Inhalt erstellen
         let linksHtml = relevantLinks.map(link => {
@@ -5405,6 +5746,9 @@ const App = {
             const istAmount = link.datev_amount || link.actual_amount;
             const istAmountStr = istAmount ? this.formatCurrency(istAmount) : '-';
             const istDate = link.datev_date ? this.formatDate(link.datev_date) : '';
+            // Der zugeordnete Teil - kann kleiner sein als die Rechnung
+            const zugeordnet = this.costLinkLinkBetrag(link);
+            const nurTeil = istAmount && Math.abs(zugeordnet - parseFloat(istAmount)) >= this.COST_LINK_CENT;
 
             return `
                 <div style="padding: 0.75rem; border: 1px solid #e0e0e0; border-radius: 6px; margin-bottom: 0.5rem; background: #fafafa;">
@@ -5421,6 +5765,10 @@ const App = {
                                 <span style="color: #666; margin-left: 0.5rem;">(${istAmountStr})</span>
                                 ${istDate ? `<span style="color: #999; margin-left: 0.5rem; font-size: 0.85rem;">${istDate}</span>` : ''}
                             </div>
+                            <div style="margin-top: 0.5rem; font-weight: 600; color: ${nurTeil ? '#e65100' : '#2e7d32'};">
+                                ${text('linkedAmount', 'Verknüpfter Betrag')}: ${this.formatCurrency(zugeordnet)}${nurTeil
+                                    ? ` <span style="font-weight: normal; color: #666;">${text('of', 'von')} ${istAmountStr}</span>` : ''}
+                            </div>
                         </div>
                         <button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
                             onclick="App.deleteCostLinkById('${link.id}')" title="Verknüpfung löschen">
@@ -5436,7 +5784,7 @@ const App = {
             <div id="cost-link-details-modal" style="position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 10000; display: flex; align-items: center; justify-content: center;">
                 <div style="background: white; border-radius: 8px; max-width: 600px; width: 90%; max-height: 80vh; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.3);">
                     <div style="padding: 1rem; border-bottom: 1px solid #e0e0e0; display: flex; justify-content: space-between; align-items: center;">
-                        <h3 style="margin: 0; font-size: 1.1rem;">Verknüpfungen (${relevantLinks.length})</h3>
+                        <h3 style="margin: 0; font-size: 1.1rem;">Verknüpfungen (${relevantLinks.length}) · ${this.formatCurrency(summeVerknuepft)}</h3>
                         <button onclick="App.closeCostLinkDetailsModal()" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: #666;">&times;</button>
                     </div>
                     <div style="padding: 1rem; overflow-y: auto; max-height: calc(80vh - 60px);">
@@ -5513,7 +5861,7 @@ const App = {
 
         try {
             await DataManager.deleteCostLink(linkId);
-            this.showToast('Verknüpfung gelöscht', 'success');
+            this.showToast('success', this.plText('costLinks.deleted', 'Verknüpfung gelöscht'));
 
             // Details-Modal schließen
             this.closeCostLinkDetailsModal();
@@ -5524,7 +5872,357 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Löschen der Verknüpfung:', error);
-            this.showToast('Fehler beim Löschen', 'error');
+            this.showToast('error', this.plText('costLinks.deleteFailed', 'Verknüpfung nicht gelöscht'),
+                (error && error.message) || '');
+        }
+    },
+
+    // ==========================================
+    // PREVENTIVI (Angebote zu geplanten Kosten)
+    // ==========================================
+    //
+    // Gewuenscht am 18.11.2026: zu einer geplanten Kostenposition
+    // beliebig viele Preventivi mit Preis, Beschreibung und Anhang.
+    // Eines laesst sich als das gewaehlte kennzeichnen - sein Betrag
+    // wird der geplante Betrag der Position. Mit der Rechnung verknuepft
+    // wird wie bisher die Position ("Verknuepfen").
+    // Tabelle: 20261118c_preventivi.sql, API: api/routes/cost-preventivi.js
+
+    // Preventivi des geoeffneten Projekts: costId -> Liste
+    currentProjectPreventivi: {},
+
+    /** Zeile der API in die Form der Oberflaeche bringen. */
+    normalizePreventivo: function(p) {
+        return {
+            id: p.id,
+            costId: p.cost_id,
+            bezeichnung: p.bezeichnung || '',
+            betrag: parseFloat(p.betrag) || 0,
+            beschreibung: p.beschreibung || '',
+            filePath: p.file_path || null,
+            gewaehlt: p.gewaehlt === true
+        };
+    },
+
+    /** Text aus dem Abschnitt "preventivi" der Sprachdateien. */
+    preventiviText: function(schluessel, rueckfall) {
+        return this.plText(`preventivi.${schluessel}`, rueckfall);
+    },
+
+    /**
+     * Laedt die Preventivi aller geplanten Positionen des Projekts -
+     * die Bewegungstabelle zeigt je Position, wie viele es gibt.
+     *
+     * Ein Fehler laesst die Tabelle ohne Preventivi stehen statt sie
+     * leer zu lassen: solange die Migration noch nicht eingespielt oder
+     * die API nicht neu gestartet ist, gibt es die Route nicht.
+     */
+    ladeProjektPreventivi: async function(projectId) {
+        const jePosition = {};
+        try {
+            const zeilen = await ApiClient.getPreventiviForProject(projectId);
+            (zeilen || []).forEach(zeile => {
+                const p = this.normalizePreventivo(zeile);
+                if (!jePosition[p.costId]) jePosition[p.costId] = [];
+                jePosition[p.costId].push(p);
+            });
+        } catch (error) {
+            console.warn('Preventivi des Projekts nicht ladbar:', error);
+        }
+        this.currentProjectPreventivi = jePosition;
+    },
+
+    /**
+     * Knopf in der Bewegungstabelle, nur bei geplanten Positionen:
+     * Symbol und Anzahl, gruen, sobald eines gewaehlt ist.
+     *
+     * Aktionsknoepfe in Tabellen sind ausgefuellt, mit weisser Schrift
+     * und weissem Symbol (style.css, "table .btn-outline.btn-sm").
+     * Deshalb ein volles Gruen und kein helles: darauf waeren Zahl und
+     * Symbol nicht zu lesen.
+     */
+    preventiviKnopf: function(k) {
+        if (k.typ !== 'Geplant' || !k.costId) return '';
+        const liste = (this.currentProjectPreventivi || {})[k.costId] || [];
+        const gewaehlt = liste.find(p => p.gewaehlt);
+        let titel = this.preventiviText('buttonTitle', 'Preventivi (Angebote) zu dieser Position');
+        if (gewaehlt) {
+            titel += ` – ${this.preventiviText('chosen', 'Gewählt')}: ${gewaehlt.bezeichnung} (${this.formatCurrency(gewaehlt.betrag)})`;
+        }
+        const farbe = gewaehlt ? 'background: #2e7d32; border-color: #2e7d32; color: #fff;' : '';
+        return `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; white-space: nowrap; ${farbe}"
+                    onclick="App.showPreventivi('${k.costId}')" title="${escapeAttr(titel)}">${Icons.document} ${liste.length}</button>`;
+    },
+
+    /** Die geplante Position zu einer costId, aus der Bewegungstabelle. */
+    preventiviPosition: function(costId) {
+        return (this.allProjectCosts || []).find(k => String(k.costId) === String(costId)) || null;
+    },
+
+    showPreventivi: async function(costId) {
+        document.getElementById('preventivi-cost-id').value = costId;
+        this.resetPreventivoForm();
+        this.renderPreventiviModal(costId);
+        this.showModal('preventivi-modal');
+        await this.refreshPreventivi(costId);
+    },
+
+    /** Liest die Preventivi der Position neu und zeichnet das Popup. */
+    refreshPreventivi: async function(costId) {
+        try {
+            const zeilen = await ApiClient.getPreventivi(costId);
+            if (!this.currentProjectPreventivi) this.currentProjectPreventivi = {};
+            this.currentProjectPreventivi[costId] = (zeilen || []).map(z => this.normalizePreventivo(z));
+        } catch (error) {
+            console.error('Fehler beim Laden der Preventivi:', error);
+            this.showToast('error', this.preventiviText('errorTitle', 'Fehler'),
+                `${this.preventiviText('loadFailed', 'Preventivi konnten nicht geladen werden.')} ${error.message || ''}`);
+        }
+        this.renderPreventiviModal(costId);
+    },
+
+    renderPreventiviModal: function(costId) {
+        const t = (schluessel, rueckfall) => escapeHtml(this.preventiviText(schluessel, rueckfall));
+        const position = this.preventiviPosition(costId);
+        const liste = (this.currentProjectPreventivi || {})[costId] || [];
+        const gewaehlt = liste.find(p => p.gewaehlt);
+
+        const titel = document.getElementById('preventivi-modal-title');
+        if (titel) {
+            titel.textContent = this.preventiviText('title', 'Preventivi')
+                + (position ? `: ${position.beschreibung}` : '');
+        }
+
+        // Kopfzeile: geplanter Betrag, Anzahl, guenstigstes, gewaehltes
+        const kopf = document.getElementById('preventivi-summary');
+        if (kopf) {
+            const feld = (name, wert, farbe) =>
+                `<div><div style="font-size: 0.75rem; color: #666;">${name}</div><div style="font-weight: 600; ${farbe ? 'color: ' + farbe + ';' : ''}">${wert}</div></div>`;
+            const guenstigstes = liste.length > 0
+                ? liste.reduce((bestes, p) => (p.betrag < bestes.betrag ? p : bestes))
+                : null;
+            kopf.innerHTML =
+                feld(t('plannedAmount', 'Geplanter Betrag'), position ? this.formatCurrency(position.betrag) : '-')
+                + feld(t('count', 'Anzahl'), String(liste.length))
+                + (guenstigstes ? feld(t('cheapest', 'Günstigstes'),
+                    `${this.formatCurrency(guenstigstes.betrag)} <span style="font-weight: normal; color: #666;">${escapeHtml(guenstigstes.bezeichnung)}</span>`) : '')
+                + feld(t('chosen', 'Gewählt'),
+                    gewaehlt ? escapeHtml(gewaehlt.bezeichnung) : `<span style="font-weight: normal; color: #999;">${t('notChosen', 'keines gewählt')}</span>`,
+                    gewaehlt ? '#2e7d32' : '');
+        }
+
+        const tbody = document.getElementById('preventivi-table-body');
+        if (!tbody) return;
+        if (liste.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #666;">
+                ${t('empty', 'Noch kein Preventivo erfasst. Unten das erste hinzufügen.')}</td></tr>`;
+            return;
+        }
+
+        const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
+        const darfLoeschen = !DataManager.hasDeleteAccess || DataManager.hasDeleteAccess('access_projekte');
+
+        tbody.innerHTML = liste.map(p => {
+            const marke = p.gewaehlt
+                ? `<span style="background: #2e7d32; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">${t('chosen', 'Gewählt')}</span>`
+                : '<span style="color: #ccc;">-</span>';
+            const anhang = p.filePath
+                ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.openPreventivoAnhang('${p.id}')" title="${t('show', 'Anhang anzeigen')}">${Icons.document}</button>`
+                : '<span style="color: #ccc;">-</span>';
+            const waehlen = !darfSchreiben ? '' : (p.gewaehlt
+                ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehlePreventivo('${p.id}', false)">${t('unchoose', 'Wahl aufheben')}</button>`
+                : `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehlePreventivo('${p.id}', true)">${Icons.check} ${t('choose', 'Wählen')}</button>`);
+
+            return `<tr style="${p.gewaehlt ? 'background: #f1f8f2;' : ''}">
+                <td style="min-width: 150px;"><strong>${escapeHtml(p.bezeichnung)}</strong></td>
+                <td style="text-align: right; white-space: nowrap;">${this.formatCurrency(p.betrag)}</td>
+                <td style="white-space: pre-wrap; overflow-wrap: anywhere;">${escapeHtml(p.beschreibung)}</td>
+                <td>${anhang}</td>
+                <td>${marke}</td>
+                <td>
+                    <div style="display: flex; gap: 0.25rem; white-space: nowrap;">
+                        ${waehlen}
+                        ${darfSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.editPreventivo('${p.id}')" title="${t('edit', 'Bearbeiten')}">${Icons.edit}</button>` : ''}
+                        ${darfLoeschen ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.deletePreventivo('${p.id}')" style="color: #e74c3c;" title="${t('delete', 'Löschen')}">${Icons.delete}</button>` : ''}
+                    </div>
+                </td>
+            </tr>`;
+        }).join('');
+    },
+
+    /** Das Preventivo mit dieser Id in der gerade geoeffneten Position. */
+    findPreventivo: function(id) {
+        const costId = document.getElementById('preventivi-cost-id').value;
+        return ((this.currentProjectPreventivi || {})[costId] || []).find(p => String(p.id) === String(id)) || null;
+    },
+
+    /** Formular auf "Neues Preventivo" stellen. */
+    resetPreventivoForm: function() {
+        const setze = (id, wert) => { const el = document.getElementById(id); if (el) el.value = wert; };
+        setze('preventivo-id', '');
+        setze('preventivo-bezeichnung', '');
+        setze('preventivo-betrag', '');
+        setze('preventivo-beschreibung', '');
+        setze('preventivo-datei', '');
+
+        const titel = document.getElementById('preventivo-form-title');
+        if (titel) titel.textContent = this.preventiviText('newTitle', 'Neues Preventivo');
+        const knopf = document.getElementById('preventivo-submit-btn');
+        if (knopf) knopf.textContent = this.preventiviText('add', 'Preventivo hinzufügen');
+        const abbrechen = document.getElementById('preventivo-cancel-btn');
+        if (abbrechen) abbrechen.classList.add('hidden');
+        const vorhanden = document.getElementById('preventivo-datei-vorhanden');
+        if (vorhanden) vorhanden.textContent = '';
+    },
+
+    editPreventivo: function(id) {
+        const p = this.findPreventivo(id);
+        if (!p) return;
+        document.getElementById('preventivo-id').value = p.id;
+        document.getElementById('preventivo-bezeichnung').value = p.bezeichnung;
+        document.getElementById('preventivo-betrag').value = p.betrag;
+        document.getElementById('preventivo-beschreibung').value = p.beschreibung;
+        document.getElementById('preventivo-datei').value = '';
+
+        document.getElementById('preventivo-form-title').textContent = this.preventiviText('editTitle', 'Preventivo bearbeiten');
+        document.getElementById('preventivo-submit-btn').textContent = this.preventiviText('save', 'Änderung speichern');
+        document.getElementById('preventivo-cancel-btn').classList.remove('hidden');
+        document.getElementById('preventivo-datei-vorhanden').textContent = p.filePath
+            ? this.preventiviText('attachmentExists', 'Anhang vorhanden. Eine neue Datei ersetzt ihn.')
+            : '';
+        document.getElementById('preventivo-bezeichnung').focus?.();
+    },
+
+    /**
+     * Speichert das Formular: anlegen oder aendern, danach - wenn eine
+     * Datei gewaehlt ist - den Anhang hochladen.
+     *
+     * Erst speichern, dann hochladen: der Dateiname enthaelt die Id des
+     * Preventivo (costs/preventivo-<id>.<endung>), und die gibt es erst
+     * nach dem Anlegen. Scheitert der Upload, bleibt das Preventivo
+     * gespeichert und die Meldung sagt, dass nur der Anhang fehlt.
+     */
+    savePreventivo: async function(event) {
+        event.preventDefault();
+        const costId = document.getElementById('preventivi-cost-id').value;
+        const id = document.getElementById('preventivo-id').value;
+        const daten = {
+            bezeichnung: document.getElementById('preventivo-bezeichnung').value.trim(),
+            betrag: parseFloat(document.getElementById('preventivo-betrag').value),
+            beschreibung: document.getElementById('preventivo-beschreibung').value.trim()
+        };
+        const dateiFeld = document.getElementById('preventivo-datei');
+        const datei = dateiFeld && dateiFeld.files && dateiFeld.files[0];
+
+        let gespeichert;
+        let betragGeaendert = false;
+        try {
+            if (id) {
+                const antwort = await ApiClient.updatePreventivo(id, daten);
+                gespeichert = antwort.preventivo;
+                betragGeaendert = antwort.geplanter_betrag !== null && antwort.geplanter_betrag !== undefined;
+            } else {
+                gespeichert = await ApiClient.createPreventivo(costId, daten);
+            }
+        } catch (error) {
+            console.error('Preventivo nicht gespeichert:', error);
+            // Das Formular bleibt, wie es ist - nichts geht verloren
+            this.showToast('error', this.preventiviText('errorTitle', 'Nicht gespeichert'), error.message || String(error));
+            return;
+        }
+
+        let anhangFehler = null;
+        if (datei) {
+            try {
+                const endung = ((datei.name || '').split('.').pop() || 'pdf').toLowerCase().replace(/[^a-z0-9]/g, '') || 'pdf';
+                const upload = await StorageService.uploadFile(datei, 'costs', `preventivo-${gespeichert.id}.${endung}`);
+                const bisher = gespeichert.file_path;
+                await ApiClient.updatePreventivo(gespeichert.id, { file_path: upload.path });
+                // Alte Datei mit anderer Endung bliebe sonst liegen
+                if (bisher && bisher !== upload.path) {
+                    try { await StorageService.deleteFile(bisher); } catch (e) { console.warn('Alter Anhang nicht entfernt:', e); }
+                }
+            } catch (error) {
+                console.error('Anhang des Preventivo nicht hochgeladen:', error);
+                anhangFehler = error;
+            }
+        }
+
+        this.resetPreventivoForm();
+        // Hat sich der geplante Betrag geaendert, muss auch die
+        // Bewegungstabelle dahinter neu gerechnet werden
+        if (betragGeaendert && this.currentProjectId) {
+            await this.loadProjectDetails(this.currentProjectId);
+        }
+        await this.refreshPreventivi(costId);
+        this.aktualisierePreventiviKnopf();
+
+        if (anhangFehler) {
+            this.showToast('warning', this.preventiviText('uploadFailed', 'Gespeichert, aber der Anhang konnte nicht hochgeladen werden'),
+                anhangFehler.message || String(anhangFehler));
+        } else {
+            this.showToast('success', this.preventiviText('savedTitle', 'Gespeichert'),
+                `${daten.bezeichnung} · ${this.formatCurrency(daten.betrag)}`);
+        }
+    },
+
+    /**
+     * Ein Preventivo waehlen oder die Wahl aufheben.
+     *
+     * Beim Waehlen schreibt die API seinen Betrag als geplanten Betrag
+     * in die Position. Die Bewegungstabelle wird deshalb neu geladen -
+     * Summen, Budget und Verknuepfungen rechnen mit diesem Betrag.
+     */
+    waehlePreventivo: async function(id, waehlen) {
+        const costId = document.getElementById('preventivi-cost-id').value;
+        try {
+            const antwort = await ApiClient.setPreventivoGewaehlt(id, waehlen);
+            if (this.currentProjectId) await this.loadProjectDetails(this.currentProjectId);
+            await this.refreshPreventivi(costId);
+            this.aktualisierePreventiviKnopf();
+
+            if (waehlen) {
+                const betrag = antwort && antwort.geplanter_betrag;
+                this.showToast('success', this.preventiviText('chosen', 'Gewählt'),
+                    betrag !== null && betrag !== undefined
+                        ? `${this.preventiviText('chosenToast', 'Geplanter Betrag der Position')}: ${this.formatCurrency(betrag)}`
+                        : '');
+            } else {
+                this.showToast('info', this.preventiviText('unchosenToast', 'Wahl aufgehoben'));
+            }
+        } catch (error) {
+            console.error('Preventivo nicht gewaehlt:', error);
+            this.showToast('error', this.preventiviText('errorTitle', 'Nicht gespeichert'), error.message || String(error));
+            await this.refreshPreventivi(costId);
+        }
+    },
+
+    deletePreventivo: async function(id) {
+        const p = this.findPreventivo(id);
+        if (!p) return;
+        if (!confirm(`${this.preventiviText('deleteConfirm', 'Preventivo wirklich löschen?')}\n${p.bezeichnung} · ${this.formatCurrency(p.betrag)}`)) return;
+
+        const costId = document.getElementById('preventivi-cost-id').value;
+        try {
+            await ApiClient.deletePreventivo(id);
+            await this.refreshPreventivi(costId);
+            this.aktualisierePreventiviKnopf();
+            this.showToast('success', this.preventiviText('deletedToast', 'Preventivo gelöscht'));
+        } catch (error) {
+            console.error('Preventivo nicht geloescht:', error);
+            this.showToast('error', this.preventiviText('errorTitle', 'Nicht gespeichert'), error.message || String(error));
+        }
+    },
+
+    openPreventivoAnhang: async function(id) {
+        const p = this.findPreventivo(id);
+        if (p && p.filePath) await this.previewPdfFromStorage(p.filePath);
+    },
+
+    /** Die Anzahl am Knopf in der Bewegungstabelle nachziehen. */
+    aktualisierePreventiviKnopf: function() {
+        if (this.currentProjectId && typeof this.renderProjectCostsPage === 'function') {
+            this.renderProjectCostsPage();
         }
     },
 
