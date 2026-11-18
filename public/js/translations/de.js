@@ -1389,7 +1389,18 @@ const translations_de = {
         deviation: "Abweichung:",
         laborCosts: "Personalkosten (kalkuliert)",
         basedOnRates: "Basierend auf Stundensätzen:",
-        byCostType: "Nach Kostentyp"
+        byCostType: "Nach Kostentyp",
+        showLabel: "Anzeigen",
+        showAll: "Alle",
+        showAllTitle: "Alles anzeigen: geplante Kosten und alle IST-Kosten",
+        showPlanned: "Geplant",
+        showPlannedTitle: "Geplante Kosten",
+        showActual: "IST",
+        showActualTitle: "Alle IST-Kosten: Rechnungen und von Hand erfasste Kosten",
+        showAssigned: "Zugeordnet",
+        showAssignedTitle: "IST-Kosten, die einer geplanten Position zugeordnet sind – auch teilweise",
+        showUnassigned: "Nicht zugeordnet",
+        showUnassignedTitle: "IST-Kosten, die noch keiner geplanten Position zugeordnet sind oder bei denen noch ein Rest offen ist"
     },
 
     // Revenue additional keys

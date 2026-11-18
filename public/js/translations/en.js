@@ -1389,7 +1389,18 @@ const translations_en = {
         deviation: "Deviation:",
         laborCosts: "Labor Costs (calculated)",
         basedOnRates: "Based on hourly rates:",
-        byCostType: "By Cost Type"
+        byCostType: "By Cost Type",
+        showLabel: "Show",
+        showAll: "All",
+        showAllTitle: "Show everything: planned costs and all actual costs",
+        showPlanned: "Planned",
+        showPlannedTitle: "Planned costs",
+        showActual: "Actual",
+        showActualTitle: "All actual costs: invoices and manually entered costs",
+        showAssigned: "Assigned",
+        showAssignedTitle: "Actual costs assigned to a planned item, including partly assigned ones",
+        showUnassigned: "Unassigned",
+        showUnassignedTitle: "Actual costs not yet assigned to a planned item, or with a remainder still open"
     },
 
     // Revenue additional keys

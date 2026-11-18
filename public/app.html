@@ -141,28 +141,46 @@
         /* Projektansicht: Karten paarweise nebeneinander, Kosten über die volle Breite
            Zeile 1: Projektinfo | Budget-Übersicht
            Zeile 2: Kosten (volle Breite)
-           Zeile 3: Rechnungskontrolle | Budget pro PL
-           Zeile 4: Zeiterfassung | Nach Kostentyp */
+           Zeile 3: Zeiterfassung | Budget pro PL und Nach Kostentyp (untereinander)
+           Zeile 4: Zugeordnete Einnahmen (volle Breite)
+           Zeile 5: Budget-Protokoll (volle Breite)
+
+           Die Karten einer Zeile sind gleich hoch (align-items: stretch).
+           Bis zum 18.11.2026 stand hier "start": jede Karte war so hoch
+           wie ihr Inhalt, und neben der hoeheren blieb unter der
+           niedrigeren ein Loch. Ausserdem hatte "Budget pro PL" eine
+           eigene Zeile neben der Rechnungskontrolle, die es seit dem
+           02.11.2026 nicht mehr gibt - links davon war nichts. */
         .fullpage-grid {
             display: grid;
             grid-template-columns: minmax(0, 1fr) 320px;
             gap: 1.5rem;
-            align-items: start;
+            align-items: stretch;
         }
         .fullpage-main, .fullpage-sidebar { display: contents; }
         .fullpage-grid .card { margin-bottom: 0; min-width: 0; }
         .fullpage-grid .fp-info { grid-column: 1; grid-row: 1; }
         .fullpage-grid .fp-budget { grid-column: 2; grid-row: 1; }
         .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 2; }
-        .fullpage-grid .fp-rechnung { grid-column: 1; grid-row: 3; }
-        .fullpage-grid .fp-pl { grid-column: 2; grid-row: 3; }
-        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 4; }
-        .fullpage-grid .fp-kostentyp { grid-column: 2; grid-row: 4; }
-        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 5; }
-        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 6; }
+        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 3; }
+        /* Rechte Spalte der Zeile 3: zwei Karten untereinander. Ist
+           "Budget pro PL" ausgeblendet, steht nur "Nach Kostentyp" da;
+           die letzte Karte fuellt die Hoehe bis zur Zeiterfassung auf. */
+        .fullpage-grid .fp-seite {
+            grid-column: 2;
+            grid-row: 3;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            min-width: 0;
+        }
+        .fullpage-grid .fp-seite > .card:last-child { flex: 1; }
+        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 4; }
+        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 5; }
         @media (max-width: 1024px) {
             .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
-            .fullpage-grid .card { grid-column: 1 !important; grid-row: auto !important; }
+            .fullpage-grid .card,
+            .fullpage-grid .fp-seite { grid-column: 1 !important; grid-row: auto !important; }
         }
 
         /* Time entry card */
@@ -207,6 +225,41 @@
             flex: 1;
             min-width: 150px;
             margin-bottom: 0;
+        }
+
+        /* Filter-Schalter: mehrere gleichzeitig, aktiv ist ausgefuellt.
+           So hoch wie ein Eingabefeld daneben. */
+        .filter-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: var(--s-1);
+        }
+        .filter-chip {
+            padding: 11px 14px;
+            font-family: var(--font-sans);
+            font-size: 13px;
+            font-weight: 500;
+            line-height: 1.35;
+            white-space: nowrap;
+            color: var(--c-graphit);
+            background: var(--c-card);
+            border: 1px solid var(--c-line);
+            border-radius: var(--r-pill);
+            cursor: pointer;
+            transition: all var(--t-fast);
+        }
+        .filter-chip:hover {
+            border-color: var(--c-ink);
+            color: var(--c-ink);
+        }
+        .filter-chip:focus-visible {
+            outline: 2px solid var(--c-ink);
+            outline-offset: 2px;
+        }
+        .filter-chip.active {
+            background: var(--c-ink);
+            border-color: var(--c-ink);
+            color: var(--c-paper);
         }
 
         /* Tabs */
@@ -3718,13 +3771,19 @@
                                     <option value="" data-i18n="forms.allSuppliers">Alle Lieferanten</option>
                                 </select>
                             </div>
-                            <div class="form-group">
-                                <label class="form-label" data-i18n="forms.type">Typ</label>
-                                <select id="fp-filter-type" class="form-control" onchange="App.filterProjectCosts()">
-                                    <option value="" data-i18n="projectDetails.allTypes">Alle</option>
-                                    <option value="ist" data-i18n="projectDetails.actualCosts">IST-Kosten</option>
-                                    <option value="provisorisch" data-i18n="projectDetails.provisional">Provisorisch</option>
-                                </select>
+                            <div class="form-group" style="flex: 0 0 auto;">
+                                <label class="form-label" id="fp-anzeige-label" data-i18n="projectDetails.showLabel">Anzeigen</label>
+                                <!-- Schalter statt des frueheren Auswahlfelds "Typ" (Alle /
+                                     IST-Kosten / Provisorisch). Mehrere gleichzeitig moeglich;
+                                     gezeigt wird, was zu mindestens einem eingeschalteten
+                                     Schalter gehoert. Zustand: App.projektKostenAnzeige. -->
+                                <div class="filter-chips" id="fp-filter-anzeige" role="group" aria-labelledby="fp-anzeige-label">
+                                    <button type="button" class="filter-chip active" data-anzeige="" aria-pressed="true" onclick="App.schalteProjektKostenAnzeige('')" data-i18n="projectDetails.showAll" data-i18n-title="projectDetails.showAllTitle" title="Alles anzeigen: geplante Kosten und alle IST-Kosten">Alle</button>
+                                    <button type="button" class="filter-chip" data-anzeige="geplant" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('geplant')" data-i18n="projectDetails.showPlanned" data-i18n-title="projectDetails.showPlannedTitle" title="Geplante Kosten">Geplant</button>
+                                    <button type="button" class="filter-chip" data-anzeige="ist" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('ist')" data-i18n="projectDetails.showActual" data-i18n-title="projectDetails.showActualTitle" title="Alle IST-Kosten: Rechnungen und von Hand erfasste Kosten">IST</button>
+                                    <button type="button" class="filter-chip" data-anzeige="zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('zugeordnet')" data-i18n="projectDetails.showAssigned" data-i18n-title="projectDetails.showAssignedTitle" title="IST-Kosten, die einer geplanten Position zugeordnet sind – auch teilweise">Zugeordnet</button>
+                                    <button type="button" class="filter-chip" data-anzeige="nicht_zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('nicht_zugeordnet')" data-i18n="projectDetails.showUnassigned" data-i18n-title="projectDetails.showUnassignedTitle" title="IST-Kosten, die noch keiner geplanten Position zugeordnet sind oder bei denen noch ein Rest offen ist">Nicht zugeordnet</button>
+                                </div>
                             </div>
                             <div class="form-group">
                                 <label class="form-label" data-i18n="projectDetails.control">Kontrolle</label>
@@ -3897,6 +3956,9 @@
                         </div>
                     </div>
 
+                    <!-- Rechte Spalte neben der Zeiterfassung: zwei Karten
+                         untereinander (siehe .fp-seite im Stil oben) -->
+                    <div class="fp-seite">
                     <!-- Budget pro Projektleiter -->
                     <div class="card fp-pl" id="fp-pl-budget-card">
                         <div class="card-header">
@@ -3916,6 +3978,7 @@
                         <div id="fp-category-breakdown">
                             <!-- Wird dynamisch geladen -->
                         </div>
+                    </div>
                     </div>
 
                     <!-- Einnahmen, die diesem Projekt zugeordnet sind.
@@ -7721,9 +7784,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261118d"></script>
-    <script src="js/translations/en.js?v=20261118d"></script>
-    <script src="js/translations/it.js?v=20261118d"></script>
+    <script src="js/translations/de.js?v=20261118e"></script>
+    <script src="js/translations/en.js?v=20261118e"></script>
+    <script src="js/translations/it.js?v=20261118e"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -7737,6 +7800,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261118e"></script>
+    <script src="js/app.js?v=20261118f"></script>
 </body>
 </html>

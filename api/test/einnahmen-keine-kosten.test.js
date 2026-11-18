@@ -96,7 +96,15 @@ test('zusammen ergeben Kosten und Einnahmen wieder alle Buchungen', () => {
 
 test('die Kostentabelle des Projekts bekommt nur Kosten', () => {
     const quelle = fs.readFileSync(APP_JS, 'utf8');
-    assert.ok(quelle.includes('this.displayProjectCosts(kostenBuchungen,'),
+    // Seit dem 18.11.2026 zeichnet loadProjectDetails die Tabelle mit
+    // dem Ergebnis von gefilterteProjektKosten() - und dort werden die
+    // Einnahmen als Erstes ausgelassen. Bis dahin tat das nur der Weg
+    // beim Oeffnen; nach jedem Filtern standen die Einnahmen wieder in
+    // der Tabelle (siehe projekt-kosten-anzeige.test.js).
+    assert.ok(quelle.includes('this.displayProjectCosts(gefiltert.rechnungen,'),
+        'displayProjectCosts bekommt nicht das gefilterte Ergebnis');
+    assert.match(quelle,
+        /gefilterteProjektKosten\(\) \{[\s\S]{0,1200}?let rechnungen = \(this\.currentProjectRechnungen \|\| \[\]\)\.filter\(r => !this\.istErloesBuchung\(r\)\);/,
         'displayProjectCosts bekaeme wieder alle Buchungen');
     assert.ok(quelle.includes('this.renderCategoryBreakdown(kostenBuchungen)'),
         'die Kategorie-Auswertung bekaeme wieder alle Buchungen');

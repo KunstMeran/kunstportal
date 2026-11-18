@@ -410,7 +410,9 @@ test('gibt es die Route noch nicht, steht die Tabelle trotzdem - ohne Preventivi
 test('die Preventivi werden geladen, bevor die Bewegungstabelle gezeichnet wird', () => {
     const quelle = fs.readFileSync(APP_JS, 'utf8');
     const laden = quelle.indexOf('await this.ladeProjektPreventivi(projectId);');
-    const zeichnen = quelle.indexOf('this.displayProjectCosts(kostenBuchungen, geplanteKosten, manuelleIstKosten);');
+    // (seit dem 18.11.2026 mit dem Ergebnis der eingestellten Filter,
+    // siehe projekt-kosten-anzeige.test.js)
+    const zeichnen = quelle.indexOf('this.displayProjectCosts(gefiltert.rechnungen, gefiltert.geplante, gefiltert.manuelleIst);');
     assert.ok(laden !== -1 && zeichnen > laden);
     assert.match(quelle, /aktionen \+= this\.preventiviKnopf\(k\);/);
 });

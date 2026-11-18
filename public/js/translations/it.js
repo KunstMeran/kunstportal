@@ -1389,7 +1389,18 @@ const translations_it = {
         deviation: "Scostamento:",
         laborCosts: "Costi del Personale (calcolati)",
         basedOnRates: "Basato sulle tariffe orarie:",
-        byCostType: "Per Tipo di Costo"
+        byCostType: "Per Tipo di Costo",
+        showLabel: "Mostra",
+        showAll: "Tutti",
+        showAllTitle: "Mostra tutto: costi pianificati e tutti i costi effettivi",
+        showPlanned: "Pianificati",
+        showPlannedTitle: "Costi pianificati",
+        showActual: "Effettivi",
+        showActualTitle: "Tutti i costi effettivi: fatture e costi inseriti a mano",
+        showAssigned: "Assegnati",
+        showAssignedTitle: "Costi effettivi assegnati a una voce pianificata, anche solo in parte",
+        showUnassigned: "Non assegnati",
+        showUnassignedTitle: "Costi effettivi non ancora assegnati a una voce pianificata o con un resto ancora aperto"
     },
 
     // Revenue additional keys

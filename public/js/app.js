@@ -1553,8 +1553,13 @@ const App = {
             // je Position, wie viele es gibt
             await this.ladeProjektPreventivi(projectId);
 
-            // Kosten-Tabelle befüllen (DATEV + manuelle IST + geplante Kosten)
-            this.displayProjectCosts(kostenBuchungen, geplanteKosten, manuelleIstKosten);
+            // Kosten-Tabelle befüllen (DATEV + manuelle IST + geplante
+            // Kosten) - mit den Filtern, die gerade eingestellt sind.
+            // Sonst zeigte die Tabelle nach jedem Neuladen (z. B. nach
+            // dem Verknuepfen) wieder alles, die Schalter standen aber
+            // noch auf "Nicht zugeordnet".
+            const gefiltert = this.gefilterteProjektKosten();
+            this.displayProjectCosts(gefiltert.rechnungen, gefiltert.geplante, gefiltert.manuelleIst);
 
             // Rechnungen mit PDF laden und anzeigen (nur die mit verknüpften PDFs)
             // Die Rechnungen mit PDF bleiben fuer andere Stellen gemerkt;
@@ -2268,9 +2273,92 @@ const App = {
         }, 300);
     },
 
+    // ---------------------------------------------------------------
+    // Schalter "Anzeigen" ueber der Bewegungstabelle des Projekts
+    // ---------------------------------------------------------------
+    //
+    // Gewuenscht am 18.11.2026: "einstellen, ob man zugeordnete,
+    // geplante oder IST-Spesen sehen moechte ... und geplante und
+    // zugeordnete auch gleichzeitig". Vorher gab es das Auswahlfeld
+    // "Typ" (Alle / IST-Kosten / Provisorisch) - eines von dreien.
+    //
+    //   geplant            die geplanten Positionen
+    //   ist                alle IST-Kosten (Rechnungen und von Hand erfasste)
+    //   zugeordnet         IST-Kosten mit einer Verknuepfung, auch teilweise
+    //   nicht_zugeordnet   IST-Kosten ohne Verknuepfung oder mit offenem Rest
+    //
+    // Mehrere Schalter zeigen ihre Gruppen NEBENEINANDER (Vereinigung,
+    // so auf Rueckfrage festgelegt): "geplant" + "zugeordnet" sind alle
+    // geplanten Positionen und dazu die zugeordneten IST-Kosten. Eine
+    // teilweise zugeordnete Rechnung gehoert zu beiden Zuordnungs-
+    // Gruppen - wie im Dialog "Kosten verknuepfen".
+    PROJEKT_KOSTEN_ANZEIGEN: ['geplant', 'ist', 'zugeordnet', 'nicht_zugeordnet'],
+
+    // Die eingeschalteten Schalter. Leer heisst: alles ("Alle").
+    projektKostenAnzeige: [],
+
     /**
-     * Wendet alle vier Filter der Projekt-Kostenliste an und rendert
-     * die Tabelle neu: Suche, Kategorie, Lieferant und Typ.
+     * Einen Schalter umlegen und die Tabelle neu filtern.
+     *
+     * @param {string} schluessel einer aus PROJEKT_KOSTEN_ANZEIGEN,
+     *        oder '' fuer "Alle" (schaltet alle aus)
+     */
+    schalteProjektKostenAnzeige(schluessel) {
+        if (!schluessel) {
+            this.projektKostenAnzeige = [];
+        } else if (this.PROJEKT_KOSTEN_ANZEIGEN.includes(schluessel)) {
+            this.projektKostenAnzeige = this.projektKostenAnzeige.includes(schluessel)
+                ? this.projektKostenAnzeige.filter(s => s !== schluessel)
+                : [...this.projektKostenAnzeige, schluessel];
+        }
+        this.zeigeProjektKostenAnzeige();
+        this.filterProjectCosts();
+    },
+
+    /** Die Schalter so zeichnen, wie sie stehen. Ist keiner an, ist "Alle" aktiv. */
+    zeigeProjektKostenAnzeige() {
+        const an = this.projektKostenAnzeige;
+        document.querySelectorAll('#fp-filter-anzeige [data-anzeige]').forEach(knopf => {
+            const schluessel = knopf.dataset.anzeige;
+            const aktiv = schluessel ? an.includes(schluessel) : an.length === 0;
+            knopf.classList.toggle('active', aktiv);
+            knopf.setAttribute('aria-pressed', aktiv ? 'true' : 'false');
+        });
+    },
+
+    /**
+     * Wie weit sind die IST-Kosten des geoeffneten Projekts zugeordnet?
+     *
+     * Dieselbe Rechnung wie in der Spalte "Verknuepft"
+     * (verknuepftAnzeige) und im Dialog (markLinkedItems): die Summe
+     * der Verknuepfungen gegen den Betrag der Position. Eine alte
+     * Verknuepfung ohne Betrag gilt ueber den ganzen Betrag.
+     *
+     * @returns {function(string, *, *): {zugeordnet: boolean, offen: boolean}}
+     *          Aufruf mit Art ('datev' | 'actual'), Id und Betrag.
+     *          zugeordnet: es gibt mindestens eine Verknuepfung.
+     *          offen: keine Verknuepfung, oder noch ein Rest offen.
+     */
+    istKostenZuordnung() {
+        const summen = { datev: new Map(), actual: new Map() };
+        (this.currentProjectCostLinks || []).forEach(link => {
+            const art = link.datev_booking_id ? 'datev' : (link.actual_cost_id ? 'actual' : null);
+            if (!art) return;
+            const id = String(art === 'datev' ? link.datev_booking_id : link.actual_cost_id);
+            summen[art].set(id, (summen[art].get(id) || 0) + this.costLinkLinkBetrag(link));
+        });
+
+        return (art, id, betrag) => {
+            const zugeordnet = summen[art].has(String(id));
+            if (!zugeordnet) return { zugeordnet: false, offen: true };
+            const rest = this.costLinkOffenerRest(parseFloat(betrag) || 0, summen[art].get(String(id)));
+            return { zugeordnet: true, offen: Math.abs(rest) >= this.COST_LINK_CENT };
+        };
+    },
+
+    /**
+     * Was die Filter der Projekt-Kostenliste uebrig lassen: Suche,
+     * Kategorie, Lieferant, die Schalter "Anzeigen" und Kontrolle.
      *
      * Das war bis zum 26.10.2026 auf zwei Funktionen verteilt, die in
      * dieselbe Tabelle geschrieben haben:
@@ -2291,16 +2379,26 @@ const App = {
      * Filter hat also nie etwas getan.
      *
      * Jetzt gibt es nur noch diesen Weg. filterProjectCosts() und
-     * filterProjectCostsWithSearch() zeigen beide hierher.
+     * filterProjectCostsWithSearch() zeigen beide hierher
+     * (wendeProjektKostenFilterAn), und loadProjectDetails() zeichnet
+     * die Tabelle nach dem Neuladen mit demselben Ergebnis - vorher
+     * stand nach dem Neuladen wieder alles da, waehrend die Filter noch
+     * auf ihrem Wert standen.
+     *
+     * @returns {{rechnungen: Array, geplante: Array, manuelleIst: Array}}
      */
-    wendeProjektKostenFilterAn() {
+    gefilterteProjektKosten() {
         const suche = (document.getElementById('fp-search')?.value || '').toLowerCase().trim();
         const kategorie = document.getElementById('fp-filter-category')?.value || '';
         const lieferantWert = document.getElementById('fp-filter-supplier')?.value || '';
-        const typ = document.getElementById('fp-filter-type')?.value || '';
         const kontrolle = document.getElementById('fp-filter-kontrolle')?.value || '';
 
-        let rechnungen = this.currentProjectRechnungen || [];
+        // Nur Kosten-Buchungen. currentProjectRechnungen enthaelt auch
+        // die Einnahmen des Projekts (Ertragskonten); beim Oeffnen
+        // werden sie seit dem 27.10.2026 ausgelassen, hier standen sie
+        // bis zum 18.11.2026 nach jedem Filtern wieder in der Tabelle
+        // und in der IST-Summe.
+        let rechnungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
         const alleManuellen = this.currentProjectManuelleKosten || [];
         let geplante = alleManuellen.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
         let manuelleIst = alleManuellen.filter(k => k.type === 'ist' || k.type === 'effektiv');
@@ -2352,14 +2450,24 @@ const App = {
             manuelleIst = manuelleIst.filter(passtLieferant);
         }
 
-        // ---- Typ ---------------------------------------------------
-        // IST = DATEV-Buchungen und manuelle IST-Kosten.
-        // Provisorisch = geplante Kosten.
-        if (typ === 'ist') {
-            geplante = [];
-        } else if (typ === 'provisorisch') {
-            rechnungen = [];
-            manuelleIst = [];
+        // ---- Anzeigen (Schalter) -----------------------------------
+        // Gezeigt wird, was zu mindestens einem eingeschalteten
+        // Schalter gehoert. Ist keiner an: alles.
+        const anzeige = this.projektKostenAnzeige || [];
+        if (anzeige.length > 0) {
+            const an = (schluessel) => anzeige.includes(schluessel);
+            if (!an('geplant')) geplante = [];
+            if (!an('ist')) {
+                // "IST" schliesst alle IST-Kosten ein. Ohne ihn
+                // entscheidet die Zuordnung.
+                const stand = this.istKostenZuordnung();
+                const passt = (art, id, betrag) => {
+                    const z = stand(art, id, betrag);
+                    return (an('zugeordnet') && z.zugeordnet) || (an('nicht_zugeordnet') && z.offen);
+                };
+                rechnungen = rechnungen.filter(r => passt('datev', r.id, r.betrag));
+                manuelleIst = manuelleIst.filter(k => passt('actual', k.id, k.amount));
+            }
         }
 
         // ---- Kontrolle (Stand der Rechnung) ------------------------
@@ -2375,6 +2483,12 @@ const App = {
             manuelleIst = [];
         }
 
+        return { rechnungen, geplante, manuelleIst };
+    },
+
+    /** Die Filter anwenden und die Tabelle ab Seite 1 neu zeichnen. */
+    wendeProjektKostenFilterAn() {
+        const { rechnungen, geplante, manuelleIst } = this.gefilterteProjektKosten();
         this.projectCostsPage = 1;
         this.displayProjectCosts(rechnungen, geplante, manuelleIst);
     },

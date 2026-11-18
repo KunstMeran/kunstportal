@@ -257,15 +257,21 @@ test('jede Zeile der Kostentabelle hat so viele Spalten wie ihr Kopf', () => {
     }
 });
 
-test('alle vier Filter der Projektseite werden ausgewertet', () => {
+test('alle Filter der Projektseite werden ausgewertet', () => {
+    // Seit dem 18.11.2026 sucht gefilterteProjektKosten() die Zeilen
+    // heraus, wendeProjektKostenFilterAn() zeichnet sie. Das
+    // Auswahlfeld "Typ" (fp-filter-type) ist durch die Schalter
+    // "Anzeigen" ersetzt - siehe projekt-kosten-anzeige.test.js.
     const appJs = fs.readFileSync(APP_JS, 'utf8');
-    const start = appJs.indexOf('wendeProjektKostenFilterAn() {');
-    assert.notEqual(start, -1, 'wendeProjektKostenFilterAn nicht gefunden');
+    const start = appJs.indexOf('gefilterteProjektKosten() {');
+    assert.notEqual(start, -1, 'gefilterteProjektKosten nicht gefunden');
     const block = appJs.slice(start, appJs.indexOf('filterProjectCostsWithSearch()', start));
+    assert.ok(block.includes('wendeProjektKostenFilterAn() {'), 'wendeProjektKostenFilterAn nicht gefunden');
 
-    for (const feld of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-type']) {
+    for (const feld of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle', 'projektKostenAnzeige']) {
         assert.ok(block.includes(feld), `Filter ${feld} wird nicht ausgewertet`);
     }
+    assert.ok(!block.includes('fp-filter-type'), 'das Auswahlfeld "Typ" gibt es nicht mehr');
     // Der Kategorie-Filter vergleicht Namen, DATEV speichert IDs.
     assert.ok(block.includes('DataManager.getKostentypName'),
         'der Kategorie-Filter vergleicht die ID gegen einen Namen');
@@ -276,7 +282,7 @@ test('alle vier Filter der Projektseite werden ausgewertet', () => {
 
 test('die drei Dropdowns in app.html rufen den Filter auf', () => {
     const html = fs.readFileSync(APP_HTML, 'utf8');
-    for (const id of ['fp-filter-category', 'fp-filter-supplier', 'fp-filter-type']) {
+    for (const id of ['fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle']) {
         const stelle = html.indexOf(`id="${id}"`);
         assert.notEqual(stelle, -1, `${id} fehlt in app.html`);
         const tag = html.slice(stelle, html.indexOf('>', stelle));
