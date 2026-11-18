@@ -1280,7 +1280,10 @@ const translations_de = {
         deleted: "Verknüpfung gelöscht",
         deleteFailed: "Verknüpfung nicht gelöscht",
         openButton: "Verknüpfen",
-        openButtonTitle: "Geplante mit IST-Kosten verknüpfen"
+        openButtonTitle: "Geplante mit IST-Kosten verknüpfen",
+        covered: "gedeckt",
+        coveredAmount: "Durch IST-Kosten gedeckt",
+        overPlan: "über Plan"
     },
 
     preventivi: {

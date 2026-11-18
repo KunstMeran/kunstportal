@@ -142,14 +142,19 @@ abgefragt und nie geprüft.
 - Die Grenze von 10 je Seite ist weg.
 - Gutschriften (negativer Betrag) werden mit negativem Betrag
   zugeordnet.
+- Auch die **geplante** Position rechnet nach Betrag (Nachtrag, siehe
+  unten): Sie gilt erst als verknüpft, wenn ihr geplanter Betrag durch
+  zugeordnete IST-Kosten gedeckt ist.
 
 **Projektdetail, Spalte „Verknüpft“** (`verknuepftAnzeige`):
 
 | Zeile | Anzeige |
 |---|---|
-| geplante Position | `2 · 294,93 €` – Summe der zugeordneten Rechnungsteile |
 | IST, ganz zugeordnet | `1 · 800,00 €` |
 | IST, nur ein Teil | `1 · 300,00 € von 800,00 €` (orange), Rest im Tooltip |
+| geplant, gedeckt | `2 · 450,00 €` – Summe der zugeordneten IST-Kosten |
+| geplant, erst ein Teil | `1 · 300,00 € von 450,00 €` (orange), was fehlt im Tooltip |
+| geplant, über Plan | `1 · 340,00 €`, im Tooltip „über Plan: 40,00 €“ |
 
 Im Popup mit den Verknüpfungen einer Zeile steht je Verknüpfung der
 verknüpfte Betrag und im Kopf die Summe.
@@ -175,6 +180,35 @@ Betrag der IST-Position.
 
 Der Knopf „Verknüpfen“ im Projektdetail stand fest auf Deutsch in der
 Seite; er ist jetzt übersetzt (it: „Collega“).
+
+### Nachtrag: die geplante Seite rechnet auch nach Betrag
+
+Im ersten Stand galt eine geplante Position als verknüpft, sobald
+irgendeine Rechnung an ihr hing – auch wenn erst ein Teil ihres Betrags
+gedeckt war. Auf Rückfrage gewünscht: auch hier nach Betrag.
+
+- `markLinkedItems` rechnet je geplanter Position `verknuepftBetrag`
+  (Summe der zugeordneten IST-Kosten), `offenBetrag`, `isTeilweise`,
+  `isLinked` (gedeckt) und `ueberPlan`.
+- Liste links im Dialog: eine teilweise gedeckte Position trägt die
+  Marke „teilweise“ und „gedeckt: 300,00 € offen: 150,00 €“ und bleibt
+  unter „Nur nicht verknüpfte“ stehen. Ist sie gedeckt, steht „gedeckt:
+  …“ und, wenn mehr zugeordnet ist als geplant, „über Plan: …“.
+- Filter „Nur verknüpfte“ zeigt auch die teilweise gedeckten.
+- In der Zuordnung steht bei einer teilweise gedeckten Position, was
+  ihr noch fehlt: „Lichttechnik (450,00 €, offen: 150,00 €)“.
+- Spalte „Verknüpft“ im Projektdetail: siehe Tabelle oben.
+
+Der geplante Betrag ist **keine Obergrenze**. Was eine Sache am Ende
+kostet, darf über dem Plan liegen; die API prüft deshalb weiterhin nur
+die IST-Seite. Eine alte Verknüpfung ohne Betrag zählt bei der geplanten
+Position mit dem Betrag der Rechnung.
+
+Der Vorschlag im Betragsfeld ist unverändert: Bei einer einzelnen
+geplanten Position ist es der ganze offene Rest der Rechnung, auch wenn
+der Position weniger fehlt.
+
+Keine Migration, keine Änderung an der API.
 
 ### Was sich dadurch im Alltag ändert
 
@@ -259,7 +293,7 @@ Neu:
 | Datei | Tests | prüft |
 |---|---|---|
 | `api/test/kostentyp-an-der-buchung.test.js` | 12 | Anzeige und Schreiben nur noch über die Buchung, Text der Migration |
-| `api/test/kosten-verknuepfen-teilbetrag.test.js` | 41 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), Vorschlag, Spalte „Verknüpft“, Texte |
+| `api/test/kosten-verknuepfen-teilbetrag.test.js` | 48 | offener Rest, Prüfung in `POST /bulk`, Dialog (u. a. 300 von 800), geplante Seite nach Betrag, Vorschlag, Spalte „Verknüpft“, Texte |
 | `api/test/preventivi.test.js` | 39 | Migration, Rechte und Eingabeprüfung der API, Wählen/Ändern/Löschen, Popup, Anhang, Texte |
 
 Angepasst: `api/test/kostentyp-filter.test.js` (erwartete noch das
@@ -282,7 +316,8 @@ Zusätzlich, nicht Teil von `npm test`:
   Einträgen, gewählt, bearbeiten; Bewegungstabelle mit Spalte
   „Verknüpft“ und Preventivi-Knopf. Dabei aufgefallen und behoben: Die
   Tabelle im Popup war breiter als das Popup, und „Wählen“ stand in
-  Grün auf Schwarz.
+  Grün auf Schwarz. Für den Nachtrag: geplante Positionen offen,
+  teilweise gedeckt, gedeckt und über Plan in allen drei Filtern.
 
 Nicht geprüft: der Upload des Anhangs gegen den echten Speicher und die
 Anzeige eines hochgeladenen PDFs – beides läuft über `StorageService`
@@ -290,10 +325,9 @@ und `previewPdfFromStorage`, die es schon gab.
 
 ## Nicht geändert
 
-- Die geplante Seite im Verknüpfen-Dialog zählt wie bisher als
-  „verknüpft“, sobald irgendeine Verknüpfung besteht – auch wenn erst
-  ein Teil ihres Betrags durch Rechnungen gedeckt ist. Nach Betrag
-  rechnet nur die IST-Seite.
+- Überschrift, Suche, Filter und Spaltentitel des Verknüpfen-Dialogs
+  stehen fest auf Deutsch in der Seite; übersetzt ist nur, was neu
+  dazugekommen ist.
 - `invoices.kostentyp` bleibt als Spalte bestehen und wird nicht
   geleert.
 - Außerhalb des Verknüpfen-Dialogs gibt es noch acht Aufrufe von

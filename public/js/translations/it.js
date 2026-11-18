@@ -1280,7 +1280,10 @@ const translations_it = {
         deleted: "Collegamento eliminato",
         deleteFailed: "Collegamento non eliminato",
         openButton: "Collega",
-        openButtonTitle: "Collega costi pianificati e costi effettivi"
+        openButtonTitle: "Collega costi pianificati e costi effettivi",
+        covered: "coperto",
+        coveredAmount: "Coperto da costi effettivi",
+        overPlan: "oltre il pianificato"
     },
 
     preventivi: {

@@ -1280,7 +1280,10 @@ const translations_en = {
         deleted: "Link deleted",
         deleteFailed: "Link not deleted",
         openButton: "Link",
-        openButtonTitle: "Link planned costs to actual costs"
+        openButtonTitle: "Link planned costs to actual costs",
+        covered: "covered",
+        coveredAmount: "Covered by actual costs",
+        overPlan: "over plan"
     },
 
     preventivi: {

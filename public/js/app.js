@@ -2428,9 +2428,11 @@ const App = {
      * "Verknuepft" steht.
      *
      * Bisher stand dort nur die Anzahl. Jetzt auch der Betrag:
-     *   geplante Position   "2 · 1.150,00 €"   Summe der zugeordneten Rechnungsteile
-     *   IST, ganz           "1 · 800,00 €"
-     *   IST, nur ein Teil   "1 · 300,00 € von 800,00 €"  - der Rest ist offen
+     *   IST, ganz              "1 · 800,00 €"
+     *   IST, nur ein Teil      "1 · 300,00 € von 800,00 €"  - der Rest ist offen
+     *   geplant, gedeckt       "2 · 450,00 €"   Summe der zugeordneten IST-Kosten
+     *   geplant, erst ein Teil "1 · 300,00 € von 450,00 €"  - 150 fehlen noch
+     *   geplant, ueber Plan    "2 · 1.150,00 €" - der Mehrbetrag steht im Hinweis
      *
      * @param {Object} k Zeile der Bewegungstabelle
      * @returns {{text: string, hinweis: string, teilweise: boolean}}
@@ -2441,16 +2443,23 @@ const App = {
         const betrag = parseFloat(k.betrag) || 0;
         const wort = (schluessel, rueckfall) => this.plText(`costLinks.${schluessel}`, rueckfall);
 
-        // Nur die IST-Seite kann "teilweise" sein: dort ist der Betrag
-        // der Rechnung die Obergrenze dessen, was zugeordnet wird.
-        const offen = k.typ === 'Geplant' ? 0 : this.costLinkOffenerRest(betrag, zugeordnet);
+        // Beide Seiten koennen "teilweise" sein: die Rechnung, solange
+        // nicht ihr ganzer Betrag zugeordnet ist, die geplante Position,
+        // solange ihr geplanter Betrag nicht gedeckt ist.
+        const geplant = k.typ === 'Geplant';
+        const offen = this.costLinkOffenerRest(betrag, zugeordnet);
         const teilweise = Math.abs(offen) >= this.COST_LINK_CENT;
 
         let text = `${anzahl} · ${this.formatCurrency(zugeordnet)}`;
-        let hinweis = `${wort('linkedAmount', 'Verknüpfter Betrag')}: ${this.formatCurrency(zugeordnet)}`;
+        let hinweis = (geplant
+            ? wort('coveredAmount', 'Durch IST-Kosten gedeckt')
+            : wort('linkedAmount', 'Verknüpfter Betrag')) + `: ${this.formatCurrency(zugeordnet)}`;
         if (teilweise) {
             text += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)}`;
             hinweis += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)} – ${wort('open', 'offen')}: ${this.formatCurrency(offen)}`;
+        } else if (geplant && zugeordnet - betrag >= this.COST_LINK_CENT) {
+            // Nur bei der geplanten Position moeglich: mehr zugeordnet als geplant
+            hinweis += ` – ${wort('overPlan', 'über Plan')}: ${this.formatCurrency(zugeordnet - betrag)}`;
         }
         hinweis += `. ${wort('showLinks', 'Klicken, um die Verknüpfungen anzuzeigen')}`;
         return { text, hinweis, teilweise };
@@ -5266,27 +5275,43 @@ const App = {
     },
 
     /**
-     * Rechnet fuer beide Seiten aus, was schon verknuepft ist.
+     * Rechnet fuer beide Seiten aus, was schon verknuepft ist - seit
+     * dem 18.11.2026 auf beiden Seiten nach Betrag.
      *
-     * Geplante Position: "verknuepft", sobald eine Verknuepfung
-     * besteht (wie bisher), dazu die Summe der zugeordneten Betraege.
+     * IST-Position: Erst wenn der ganze Betrag zugeordnet ist, gilt sie
+     * als verknuepft. Ist nur ein Teil zugeordnet, bleibt sie mit ihrem
+     * offenen Rest in der Liste der nicht verknuepften - gewuenscht:
+     * "davon nur einen Teil hinzufuegen, dann soll der Rest, der offen
+     * ist, noch als offen erscheinen".
      *
-     * IST-Position: seit dem 18.11.2026 nach Betrag. Erst wenn der
-     * ganze Betrag zugeordnet ist, gilt sie als verknuepft. Ist nur ein
-     * Teil zugeordnet, bleibt sie mit ihrem offenen Rest in der Liste
-     * der nicht verknuepften - gewuenscht: "davon nur einen Teil
-     * hinzufuegen, dann soll der Rest, der offen ist, noch als offen
-     * erscheinen".
+     * Geplante Position: Erst wenn ihr geplanter Betrag durch
+     * zugeordnete IST-Kosten gedeckt ist, gilt sie als verknuepft
+     * ("300 von 450 gedeckt" bleibt offen). Anders als bei der
+     * IST-Position ist ihr Betrag keine Obergrenze: Kostet die Sache
+     * mehr als geplant, ist sie gedeckt und der Mehrbetrag steht in
+     * ueberPlan.
+     *
+     * Auf beiden Seiten:
+     *   hatVerknuepfung  es gibt mindestens eine Verknuepfung
+     *   isLinked         vollstaendig zugeordnet bzw. gedeckt
+     *   isTeilweise      Verknuepfung vorhanden, aber noch etwas offen
      */
     markLinkedItems: function() {
         const links = this.costLinkState.existingLinks;
 
         this.costLinkState.plannedCosts.forEach(c => {
             const eigene = links.filter(l => String(l.planned_cost_id) === String(c.id));
+            const betrag = this.costLinkBetrag(c);
             c.linkCount = eigene.length;
-            c.isLinked = eigene.length > 0;
             c.verknuepftBetrag = this.costLinkRunde(
                 eigene.reduce((summe, l) => summe + this.costLinkLinkBetrag(l), 0));
+            c.offenBetrag = this.costLinkOffenerRest(betrag, c.verknuepftBetrag);
+            c.hatVerknuepfung = eigene.length > 0;
+            c.isLinked = c.hatVerknuepfung && Math.abs(c.offenBetrag) < this.COST_LINK_CENT;
+            c.isTeilweise = c.hatVerknuepfung && !c.isLinked;
+            c.ueberPlan = c.isLinked
+                ? this.costLinkRunde(Math.max(c.verknuepftBetrag - betrag, 0))
+                : 0;
         });
 
         this.costLinkState.istCosts.forEach(c => {
@@ -5310,10 +5335,11 @@ const App = {
         const search = (document.getElementById('cost-link-search')?.value || '').toLowerCase();
         const filter = document.getElementById('cost-link-filter')?.value || 'all';
 
-        // Geplante Kosten filtern
+        // Geplante Kosten filtern. Wie bei den IST-Kosten: eine
+        // teilweise gedeckte Position steht in beiden Filtern.
         this.costLinkState.filteredPlanned = this.costLinkState.plannedCosts.filter(c => {
             if (filter === 'unlinked' && c.isLinked) return false;
-            if (filter === 'linked' && !c.isLinked) return false;
+            if (filter === 'linked' && !c.hatVerknuepfung) return false;
             if (search) {
                 const searchStr = `${c.description || ''} ${c.supplier || ''} ${c.category || ''}`.toLowerCase();
                 if (!searchStr.includes(search)) return false;
@@ -5349,16 +5375,30 @@ const App = {
         } else {
             plannedContainer.innerHTML = this.costLinkState.filteredPlanned.map(c => {
                 const isSelected = this.costLinkState.selectedPlannedIds.includes(c.id);
-                const linkedBadge = c.isLinked ? marke(`${c.linkCount} ${text('linked', 'verknüpft')}`, '#27ae60') : '';
+                const linkedBadge = c.isLinked
+                    ? marke(`${c.linkCount} ${text('linked', 'verknüpft')}`, '#27ae60')
+                    : (c.isTeilweise ? marke(text('partly', 'teilweise'), '#e67e22') : '');
                 const selectedStyle = isSelected ? 'background: #fff3e0; border-left: 3px solid #f39c12;' : '';
                 const selectionIndex = this.costLinkState.selectedPlannedIds.indexOf(c.id);
                 const selectionBadge = isSelected
                     ? `<span style="background: #f39c12; color: white; padding: 1px 6px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${selectionIndex + 1}</span>`
                     : '';
-                // Wie viel ist dieser Position schon zugeordnet?
-                const betraege = c.isLinked
-                    ? `<div style="font-size: 0.75rem; color: #2e7d32; margin-top: 2px;">${text('linked', 'verknüpft')}: ${App.formatCurrency(c.verknuepftBetrag)}</div>`
-                    : '';
+                // Wie viel des geplanten Betrags ist durch IST-Kosten
+                // gedeckt, was fehlt noch - oder wie viel liegt darueber?
+                let betraege = '';
+                if (c.isTeilweise) {
+                    betraege = `<div style="font-size: 0.75rem; margin-top: 2px;">
+                           <span style="color: #2e7d32;">${text('covered', 'gedeckt')}: ${App.formatCurrency(c.verknuepftBetrag)}</span>
+                           <span style="color: #e65100; font-weight: 600; margin-left: 0.5rem;">${text('open', 'offen')}: ${App.formatCurrency(c.offenBetrag)}</span>
+                       </div>`;
+                } else if (c.isLinked) {
+                    const mehr = c.ueberPlan >= this.COST_LINK_CENT
+                        ? `<span style="color: #666; margin-left: 0.5rem;">${text('overPlan', 'über Plan')}: ${App.formatCurrency(c.ueberPlan)}</span>`
+                        : '';
+                    betraege = `<div style="font-size: 0.75rem; margin-top: 2px;">
+                           <span style="color: #2e7d32;">${text('covered', 'gedeckt')}: ${App.formatCurrency(c.verknuepftBetrag)}</span>${mehr}
+                       </div>`;
+                }
 
                 return `
                     <div onclick="App.selectPlannedCost('${c.id}')"
@@ -5580,12 +5620,17 @@ const App = {
             const istId = String(ist.id);
             const zeilen = zuordnung.filter(z => z.istId === istId).map(z => {
                 const p = geplante.find(g => String(g.id) === z.plannedId);
+                // Ist die Position schon teilweise gedeckt, steht dabei,
+                // was ihr noch fehlt - danach richtet sich der Vorschlag
+                const fehlt = p.isTeilweise
+                    ? `, ${text('open', 'offen')}: ${App.formatCurrency(p.offenBetrag)}`
+                    : '';
                 return `
                     <div style="display: grid; grid-template-columns: 1fr 140px; gap: 0.75rem; align-items: center; padding: 0.25rem 0;">
                         <div style="font-size: 0.85rem;">
                             <span style="color: #b26a00;">${text('planned', 'Geplant')}:</span>
                             ${escapeHtml(p.description || '-')}
-                            <span style="color: #666;">(${App.formatCurrency(p.amount)})</span>
+                            <span style="color: #666;">(${App.formatCurrency(p.amount)}${fehlt})</span>
                         </div>
                         <input type="number" step="0.01" class="form-control"
                                style="text-align: right; padding: 0.25rem 0.5rem;"

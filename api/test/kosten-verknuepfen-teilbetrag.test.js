@@ -275,7 +275,9 @@ function dialog(links = [], { geplant = GEPLANT(), ist = IST(), filter = 'unlink
     App.filterCostLinkLists();
     const gezeigt = () => Array.from(App.costLinkState.filteredIst, (c) => String(c.id));
     const position = (id) => App.costLinkState.istCosts.find((c) => String(c.id) === String(id));
-    return { ...umgebung, gezeigt, position };
+    const gezeigtGeplant = () => Array.from(App.costLinkState.filteredPlanned, (c) => String(c.id));
+    const geplante = (id) => App.costLinkState.plannedCosts.find((c) => String(c.id) === String(id));
+    return { ...umgebung, gezeigt, position, gezeigtGeplant, geplante };
 }
 const bestehend = (geplant, buchung, betrag, rechnungsbetrag = '800.00') =>
     ({ id: `l-${geplant}-${buchung}`, planned_cost_id: geplant, datev_booking_id: buchung, amount: betrag, datev_amount: rechnungsbetrag });
@@ -317,11 +319,76 @@ test('eine alte Verknuepfung ohne Betrag gilt als ganz verknuepft', () => {
     assert.equal(position('11').verknuepftBetrag, 800);
 });
 
-test('die geplante Position zeigt, wie viel ihr zugeordnet ist', () => {
-    const { App, elemente } = dialog([bestehend('cuffie', '11', '300.00')], { filter: 'all' });
-    const cuffie = App.costLinkState.plannedCosts.find((c) => c.id === 'cuffie');
-    assert.equal(cuffie.verknuepftBetrag, 300);
-    assert.match(elemente['cost-link-planned-list'].innerHTML, /verknüpft: 300,00\s€/);
+// ---------------------------------------------------------------------
+// Die geplante Seite rechnet auch nach Betrag
+// ---------------------------------------------------------------------
+//
+// Zuerst galt eine geplante Position als verknuepft, sobald irgendeine
+// Rechnung an ihr hing - auch wenn erst ein Teil ihres Betrags gedeckt
+// war. Auf Rueckfrage am 18.11.2026 gewuenscht: auch hier nach Betrag
+// ("300 von 450 gedeckt").
+//
+// Anders als bei der Rechnung ist der geplante Betrag keine Obergrenze:
+// was eine Sache am Ende kostet, darf ueber dem Plan liegen.
+
+test('geplante Position, nur ein Teil gedeckt: bleibt bei den offenen, mit gedeckt und offen', () => {
+    const { geplante, gezeigtGeplant, elemente } = dialog([bestehend('licht', '11', '300.00')]);
+    const licht = geplante('licht');   // geplant 500
+    assert.equal(licht.verknuepftBetrag, 300);
+    assert.equal(licht.offenBetrag, 200);
+    assert.equal(licht.isTeilweise, true);
+    assert.equal(licht.isLinked, false);
+    assert.ok(gezeigtGeplant().includes('licht'), 'die Position ist aus der Liste verschwunden, obwohl 200 fehlen');
+    const html = elemente['cost-link-planned-list'].innerHTML;
+    assert.match(html, /teilweise/);
+    assert.match(html, /gedeckt: 300,00\s€/);
+    assert.match(html, /offen: 200,00\s€/);
+});
+
+test('geplante Position, ganz gedeckt: erledigt, steht nicht mehr bei den offenen', () => {
+    const { geplante, gezeigtGeplant } = dialog([bestehend('licht', '11', '300.00'), bestehend('licht', '12', '200.00', '200.00')]);
+    assert.equal(geplante('licht').isLinked, true);
+    assert.equal(geplante('licht').isTeilweise, false);
+    assert.equal(geplante('licht').offenBetrag, 0);
+    assert.deepEqual(gezeigtGeplant(), ['cuffie']);
+});
+
+test('geplante Position ueber Plan: gilt als gedeckt, der Mehrbetrag steht dabei', () => {
+    const { geplante, elemente } = dialog([bestehend('cuffie', '11', '340.00')], { filter: 'all' });
+    const cuffie = geplante('cuffie');   // geplant 300
+    assert.equal(cuffie.isLinked, true);
+    assert.equal(cuffie.offenBetrag, 0);
+    assert.equal(cuffie.ueberPlan, 40);
+    const html = elemente['cost-link-planned-list'].innerHTML;
+    assert.match(html, /gedeckt: 340,00\s€/);
+    assert.match(html, /über Plan: 40,00\s€/);
+});
+
+test('geplante Position ohne Verknuepfung: weder teilweise noch gedeckt', () => {
+    const { geplante, elemente } = dialog([], { filter: 'all' });
+    assert.equal(geplante('cuffie').isLinked, false);
+    assert.equal(geplante('cuffie').isTeilweise, false);
+    assert.doesNotMatch(elemente['cost-link-planned-list'].innerHTML, /gedeckt|teilweise/);
+});
+
+test('Filter "Nur verknuepfte" zeigt auch die teilweise gedeckten geplanten Positionen', () => {
+    const { gezeigtGeplant } = dialog([bestehend('licht', '11', '300.00')], { filter: 'linked' });
+    assert.deepEqual(gezeigtGeplant(), ['licht']);
+});
+
+test('geplante Position: eine alte Verknuepfung ohne Betrag zaehlt mit dem Betrag der Rechnung', () => {
+    const { geplante } = dialog([bestehend('licht', '12', null, '44.93')]);
+    assert.equal(geplante('licht').verknuepftBetrag, 44.93);
+    assert.equal(geplante('licht').offenBetrag, 455.07);
+    assert.equal(geplante('licht').isTeilweise, true);
+});
+
+test('in der Zuordnung steht bei einer teilweise gedeckten Position, was ihr noch fehlt', () => {
+    const { App, elemente } = dialog([bestehend('licht', '11', '300.00')]);
+    App.selectPlannedCost('licht');
+    App.selectIstCost('12');
+    const html = elemente['cost-link-zuordnung'].innerHTML;
+    assert.match(html, /Lichttechnik\s*<span[^>]*>\(500,00\s€, offen: 200,00\s€\)<\/span>/);
 });
 
 // ---------------------------------------------------------------------
@@ -507,11 +574,24 @@ test('Spalte "Verknuepft": Anzahl und Betrag; bei einem Teil auch der Rechnungsb
     assert.equal(teil.teilweise, true);
     assert.match(teil.hinweis, /offen: 500,00\s€/);
 
-    // geplante Position: Summe der zugeordneten Rechnungsteile, auch wenn
-    // sie ueber dem geplanten Betrag liegt
+    // geplante Position ueber Plan: gedeckt, der Mehrbetrag im Hinweis
     const geplant = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 1000, verknuepftCount: 2, verknuepftBetrag: 1150 });
     assert.match(geplant.text, /^2 · 1\.150,00\s€$/);
     assert.equal(geplant.teilweise, false);
+    assert.match(geplant.hinweis, /über Plan: 150,00\s€/);
+});
+
+test('Spalte "Verknuepft", geplante Position: erst ein Teil gedeckt', () => {
+    const { App } = ladeApp();
+    const teil = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 450, verknuepftCount: 1, verknuepftBetrag: 300 });
+    assert.match(teil.text, /^1 · 300,00\s€ von 450,00\s€$/);
+    assert.equal(teil.teilweise, true);
+    assert.match(teil.hinweis, /^Durch IST-Kosten gedeckt: 300,00\s€ von 450,00\s€ – offen: 150,00\s€\./);
+
+    const genau = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 450, verknuepftCount: 2, verknuepftBetrag: 450 });
+    assert.match(genau.text, /^2 · 450,00\s€$/);
+    assert.equal(genau.teilweise, false);
+    assert.doesNotMatch(genau.hinweis, /über Plan|offen/);
 });
 
 test('die Bewegungstabelle rechnet den Betrag aus den Verknuepfungen', () => {
@@ -576,6 +656,8 @@ test('alle Texte des Dialogs gibt es auf Deutsch, Italienisch und Englisch', () 
 test('die Sprachdateien haben eine neue Cache-Version', () => {
     for (const datei of ['js/translations/de.js', 'js/translations/it.js', 'js/translations/en.js']) {
         const treffer = APP_HTML.match(new RegExp(`src="${datei.replace(/[./]/g, '\\$&')}\\?v=(\\w+)"`));
-        assert.ok(treffer && treffer[1] >= '20261118b', `${datei}: ${treffer && treffer[1]}`);
+        assert.ok(treffer && treffer[1] >= '20261118c', `${datei}: ${treffer && treffer[1]}`);
     }
+    const app = APP_HTML.match(/src="js\/app\.js\?v=(\w+)"/);
+    assert.ok(app && app[1] >= '20261118d', app && app[1]);
 });
