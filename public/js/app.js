@@ -5770,6 +5770,31 @@ const App = {
         });
     },
 
+    /**
+     * Was jede gewaehlte geplante Position nach dieser Zuordnung hat:
+     * bisher gedeckt plus die Betraege im Dialog. offen ist negativ,
+     * wenn mehr gedeckt ist als geplant. mitPlan: false bei einer
+     * Position ohne Betrag - dann gibt es kein "offen".
+     *
+     * @returns {Array<{plannedId: string, gedeckt: number, offen: number, mitPlan: boolean, schluessel: string[]}>}
+     */
+    costLinkPlanDanach: function(zuordnung) {
+        const { geplante } = this.costLinkAuswahl();
+        return geplante.map(p => {
+            const id = String(p.id);
+            const zeilen = zuordnung.filter(z => z.plannedId === id);
+            const gedeckt = this.costLinkRunde((p.verknuepftBetrag || 0)
+                + zeilen.reduce((summe, z) => summe + z.betrag, 0));
+            const plan = parseFloat(p.amount);
+            const mitPlan = Number.isFinite(plan) && plan !== 0;
+            return {
+                plannedId: id, gedeckt, mitPlan,
+                offen: mitPlan ? this.costLinkRunde(plan - gedeckt) : 0,
+                schluessel: zeilen.map(z => z.schluessel)
+            };
+        });
+    },
+
     updateCostLinkPreview: function() {
         const preview = document.getElementById('cost-link-preview');
         const { geplante, istPositionen } = this.costLinkAuswahl();
@@ -5788,6 +5813,16 @@ const App = {
 
         const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
         const zuordnung = this.costLinkZuordnung();
+        // Drei Spalten: geplante Position | Betrag, der von der Rechnung
+        // genommen wird | was die geplante Position danach hat
+        const spalten = 'display: grid; grid-template-columns: 1fr 140px 240px; gap: 0.75rem; align-items: center;';
+        const kopfStil = 'font-size: 0.7rem; color: #555; text-transform: uppercase; letter-spacing: 0.04em;';
+        const kopf = `
+            <div style="${spalten} padding-bottom: 0.25rem;">
+                <div class="cost-link-kopf" style="${kopfStil}">${text('colPlanned', 'Geplante Position')}</div>
+                <div class="cost-link-kopf" style="${kopfStil} text-align: right;">${text('colFromInvoice', 'Von der Rechnung')}</div>
+                <div class="cost-link-kopf" style="${kopfStil}">${text('colPlanAfter', 'Geplant danach')}</div>
+            </div>`;
 
         // Eine Gruppe je IST-Position: darunter die geplanten
         // Positionen mit dem Betrag, der ihnen zugeordnet wird.
@@ -5800,8 +5835,10 @@ const App = {
                 const fehlt = p.isTeilweise
                     ? `, ${text('open', 'offen')}: ${App.formatCurrency(p.offenBetrag)}`
                     : '';
+                // Rechts neben dem Feld: was die geplante Position nach
+                // dieser Zuordnung hat (aktualisiereCostLinkReste)
                 return `
-                    <div style="display: grid; grid-template-columns: 1fr 140px; gap: 0.75rem; align-items: center; padding: 0.25rem 0;">
+                    <div style="${spalten} padding: 0.25rem 0;">
                         <div style="font-size: 0.85rem;">
                             <span style="color: #b26a00;">${text('planned', 'Geplant')}:</span>
                             ${escapeHtml(p.description || '-')}
@@ -5809,9 +5846,10 @@ const App = {
                         </div>
                         <input type="number" step="0.01" class="form-control"
                                style="text-align: right; padding: 0.25rem 0.5rem;"
-                               aria-label="${text('amount', 'Betrag')}"
+                               aria-label="${text('colFromInvoice', 'Von der Rechnung')}"
                                value="${z.betrag.toFixed(2)}"
                                oninput="App.costLinkBetragGeaendert('${z.schluessel}', this.value)">
+                        <div id="cost-link-plan-${z.schluessel}" style="font-size: 0.8rem;"></div>
                     </div>`;
             }).join('');
 
@@ -5829,7 +5867,7 @@ const App = {
                 </div>`;
         }).join('');
 
-        document.getElementById('cost-link-zuordnung').innerHTML = gruppen;
+        document.getElementById('cost-link-zuordnung').innerHTML = kopf + gruppen;
         preview.style.display = 'block';
         this.aktualisiereCostLinkReste();
     },
@@ -5849,8 +5887,29 @@ const App = {
      * offen bleibt, und sperrt den Knopf, solange zu viel zugeordnet ist.
      */
     aktualisiereCostLinkReste: function() {
-        const reste = this.costLinkReste(this.costLinkZuordnung());
+        const zuordnung = this.costLinkZuordnung();
+        const reste = this.costLinkReste(zuordnung);
         const text = (schluessel, rueckfall) => escapeHtml(this.plText(`costLinks.${schluessel}`, rueckfall));
+
+        // Geplante Seite: was jede Position nach dieser Zuordnung hat.
+        // Steht eine Position bei mehreren Rechnungen, zeigt jede Zeile
+        // denselben gemeinsamen Stand.
+        this.costLinkPlanDanach(zuordnung).forEach(stand => {
+            const teile = [`<span style="color: #2e7d32;">${text('covered', 'gedeckt')}: ${App.formatCurrency(stand.gedeckt)}</span>`];
+            if (stand.mitPlan) {
+                if (stand.offen >= this.COST_LINK_CENT) {
+                    teile.push(`<span style="color: #e65100; font-weight: 600;">${text('open', 'offen')}: ${App.formatCurrency(stand.offen)}</span>`);
+                } else if (stand.offen <= -this.COST_LINK_CENT) {
+                    teile.push(`<span style="color: #666;">${text('overPlan', 'über Plan')}: ${App.formatCurrency(-stand.offen)}</span>`);
+                } else {
+                    teile.push(`<span style="color: #2e7d32;">${text('fullyCovered', 'ganz gedeckt')}</span>`);
+                }
+            }
+            stand.schluessel.forEach(schluessel => {
+                const el = document.getElementById(`cost-link-plan-${schluessel}`);
+                if (el) el.innerHTML = teile.join(' · ');
+            });
+        });
 
         reste.forEach(r => {
             const el = document.getElementById(`cost-link-rest-${r.ist.id}`);

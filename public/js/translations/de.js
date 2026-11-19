@@ -1252,7 +1252,7 @@ const translations_de = {
     costLinks: {
         createTitle: "Verknüpfung erstellen",
         linkNow: "Jetzt verknüpfen",
-        hint: "Vorgeschlagen ist je geplanter Position höchstens, was ihr noch fehlt. Was von der Rechnung nicht zugeordnet wird, bleibt offen.",
+        hint: "Der Betrag wird von der Rechnung genommen und auf die geplante Position angerechnet. Von beiden lässt sich nur ein Teil nehmen: Was bei der Rechnung übrig bleibt, steht bei „Rest offen“, was der geplanten Position noch fehlt, bei „Geplant danach“.",
         planned: "Geplant",
         actual: "IST",
         amount: "Betrag",
@@ -1303,7 +1303,11 @@ const translations_de = {
         deleteLink: "Verknüpfung löschen",
         deleteQuestion: "Verknüpfung löschen?",
         deleteHint: "Diese Verknüpfung wird dauerhaft entfernt.",
-        column: "Verknüpft"
+        column: "Verknüpft",
+        colPlanned: "Geplante Position",
+        colFromInvoice: "Von der Rechnung",
+        colPlanAfter: "Geplant danach",
+        fullyCovered: "ganz gedeckt"
     },
 
     preventivi: {

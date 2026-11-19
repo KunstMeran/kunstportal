@@ -1252,7 +1252,7 @@ const translations_it = {
     costLinks: {
         createTitle: "Crea collegamento",
         linkNow: "Collega ora",
-        hint: "Per ogni voce pianificata viene proposto al massimo l'importo che le manca. La parte della fattura non assegnata rimane aperta.",
+        hint: "L'importo viene preso dalla fattura e attribuito alla voce pianificata. Da entrambe si può prendere solo una parte: quanto resta della fattura è indicato in «Resto aperto», quanto manca ancora alla voce pianificata in «Pianificato dopo».",
         planned: "Pianificato",
         actual: "Effettivo",
         amount: "Importo",
@@ -1303,7 +1303,11 @@ const translations_it = {
         deleteLink: "Elimina collegamento",
         deleteQuestion: "Eliminare il collegamento?",
         deleteHint: "Questo collegamento verrà rimosso definitivamente.",
-        column: "Collegato"
+        column: "Collegato",
+        colPlanned: "Voce pianificata",
+        colFromInvoice: "Dalla fattura",
+        colPlanAfter: "Pianificato dopo",
+        fullyCovered: "interamente coperto"
     },
 
     preventivi: {

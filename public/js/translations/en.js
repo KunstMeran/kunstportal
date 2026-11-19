@@ -1252,7 +1252,7 @@ const translations_en = {
     costLinks: {
         createTitle: "Create link",
         linkNow: "Link now",
-        hint: "For each planned item, at most the amount it still lacks is suggested. Whatever is not assigned from the invoice stays open.",
+        hint: "The amount is taken from the invoice and credited to the planned item. You can take just part of either: what is left of the invoice is shown under “Remaining open”, what the planned item still lacks under “Planned afterwards”.",
         planned: "Planned",
         actual: "Actual",
         amount: "Amount",
@@ -1303,7 +1303,11 @@ const translations_en = {
         deleteLink: "Delete link",
         deleteQuestion: "Delete link?",
         deleteHint: "This link will be removed permanently.",
-        column: "Linked"
+        column: "Linked",
+        colPlanned: "Planned item",
+        colFromInvoice: "From the invoice",
+        colPlanAfter: "Planned afterwards",
+        fullyCovered: "fully covered"
     },
 
     preventivi: {

@@ -1,6 +1,26 @@
 {
-  "version": "20261118h",
+  "version": "20261119a",
   "neu": [
+    {
+      "version": "20261119a",
+      "datum": "2026-11-19",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Kosten verknüpfen: Von der Rechnung und von der geplanten Position lässt sich jeweils nur ein Teil nehmen. Neben jedem Betrag steht jetzt, was die geplante Position danach gedeckt hat und was ihr noch fehlt – bei der Rechnung wie bisher, was offen bleibt.",
+              "it": "Collega costi: dalla fattura e dalla voce pianificata si può prendere anche solo una parte. Accanto a ogni importo ora si vede quanto della voce pianificata risulta coperto e quanto manca ancora; per la fattura, come prima, quanto resta aperto.",
+              "en": "Link costs: you can take just part of the invoice and part of the planned item. Next to each amount you now see how much of the planned item is covered afterwards and what it still lacks – for the invoice, as before, what remains open."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261118h",
       "datum": "2026-11-18",

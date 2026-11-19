@@ -259,6 +259,41 @@ Italienisch stand der Dialog halb deutsch da.
 Die Bezeichnungen aus den Daten (Beschreibung, Kategorie, Lieferant)
 bleiben, wie sie erfasst sind.
 
+### Nachtrag 5 (19.11.2026): beide Seiten sichtbar
+
+Gewünscht: „dass man beim Verknüpfen sowohl von den IST als auch von
+den Soll nur einen Teil nehmen kann.“
+
+Gerechnet wurde das schon: Der Betrag einer Verknüpfung wird von der
+Rechnung genommen **und** auf die geplante Position angerechnet. 300
+von einer Rechnung über 800 an eine geplante Position über 450 heißt:
+bei der Rechnung bleiben 500 offen, der Position fehlen noch 150. Im
+Dialog war aber nur die Seite der Rechnung zu sehen („Rest offen“); ein
+einzelnes Feld ohne Beschriftung sah aus, als ginge es nur um sie.
+
+Jetzt (`updateCostLinkPreview`, `aktualisiereCostLinkReste`, neu
+`costLinkPlanDanach`):
+
+- Spaltenköpfe über den Feldern: **Geplante Position | Von der
+  Rechnung | Geplant danach**.
+- Rechts neben jedem Feld, beim Tippen aktualisiert: was die geplante
+  Position nach dieser Zuordnung gedeckt hat und was ihr noch fehlt –
+  oder „ganz gedeckt“ bzw. „über Plan“. Schon bestehende
+  Verknüpfungen zählen mit; steht eine Position bei mehreren
+  Rechnungen, zeigen alle Zeilen den gemeinsamen Stand.
+- Der Hinweis sagt, dass von beiden Seiten nur ein Teil genommen
+  werden kann.
+- Neue Texte (de/it/en): `costLinks.colPlanned`, `colFromInvoice`,
+  `colPlanAfter`, `fullyCovered`; `costLinks.hint` neu formuliert.
+
+Unterschiedliche Beträge je Seite (z. B. 300 von der Rechnung, aber nur
+250 auf die Position angerechnet) gibt es bewusst nicht: Eine
+Verknüpfung ist ein Betrag, der von der einen Seite auf die andere geht.
+
+Test: `api/test/kosten-verknuepfen-beide-seiten.test.js` (9 Tests, vor
+der Änderung alle rot). Version `20261119a` mit Eintrag in „Was ist
+neu“. Keine Migration, kein Neustart der API.
+
 ### Was sich dadurch im Alltag ändert
 
 Eine Rechnung kann nicht mehr **in voller Höhe** an zwei geplante
