@@ -1,7 +1,7 @@
 # =====================================================================
 # Produktive Caddy-Konfiguration - Portal Kunst Meran
 # =====================================================================
-# Stand: 26.10.2026
+# Stand: 18.11.2026 (HTML-Seiten: Cache-Control "no-cache")
 # Auf dem Server: /etc/caddy/Caddyfile
 # Nach Aenderungen:
 #   sudo caddy validate --config /etc/caddy/Caddyfile
@@ -36,6 +36,26 @@ portal.kunstmeranoarte.org {
         try_files {path} {path}/ /index.html
         file_server
     }
+
+    # HTML-Seiten vor jeder Verwendung beim Server nachfragen (18.11.2026).
+    #
+    # Der Dateiserver schickt fuer statische Dateien Last-Modified und
+    # ETag, aber kein Cache-Control. Der Browser darf eine Seite dann
+    # nach eigenem Ermessen wiederverwenden - ueblich sind 10 % der Zeit
+    # seit ihrer letzten Aenderung. War app.html eine Woche unveraendert,
+    # kommt sie nach einem Deployment noch bis zu 17 Stunden aus dem
+    # Zwischenspeicher, samt den alten ?v=-Nummern der Skripte. Wer das
+    # Portal nur oeffnet statt F5 zu druecken, bekommt die Aenderung
+    # nicht. Gemeldet am 18.11.2026: ein Fehler war behoben und
+    # eingespielt, "continua a non funzionare".
+    #
+    # "no-cache" heisst nicht "nicht speichern", sondern "vor jeder
+    # Verwendung nachfragen". Ist die Seite unveraendert, antwortet der
+    # Server mit 304 ohne Inhalt. Skripte, Stile und Bilder bleiben wie
+    # bisher im Zwischenspeicher; die Skripte haben ihre ?v=-Nummer und
+    # werden neu geholt, sobald app.html eine neue nennt.
+    @html path / *.html
+    header @html Cache-Control "no-cache"
 
     header {
         # HTTPS erzwingen, 1 Jahr. Bewusst ohne "preload": das waere eine
