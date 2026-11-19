@@ -1354,6 +1354,19 @@ const translations_it = {
         formNotSavedTitle: "Costo salvato, preventivi non del tutto"
     },
 
+    update: {
+        available: "È disponibile una nuova versione del portale.",
+        reloadHint: "Prima salvare: i dati non ancora salvati vanno persi con l'aggiornamento.",
+        reload: "Aggiorna",
+        stillOld: "La nuova versione non è ancora arrivata. Premere Ctrl + F5 (Mac: Cmd + Shift + R).",
+        whatsNew: "Novità",
+        intro: "Ecco che cosa è cambiato nel portale:",
+        changesOf: "Modifiche del",
+        version: "Versione",
+        noNews: "Nessuna voce presente.",
+        loadFailed: "Impossibile caricare il riepilogo."
+    },
+
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
     pl: {
         unassigned: "non assegnato"

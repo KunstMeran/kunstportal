@@ -1,0 +1,155 @@
+{
+  "version": "20261118h",
+  "neu": [
+    {
+      "version": "20261118h",
+      "datum": "2026-11-18",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Portal",
+            "it": "Portale",
+            "en": "Portal"
+          },
+          "punkte": [
+            {
+              "de": "Gibt es eine neue Version des Portals, erscheint ein Hinweis mit dem Knopf „Aktualisieren“. Danach zeigt diese Übersicht, was sich geändert hat. Sie lässt sich jederzeit unten in der Seitenleiste über „Was ist neu“ öffnen.",
+              "it": "Quando c'è una nuova versione del portale, compare un avviso con il pulsante «Aggiorna». Dopo, questo riepilogo mostra che cosa è cambiato. Si può riaprire in qualsiasi momento in basso nella barra laterale, con «Novità».",
+              "en": "When a new version of the portal is available, a notice with an “Update” button appears. Afterwards this overview shows what has changed. It can be reopened at any time via “What's new” at the bottom of the sidebar."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Kosten erfassen",
+            "it": "Registra costo",
+            "en": "Record Cost"
+          },
+          "punkte": [
+            {
+              "de": "Die Auswahl „Projekt“ funktioniert wieder.",
+              "it": "La selezione «Progetto» funziona di nuovo.",
+              "en": "The “Project” selection works again."
+            },
+            {
+              "de": "Im Reiter „Geplant“ lassen sich beliebig viele Preventivi eintragen, mit Betrag, Beschreibung und Anhang. Eines davon kann gewählt werden; sein Betrag wird der Angebotsbetrag.",
+              "it": "Nella scheda «Pianificato» si possono inserire tutti i preventivi che servono, con importo, descrizione e allegato. Uno si può scegliere; il suo importo diventa l'importo dell'offerta.",
+              "en": "On the “Planned” tab you can enter as many quotes as needed, with amount, description and attachment. One of them can be chosen; its amount becomes the quote amount."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Verknüpfen mit Teilbetrag: Einer geplanten Position lässt sich nur ein Teil einer Rechnung zuordnen, der Rest bleibt offen. Vorgeschlagen wird der Betrag, der der Position noch fehlt.",
+              "it": "Collegamento con importo parziale: a una voce pianificata si può assegnare solo una parte di una fattura, il resto rimane aperto. Viene proposto l'importo che manca ancora alla voce.",
+              "en": "Linking with a partial amount: only part of an invoice can be assigned to a planned item, the rest stays open. The amount the item still lacks is suggested."
+            },
+            {
+              "de": "Eine Rechnung kann nicht mehr in voller Höhe an zwei geplante Positionen gehängt werden – ihr Betrag wird aufgeteilt.",
+              "it": "Una fattura non può più essere collegata per l'intero importo a due voci pianificate: il suo importo viene suddiviso.",
+              "en": "An invoice can no longer be linked in full to two planned items – its amount is split."
+            },
+            {
+              "de": "Es lassen sich mehr als 10 Bewegungen auf einmal verknüpfen.",
+              "it": "Si possono collegare più di 10 movimenti in una volta.",
+              "en": "More than 10 movements can be linked at once."
+            },
+            {
+              "de": "Die Spalte „Verknüpft“ zeigt den Betrag, z. B. „300,00 € von 800,00 €“.",
+              "it": "La colonna «Collegato» mostra l'importo, ad es. «300,00 € di 800,00 €».",
+              "en": "The “Linked” column shows the amount, e.g. “300,00 € of 800,00 €”."
+            },
+            {
+              "de": "Neue Schalter über der Tabelle: Geplant, IST, Zugeordnet, Nicht zugeordnet. Sie lassen sich kombinieren.",
+              "it": "Nuovi pulsanti sopra la tabella: Pianificati, Effettivi, Assegnati, Non assegnati. Si possono combinare.",
+              "en": "New switches above the table: Planned, Actual, Assigned, Unassigned. They can be combined."
+            },
+            {
+              "de": "Preventivi einer geplanten Position sind auch über den Knopf rechts in der Zeile (Spalte „Aktionen“) erreichbar.",
+              "it": "I preventivi di una voce pianificata si raggiungono anche con il pulsante a destra nella riga (colonna «Azioni»).",
+              "en": "The quotes of a planned item can also be reached via the button on the right of the row (“Actions” column)."
+            },
+            {
+              "de": "Der Dialog „Kosten verknüpfen“ ist vollständig übersetzt.",
+              "it": "La finestra «Collega costi» è ora interamente in italiano.",
+              "en": "The “Link costs” dialog is fully translated."
+            },
+            {
+              "de": "Die Karten im Projektdetail stehen ohne Lücken da.",
+              "it": "Le schede nel dettaglio del progetto sono allineate, senza spazi vuoti.",
+              "en": "The cards in the project details are aligned without gaps."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Einnahmenplanung",
+            "it": "Pianificazione Entrate",
+            "en": "Revenue Planning"
+          },
+          "punkte": [
+            {
+              "de": "Statt eines freien Namens wird der Typ gewählt: Sponsoring, Spende, Öffentlicher Beitrag, Crowdfunding oder Anderes. Eine eigene Bezeichnung braucht es nur bei „Anderes“.",
+              "it": "Al posto del nome libero si sceglie il tipo: Sponsorizzazione, Donazione, Contributo pubblico, Crowdfunding oppure Altro. Una denominazione propria serve solo con «Altro».",
+              "en": "Instead of a free name you choose the type: Sponsoring, Donation, Public contribution, Crowdfunding or Other. A name of your own is only needed for “Other”."
+            },
+            {
+              "de": "Neu ist die Beitragsart: Publikation, Investition oder Ordentlicher Beitrag.",
+              "it": "Nuovo: il tipo di contributo, cioè Pubblicazione, Investimento o Contributo ordinario.",
+              "en": "New: the contribution type – Publication, Investment or Ordinary contribution."
+            },
+            {
+              "de": "Der Status lässt sich eingeben, und die Filter „Typ“ und „Status“ finden die Einträge.",
+              "it": "Lo stato si può inserire, e i filtri «Tipo» e «Stato» trovano le voci.",
+              "en": "The status can be entered, and the “Type” and “Status” filters find the entries."
+            },
+            {
+              "de": "Ein einmal eingetragener Geber wird danach zur Auswahl vorgeschlagen.",
+              "it": "Un finanziatore inserito una volta viene poi proposto nella selezione.",
+              "en": "A funder entered once is suggested for selection afterwards."
+            },
+            {
+              "de": "Der Jahr-Filter aktualisiert sich von selbst.",
+              "it": "Il filtro dell'anno si aggiorna da solo.",
+              "en": "The year filter updates itself."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Bewegungen",
+            "it": "Movimenti",
+            "en": "Movements"
+          },
+          "punkte": [
+            {
+              "de": "Der Kostentyp bleibt gespeichert, auch bei Rechnungen, die auf mehrere Konten aufgeteilt sind.",
+              "it": "Il tipo di costo rimane salvato, anche per le fatture suddivise su più conti.",
+              "en": "The cost type stays saved, including for invoices split across several accounts."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Inventar",
+            "it": "Inventario",
+            "en": "Inventory"
+          },
+          "punkte": [
+            {
+              "de": "Kategorie, Zustand und Standort zeigen die richtigen Bezeichnungen.",
+              "it": "Categoria, stato e ubicazione mostrano le denominazioni corrette.",
+              "en": "Category, condition and location show the correct names."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

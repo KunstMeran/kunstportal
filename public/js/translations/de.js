@@ -1354,6 +1354,19 @@ const translations_de = {
         formNotSavedTitle: "Kosten gespeichert, Preventivi nicht vollständig"
     },
 
+    update: {
+        available: "Eine neue Version des Portals ist verfügbar.",
+        reloadHint: "Bitte vorher speichern – offene Eingaben gehen beim Aktualisieren verloren.",
+        reload: "Aktualisieren",
+        stillOld: "Die neue Version ist noch nicht angekommen. Bitte Strg + F5 drücken (Mac: Cmd + Shift + R).",
+        whatsNew: "Was ist neu",
+        intro: "Das hat sich im Portal geändert:",
+        changesOf: "Änderungen vom",
+        version: "Version",
+        noNews: "Keine Einträge vorhanden.",
+        loadFailed: "Die Übersicht konnte nicht geladen werden."
+    },
+
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
     pl: {
         unassigned: "nicht zugewiesen"

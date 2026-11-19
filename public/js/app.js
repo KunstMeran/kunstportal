@@ -228,6 +228,11 @@ const App = {
         const isAuthenticated = await Auth.checkAuth();
         if (!isAuthenticated) return;
 
+        // Neue Version auf dem Server? Bewusst vor dem Laden der Daten:
+        // Der Hinweis "Aktualisieren" soll auch erscheinen, wenn der
+        // Start danach scheitert. Laeuft nebenher, haelt nichts auf.
+        this.starteVersionspruefung();
+
         // Basisdaten aus PostgreSQL laden (Projekte, Lieferanten, etc.)
         await DataManager.loadInitialData();
 
@@ -281,6 +286,10 @@ const App = {
 
         // Click-Effekte aktivieren
         this.setupClickEffects();
+
+        // "Was ist neu" - einmal je Version, erst wenn die Sprache
+        // feststeht. Nicht abwarten: haengt an der Versionsabfrage.
+        this.zeigeNeuigkeitenBeimStart().catch((fehler) => console.warn('Was ist neu:', fehler));
     },
 
     /**
@@ -6091,6 +6100,263 @@ const App = {
             this.showToast('error', this.plText('costLinks.deleteFailed', 'Verknüpfung nicht gelöscht'),
                 (error && error.message) || '');
         }
+    },
+
+    // ==========================================
+    // NEUE VERSION / WAS IST NEU
+    // ==========================================
+    //
+    // Gemeldet am 18.11.2026: Ein Fehler war behoben und eingespielt,
+    // im gewohnten Browser einer Benutzerin war er trotzdem noch da -
+    // der Browser zeigte die alte Seite aus dem Zwischenspeicher.
+    // Gewuenscht: ein Knopf "Aktualisieren" statt Strg + F5, und danach
+    // sehen, was neu ist.
+    //
+    // So arbeitet es:
+    //   - app.html traegt ihre Version in <meta name="app-version">.
+    //   - public/version.json nennt die Version, die der Server gerade
+    //     ausliefert, und was sich je Version geaendert hat (de/it/en).
+    //   - Abgefragt wird am Zwischenspeicher vorbei: beim Start, alle
+    //     10 Minuten und wenn das Fenster wieder nach vorn kommt.
+    //   - Andere Version auf dem Server: Hinweis mit "Aktualisieren".
+    //   - Gleiche Version und "Was ist neu" noch nicht gezeigt: die
+    //     Uebersicht erscheint einmal. Unten in der Seitenleiste laesst
+    //     sie sich jederzeit wieder oeffnen.
+    //
+    // Bei jedem Update: Version in version.json UND im meta-Tag
+    // hochzaehlen, Eintrag in version.json ergaenzen. Der Test
+    // portal-version.test.js schlaegt an, wenn etwas davon fehlt.
+    // Ablauf: docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md
+
+    VERSION_PRUEF_ABSTAND_MS: 10 * 60 * 1000,
+    VERSION_MERKER_GESEHEN: 'portalVersionGesehen',   // localStorage: bis hierher wurde "Was ist neu" gezeigt
+    VERSION_MERKER_VERSUCH: 'portalVersionVersuch',   // sessionStorage: dafuer wurde "Aktualisieren" geklickt
+    versionsDaten: null,            // letzte Antwort von version.json
+    versionsPruefungLaeuft: null,   // Promise der laufenden Abfrage
+    ersteVersionspruefung: null,    // Promise der Abfrage beim Start
+    versionspruefungGestartet: false,
+
+    /** Version der geladenen Seite; '' wenn sie keine nennt. */
+    geladeneVersion() {
+        const meta = document.querySelector('meta[name="app-version"]');
+        return meta ? String(meta.getAttribute('content') || '').trim() : '';
+    },
+
+    /**
+     * Merker lesen (wert weggelassen), setzen oder loeschen (wert null).
+     * Ist der Speicher des Browsers gesperrt, gibt es eben keinen
+     * Merker - das Portal laeuft weiter.
+     */
+    versionsMerker(speicher, schluessel, wert) {
+        try {
+            const ort = speicher === 'sitzung' ? sessionStorage : localStorage;
+            if (wert === undefined) return ort.getItem(schluessel);
+            if (wert === null) ort.removeItem(schluessel);
+            else ort.setItem(schluessel, wert);
+        } catch (fehler) {
+            // gesperrter Speicher
+        }
+        return null;
+    },
+
+    /**
+     * version.json vom Server holen. null, wenn das nicht geht - auch
+     * dann, wenn statt der Datei die Startseite kommt (so antwortet der
+     * Server auf unbekannte Pfade, also solange version.json noch nicht
+     * eingespielt ist).
+     */
+    async ladeVersionsDaten() {
+        try {
+            // ?t= und no-store: nie aus dem Zwischenspeicher
+            const antwort = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+            if (!antwort.ok) return null;
+            const daten = await antwort.json();
+            if (!daten || typeof daten.version !== 'string' || !daten.version.trim()) return null;
+            return daten;
+        } catch (fehler) {
+            return null;
+        }
+    },
+
+    /**
+     * Fragt den Server nach seiner Version.
+     * @returns {Promise<'neu'|'aktuell'|null>} 'neu': der Server hat
+     *   eine andere Version (Hinweis steht), 'aktuell': dieselbe,
+     *   null: nicht pruefbar - dann bleibt alles, wie es ist.
+     */
+    pruefeVersion() {
+        if (this.versionsPruefungLaeuft) return this.versionsPruefungLaeuft;
+        const lauf = (async () => {
+            try {
+                const geladen = this.geladeneVersion();
+                if (!geladen) return null;
+                const daten = await this.ladeVersionsDaten();
+                if (!daten) return null;
+                this.versionsDaten = daten;
+                if (daten.version !== geladen) {
+                    this.zeigeUpdateHinweis(daten.version);
+                    return 'neu';
+                }
+                this.versionsMerker('sitzung', this.VERSION_MERKER_VERSUCH, null);
+                this.verbergeUpdateHinweis();
+                return 'aktuell';
+            } catch (fehler) {
+                // Die Pruefung darf das Portal nie stoeren
+                console.warn('Versionspruefung:', fehler);
+                return null;
+            }
+        })();
+        this.versionsPruefungLaeuft = lauf;
+        const fertig = () => { this.versionsPruefungLaeuft = null; };
+        lauf.then(fertig, fertig);
+        return lauf;
+    },
+
+    /**
+     * Hinweis "Neue Version" einblenden. Wurde fuer diese Version schon
+     * "Aktualisieren" geklickt und die Seite ist trotzdem noch die
+     * alte, nennt der Hinweis Strg + F5.
+     */
+    zeigeUpdateHinweis(serverVersion) {
+        const hinweis = document.getElementById('update-hinweis');
+        if (!hinweis) return;
+        const schonVersucht = this.versionsMerker('sitzung', this.VERSION_MERKER_VERSUCH) === serverVersion;
+        const text = document.getElementById('update-hinweis-text');
+        if (text) {
+            // data-i18n mit umstellen: so bleibt der Text beim
+            // Sprachwechsel der richtige
+            const schluessel = schonVersucht ? 'update.stillOld' : 'update.available';
+            text.setAttribute('data-i18n', schluessel);
+            text.textContent = schonVersucht
+                ? this.plText('update.stillOld', 'Die neue Version ist noch nicht angekommen. Bitte Strg + F5 drücken (Mac: Cmd + Shift + R).')
+                : this.plText('update.available', 'Eine neue Version des Portals ist verfügbar.');
+        }
+        hinweis.hidden = false;
+    },
+
+    verbergeUpdateHinweis() {
+        const hinweis = document.getElementById('update-hinweis');
+        if (hinweis) hinweis.hidden = true;
+    },
+
+    /**
+     * Knopf "Aktualisieren": die Seite neu laden. Vorher wird sie
+     * einmal am Zwischenspeicher vorbei geholt - damit liegt dort die
+     * neue, falls der Browser beim Neuladen doch nicht nachfragt.
+     */
+    async ladeNeueVersion() {
+        if (this.versionsDaten && this.versionsDaten.version) {
+            this.versionsMerker('sitzung', this.VERSION_MERKER_VERSUCH, this.versionsDaten.version);
+        }
+        try {
+            await fetch(window.location.pathname, { cache: 'reload', credentials: 'same-origin' });
+        } catch (fehler) {
+            // dann ohne - das Neuladen fragt den Server ohnehin
+        }
+        window.location.reload();
+    },
+
+    /**
+     * Startet die Pruefung: sofort, alle 10 Minuten und wenn das
+     * Fenster wieder nach vorn kommt (wer das Portal den ganzen Tag
+     * offen hat, bekommt den Hinweis so von selbst).
+     */
+    starteVersionspruefung() {
+        if (this.versionspruefungGestartet) return;
+        this.versionspruefungGestartet = true;
+        this.ersteVersionspruefung = this.pruefeVersion();
+        setInterval(() => this.pruefeVersion(), this.VERSION_PRUEF_ABSTAND_MS);
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'visible') return undefined;
+            return this.pruefeVersion();
+        });
+    },
+
+    /**
+     * Nach dem Start: "Was ist neu" zeigen, wenn die Seite aktuell ist
+     * und die Uebersicht zu dieser Version noch nicht gezeigt wurde.
+     * Ist die Seite veraltet, steht stattdessen der Hinweis - die
+     * Uebersicht kommt dann nach dem Aktualisieren.
+     */
+    async zeigeNeuigkeitenBeimStart() {
+        const ergebnis = await (this.ersteVersionspruefung || this.pruefeVersion());
+        if (ergebnis !== 'aktuell') return;
+        const geladen = this.geladeneVersion();
+        const gesehen = this.versionsMerker('dauer', this.VERSION_MERKER_GESEHEN);
+        if (gesehen === geladen) return;
+        const eintraege = this.neuigkeitenEintraege(false);
+        this.versionsMerker('dauer', this.VERSION_MERKER_GESEHEN, geladen);
+        if (eintraege.length > 0) this.zeichneNeuigkeiten(eintraege);
+    },
+
+    /**
+     * Die Eintraege fuer die Uebersicht, neueste zuerst.
+     * @param {boolean} alle - true: alle (Seitenleiste); false: nur was
+     *   seit dem letzten Mal dazugekommen ist, beim ersten Mal der
+     *   neueste Eintrag
+     */
+    neuigkeitenEintraege(alle) {
+        const liste = (this.versionsDaten && Array.isArray(this.versionsDaten.neu) ? this.versionsDaten.neu : [])
+            .filter((eintrag) => eintrag && typeof eintrag.version === 'string');
+        if (alle) return liste;
+        const gesehen = this.versionsMerker('dauer', this.VERSION_MERKER_GESEHEN);
+        if (!gesehen) return liste.slice(0, 1);
+        return liste.filter((eintrag) => eintrag.version > gesehen);
+    },
+
+    /** Text in der Sprache des Portals; fehlt sie, auf Deutsch. */
+    versionsText(text) {
+        if (!text || typeof text !== 'object') return '';
+        const sprache = (typeof I18n !== 'undefined' && I18n && I18n.currentLocale) || 'de';
+        const passend = typeof text[sprache] === 'string' ? text[sprache].trim() : '';
+        return passend || (typeof text.de === 'string' ? text.de.trim() : '');
+    },
+
+    neuigkeitenHtml(eintraege) {
+        const vom = this.plText('update.changesOf', 'Änderungen vom');
+        return eintraege.map((eintrag) => {
+            const gruppen = (Array.isArray(eintrag.gruppen) ? eintrag.gruppen : [])
+                .filter((gruppe) => gruppe && Array.isArray(gruppe.punkte) && gruppe.punkte.length > 0);
+            return `
+                <section class="neuigkeiten-eintrag">
+                    <div class="neuigkeiten-datum">${escapeHtml(vom)} ${escapeHtml(this.formatDate(eintrag.datum))}</div>
+                    ${gruppen.map((gruppe) => `
+                    <h3>${escapeHtml(this.versionsText(gruppe.titel))}</h3>
+                    <ul>${gruppe.punkte.map((punkt) => `<li>${escapeHtml(this.versionsText(punkt))}</li>`).join('')}</ul>`).join('')}
+                </section>`;
+        }).join('');
+    },
+
+    /** Fuellt das Popup "Was ist neu" und oeffnet es. */
+    zeichneNeuigkeiten(eintraege, leerText) {
+        const inhalt = document.getElementById('neuigkeiten-inhalt');
+        if (inhalt) {
+            inhalt.innerHTML = eintraege.length > 0
+                ? this.neuigkeitenHtml(eintraege)
+                : `<p class="neuigkeiten-leer">${escapeHtml(leerText || this.plText('update.noNews', 'Keine Einträge vorhanden.'))}</p>`;
+        }
+        const version = document.getElementById('neuigkeiten-version');
+        if (version) {
+            const geladen = this.geladeneVersion();
+            version.textContent = geladen ? `${this.plText('update.version', 'Version')} ${geladen}` : '';
+        }
+        this.showModal('neuigkeiten-modal');
+    },
+
+    /**
+     * "Was ist neu" oeffnen.
+     * @param {boolean} alle - true (Seitenleiste): alle Eintraege
+     */
+    async zeigeNeuigkeiten(alle) {
+        if (!this.versionsDaten) {
+            const daten = await this.ladeVersionsDaten();
+            if (daten) this.versionsDaten = daten;
+        }
+        if (!this.versionsDaten) {
+            this.zeichneNeuigkeiten([], this.plText('update.loadFailed', 'Die Übersicht konnte nicht geladen werden.'));
+            return;
+        }
+        this.zeichneNeuigkeiten(this.neuigkeitenEintraege(alle === true));
     },
 
     // ==========================================

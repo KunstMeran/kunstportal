@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Projektsoftware Kunst Meran</title>
+    <!-- Version dieser Seite. Bei jedem Update zusammen mit
+         public/version.json hochzaehlen: Weicht sie von der Version
+         auf dem Server ab, zeigt das Portal den Hinweis
+         "Aktualisieren" (App.pruefeVersion). -->
+    <meta name="app-version" content="20261118h">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -225,6 +230,127 @@
             flex: 1;
             min-width: 150px;
             margin-bottom: 0;
+        }
+
+        /* Hinweis "Neue Version" (App.zeigeUpdateHinweis). Liegt ueber
+           allem, auch ueber offenen Popups: wer gerade etwas eintraegt,
+           sieht ihn, kann speichern und dann aktualisieren. */
+        .update-hinweis {
+            position: fixed;
+            top: var(--s-4);
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 10001;
+            display: flex;
+            align-items: center;
+            gap: var(--s-3);
+            max-width: calc(100vw - 32px);
+            padding: 10px 12px 10px 16px;
+            background: var(--c-ink);
+            color: var(--c-paper);
+            border-radius: 14px;
+            box-shadow: 0 8px 24px rgba(10, 10, 10, 0.25);
+            font-size: 14px;
+            line-height: 1.35;
+        }
+        .update-hinweis[hidden] { display: none; }
+        .update-hinweis-texte {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+        }
+        .update-hinweis-klein {
+            font-size: 12px;
+            color: rgba(255, 255, 255, 0.7);
+        }
+        .update-hinweis-knopf {
+            flex-shrink: 0;
+            white-space: nowrap;
+            background: var(--c-paper);
+            color: var(--c-ink);
+            border: 1px solid var(--c-paper);
+            border-radius: var(--r-pill);
+        }
+        .update-hinweis-knopf:hover {
+            background: transparent;
+            color: var(--c-paper);
+        }
+        .update-hinweis-knopf:focus-visible {
+            outline: 2px solid var(--c-paper);
+            outline-offset: 2px;
+        }
+
+        /* "Was ist neu": Link in der Seitenleiste (wie der
+           Sprachumschalter erst sichtbar, wenn sie aufklappt) */
+        .sidebar .neuigkeiten-link {
+            display: block;
+            width: 100%;
+            margin: var(--s-2) 0 0 0;
+            padding: 4px 0;
+            background: none;
+            border: none;
+            cursor: pointer;
+            font-family: var(--font-sans);
+            font-size: 12px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            color: rgba(255, 255, 255, 0.7);
+            opacity: 0;
+            transition: opacity var(--t-fast), color var(--t-fast);
+        }
+        .sidebar:hover .neuigkeiten-link,
+        .sidebar .neuigkeiten-link:focus-visible {
+            opacity: 1;
+        }
+        .sidebar .neuigkeiten-link:hover {
+            color: #fff;
+            text-decoration: underline;
+        }
+
+        /* "Was ist neu": Inhalt des Popups */
+        .neuigkeiten-intro {
+            margin: 0 0 var(--s-4) 0;
+            font-size: 14px;
+            color: var(--c-graphit);
+        }
+        .neuigkeiten-eintrag + .neuigkeiten-eintrag {
+            margin-top: var(--s-6);
+            padding-top: var(--s-6);
+            border-top: 1px solid var(--c-line);
+        }
+        .neuigkeiten-datum {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            color: var(--c-graphit);
+        }
+        .neuigkeiten-eintrag h3 {
+            margin: var(--s-4) 0 var(--s-2) 0;
+            font-size: 15px;
+            font-weight: 500;
+        }
+        .neuigkeiten-eintrag ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+        .neuigkeiten-eintrag li {
+            margin-bottom: 6px;
+            font-size: 14px;
+            line-height: 1.5;
+        }
+        .neuigkeiten-leer {
+            margin: 0;
+            font-size: 14px;
+            color: var(--c-graphit);
+        }
+        .neuigkeiten-version {
+            margin-right: auto;
+            align-self: center;
+            font-family: var(--font-mono);
+            font-size: 11px;
+            color: var(--c-graphit);
         }
 
         /* Filter-Schalter: mehrere gleichzeitig, aktiv ist ausgefuellt.
@@ -611,6 +737,9 @@
                     <span class="logout-initials" id="logout-initials">A</span>
                     <span class="logout-text" data-i18n="nav.logout">Abmelden</span>
                 </button>
+                <!-- Was ist neu: alle Eintraege aus version.json. Bewusst
+                     ganz unten: "Abmelden" bleibt, wo es war. -->
+                <button type="button" class="neuigkeiten-link" onclick="App.zeigeNeuigkeiten(true)" data-i18n="update.whatsNew">Was ist neu</button>
             </div>
         </aside>
 
@@ -5777,6 +5906,39 @@
         </div>
     </div>
 
+    <!-- Hinweis "Neue Version": eingeblendet von App.zeigeUpdateHinweis(),
+         sobald version.json eine andere Version nennt als diese Seite. -->
+    <div id="update-hinweis" class="update-hinweis" role="status" aria-live="polite" hidden>
+        <img src="assets/icons/02-sync.svg" alt="" class="icon">
+        <div class="update-hinweis-texte">
+            <span id="update-hinweis-text" data-i18n="update.available">Eine neue Version des Portals ist verfügbar.</span>
+            <span class="update-hinweis-klein" data-i18n="update.reloadHint">Bitte vorher speichern – offene Eingaben gehen beim Aktualisieren verloren.</span>
+        </div>
+        <button type="button" class="btn btn-sm update-hinweis-knopf" onclick="App.ladeNeueVersion()">
+            <span data-i18n="update.reload">Aktualisieren</span>
+        </button>
+    </div>
+
+    <!-- Was ist neu: einmal je Version nach dem Start
+         (App.zeigeNeuigkeitenBeimStart) und ueber den Link in der
+         Seitenleiste. Inhalt aus public/version.json. -->
+    <div id="neuigkeiten-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 640px;">
+            <div class="modal-header">
+                <h2 data-i18n="update.whatsNew">Was ist neu</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('neuigkeiten-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="neuigkeiten-intro" data-i18n="update.intro">Das hat sich im Portal geändert:</p>
+                <div id="neuigkeiten-inhalt"></div>
+            </div>
+            <div class="modal-footer">
+                <span id="neuigkeiten-version" class="neuigkeiten-version"></span>
+                <button type="button" class="btn btn-primary" onclick="App.hideModal('neuigkeiten-modal')" data-i18n="actions.close">Schließen</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Preventivi (Angebote) zu einer geplanten Kostenposition.
          Geoeffnet aus der Bewegungstabelle des Projekts, gefuellt von
          App.showPreventivi() / App.renderPreventiviModal(). -->
@@ -7803,9 +7965,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261118f"></script>
-    <script src="js/translations/en.js?v=20261118f"></script>
-    <script src="js/translations/it.js?v=20261118f"></script>
+    <script src="js/translations/de.js?v=20261118g"></script>
+    <script src="js/translations/en.js?v=20261118g"></script>
+    <script src="js/translations/it.js?v=20261118g"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -7819,6 +7981,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261118g"></script>
+    <script src="js/app.js?v=20261118h"></script>
 </body>
 </html>

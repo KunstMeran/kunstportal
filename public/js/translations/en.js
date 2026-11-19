@@ -1354,6 +1354,19 @@ const translations_en = {
         formNotSavedTitle: "Cost saved, quotes only partly"
     },
 
+    update: {
+        available: "A new version of the portal is available.",
+        reloadHint: "Please save first – unsaved input is lost when updating.",
+        reload: "Update",
+        stillOld: "The new version has not arrived yet. Please press Ctrl + F5 (Mac: Cmd + Shift + R).",
+        whatsNew: "What's new",
+        intro: "This is what has changed in the portal:",
+        changesOf: "Changes on",
+        version: "Version",
+        noNews: "No entries.",
+        loadFailed: "The overview could not be loaded."
+    },
+
     // Projektleiter (PL1/PL2/PL3) mit Namen aus dem Projekt
     pl: {
         unassigned: "not assigned"

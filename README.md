@@ -163,6 +163,21 @@ immer ein Backup ziehen.
 
 ---
 
+## Version und "Was ist neu"
+
+Das Portal prueft selbst, ob der Server eine neuere Version hat, zeigt
+dann den Knopf "Aktualisieren" und danach einmal "Was ist neu". Bei
+jedem Update, das Dateien unter `public/` aendert:
+
+1. `public/app.html`: `<meta name="app-version">` hochzaehlen
+2. `public/version.json`: `"version"` auf denselben Wert
+3. `public/version.json`: Eintrag in `"neu"` ergaenzen (de/it/en)
+
+`api/test/portal-version.test.js` schlaegt an, wenn etwas davon fehlt.
+Einzelheiten: [docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md](docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md)
+
+---
+
 ## Shop
 
 - [docs/SHOP_LISTEN_IMPORT.md](docs/SHOP_LISTEN_IMPORT.md) - Excel-Listen
