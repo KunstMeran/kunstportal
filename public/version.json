@@ -1,6 +1,26 @@
 {
-  "version": "20261119a",
+  "version": "20261130a",
   "neu": [
+    {
+      "version": "20261130a",
+      "datum": "2026-11-30",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Rechnungen",
+            "it": "Fatture",
+            "en": "Invoices"
+          },
+          "punkte": [
+            {
+              "de": "PDF zu einer Buchung hochladen: Enthält die Dokumentnummer Sonderzeichen wie °, Klammern, Komma oder Umlaute, schlug der Upload mit „Ungültiger Dateiname“ fehl. Diese Zeichen werden jetzt im Dateinamen durch einen Bindestrich ersetzt, der Upload klappt.",
+              "it": "Caricare un PDF su una registrazione: se il numero del documento conteneva caratteri speciali come °, parentesi, virgole o lettere accentate, il caricamento falliva con «Nome file non valido». Ora questi caratteri vengono sostituiti da un trattino nel nome del file e il caricamento riesce.",
+              "en": "Uploading a PDF to a booking: if the document number contained special characters such as °, brackets, commas or umlauts, the upload failed with “Invalid file name”. These characters are now replaced by a hyphen in the file name, and the upload works."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261119a",
       "datum": "2026-11-19",

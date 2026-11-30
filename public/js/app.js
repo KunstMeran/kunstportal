@@ -10234,9 +10234,12 @@ const App = {
             const year = new Date().getFullYear();
             const timestamp = Date.now();
 
-            // WICHTIG: Ungültige Zeichen aus allen Teilen entfernen
-            // Ungültig in Dateinamen: : / \ ? * " < > |
-            const sanitize = (str) => str ? str.replace(/[:/\\?*"<>|]/g, '-').replace(/\s+/g, '_') : null;
+            // WICHTIG: Ungültige Zeichen aus allen Teilen entfernen.
+            // Gleiche Regel wie am Server (ERLAUBTES_SEGMENT in api/routes/storage.js):
+            // erlaubt sind nur Buchstaben A-Z/a-z, Ziffern, Unterstrich, Punkt und Minus.
+            // Alles andere (z. B. °, (, ), +, Komma, &, Umlaute, Leerzeichen) wird zu "-",
+            // sonst lehnt der Server den Upload mit "Ungueltiger Dateiname" ab.
+            const sanitize = (str) => str ? String(str).replace(/[^A-Za-z0-9_.-]+/g, '-').replace(/-+/g, '-') : null;
 
             const safePartitaIva = sanitize(partitaIva) || 'NODOC';
             const safeRechnungId = sanitize(rechnungId);
