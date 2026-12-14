@@ -1949,7 +1949,7 @@
                         <div style="padding: 0.6rem 1rem; font-size: 12px; color: #666; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem;">
                             <span>Klick auf eine Zeile: alle Felder, Fotos, Verkauf erfassen, Verschieben · Zahlenfelder rechnen wie in der Excel (z.B. <code>=5+5</code>) · Excel-Export: was der Filter zeigt</span>
                             <span id="kom-zaehler"></span>
-                            <span style="flex-basis: 100%; color: #888;">Berechnung wie in der Excel: Bestand <code>G = E − F</code> (geliefert − verkauft) · Einkauf <code>Totale Künstler J = Künstlerpreis × verkaufte Stück</code> · Verkauf <code>Totale VK N = Verkaufspreis × verkaufte Stück</code> (vereinbarter Preis M, sonst berechneter L) · fest eingetippte Werte haben Vorrang</span>
+                            <span style="flex-basis: 100%; color: #888;">Berechnung wie in der Excel: Bestand <code>G = E − F</code> (geliefert − verkauft) · Einkauf <code>Totale Künstler J = Künstlerpreis × verkaufte Stück</code> · Verkauf <code>Totale VK N = Verkaufspreis × verkaufte Stück</code> (vereinbarter Preis M, sonst berechneter L) · im Bestand werden G, J und N immer aus den verkauften Stück gerechnet, sonst haben fest eingetippte Werte Vorrang</span>
                         </div>
                     </div>
                 </div>
@@ -5547,7 +5547,7 @@
                         </div>
                         <datalist id="kom-i-liste"><option value="1,22">Re+IVA</option><option value="1,04">4 % INPS</option></datalist>
                         <datalist id="kom-k-liste"><option value="1,4">40 %</option><option value="1,35">35 %</option><option value="1,3">30 %</option></datalist>
-                        <small style="color: #666;">„fest“ = Wert von Hand statt Rechnung (gewinnt immer). Regel leer = Zelle bleibt leer, wie in der Excel.</small>
+                        <small style="color: #666;">„fest“ = Wert von Hand statt Rechnung (gewinnt). Regel leer = Zelle bleibt leer, wie in der Excel. Ausnahme Blatt „Bestand“: G, J und N werden immer aus den verkauften Stück gerechnet (J leer = H × F, N leer = M × F), ein fester Wert zählt dort nicht.</small>
                     </details>
                     <div id="kom-vorschau" class="kom-vorschau"></div>
 

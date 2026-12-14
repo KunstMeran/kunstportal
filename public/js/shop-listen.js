@@ -109,7 +109,25 @@ const ShopListen = {
      *   N = (M oder L) × F
      * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Regel = leere Zelle.
      * Leere Zellen zählen in Rechnungen als 0 (wie Excel).
+     *
+     * Ausnahme Blatt "Bestand" (laufende Kommission, 14.12.2026):
+     * G, J und N hängen an der verkauften Stückzahl und werden dort
+     * IMMER gerechnet – ein fester Wert zählt nicht, leere Regel heißt
+     * J = H × F bzw. N = M × F (ist M leer: L × F).
+     * Grund: In der Excel standen z. B. bei Former Angelika (Keum Boo,
+     * Lieferung 01.11.2026) die Preise fest in J und N, obwohl nichts
+     * verkauft war. "Totale Künstler" zeigte so den Wert aller
+     * gelieferten statt der verkauften Stück (Hinweis Helga), und ein
+     * später erfasster Verkauf änderte nichts daran.
+     * Rückgabe und Archiv bleiben wie in der Excel: dort sind feste Werte
+     * abgeschlossene Abrechnungen, und Spalte N trägt im Archiv das
+     * Datum "Abrechnung verschickt".
      */
+    // Blatt "Bestand" (oder neue Zeile ohne Blatt): G, J, N immer gerechnet
+    istLaufendeKommission(z) {
+        return !z.blatt || z.blatt === 'bestand';
+    },
+
     berechneKommission(z) {
         const n = (v) => this.zahl(v);
         const o = (v) => this.zahl(v) || 0;
@@ -119,12 +137,19 @@ const ShopListen = {
             if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
             return rechne();
         };
-        const G = wert('G', z.depot_fest, () => (o(E) - o(F)));
         const I = wert('I', z.i_fest, () => (n(z.i_faktor) !== null ? o(H) * n(z.i_faktor) : null));
-        const J = wert('J', z.j_fest, () => (z.j_basis ? (z.j_basis === 'I' ? o(I) : o(H)) * o(F) : null));
         const K = wert('K', z.k_fest, () => (z.k_basis && n(z.k_faktor) !== null ? (z.k_basis === 'I' ? o(I) : o(H)) * n(z.k_faktor) : null));
         const L = wert('L', z.l_fest, () => (n(z.l_faktor) !== null ? o(K) * n(z.l_faktor) : null));
-        const N = wert('N', z.n_fest, () => (z.n_basis ? (z.n_basis === 'L' ? o(L) : o(M)) * o(F) : null));
+        let G, J, N;
+        if (this.istLaufendeKommission(z)) {
+            G = o(E) - o(F);
+            J = (z.j_basis === 'I' ? o(I) : o(H)) * o(F);
+            N = o(z.n_basis === 'L' ? L : (M !== null ? M : L)) * o(F);
+        } else {
+            G = wert('G', z.depot_fest, () => (o(E) - o(F)));
+            J = wert('J', z.j_fest, () => (z.j_basis ? (z.j_basis === 'I' ? o(I) : o(H)) * o(F) : null));
+            N = wert('N', z.n_fest, () => (z.n_basis ? (z.n_basis === 'L' ? o(L) : o(M)) * o(F) : null));
+        }
         return { E, F, G, H, I, J, K, L, M, N, fest };
     },
 
@@ -320,12 +345,15 @@ const ShopListen = {
     regelText(z, col) {
         const f = (v) => String(v).replace('.', ',');
         switch (col) {
-            case 'G': return z.depot_fest != null ? 'fest eingetippt' : '= E − F';
+            case 'G': return (z.depot_fest != null && !this.istLaufendeKommission(z)) ? 'fest eingetippt' : '= E − F';
             case 'I': return z.i_fest != null ? 'fest eingetippt' : (z.i_faktor != null ? `= H × ${f(z.i_faktor)}` : 'leer');
-            case 'J': return z.j_fest != null ? 'fest eingetippt' : (z.j_basis ? `= ${z.j_basis} × F` : 'leer');
+            case 'J': return this.istLaufendeKommission(z) ? `= ${z.j_basis === 'I' ? 'I' : 'H'} × F`
+                : (z.j_fest != null ? 'fest eingetippt' : (z.j_basis ? `= ${z.j_basis} × F` : 'leer'));
             case 'K': return z.k_fest != null ? 'fest eingetippt' : (z.k_basis && z.k_faktor != null ? `= ${z.k_basis} × ${f(z.k_faktor)}` : 'leer');
             case 'L': return z.l_fest != null ? 'fest eingetippt' : (z.l_faktor != null ? `= K × ${f(z.l_faktor)}` : 'leer');
-            case 'N': return z.n_fest != null ? 'fest eingetippt' : (z.n_basis ? `= ${z.n_basis} × F` : 'leer');
+            case 'N': return this.istLaufendeKommission(z)
+                ? (z.n_basis === 'L' || this.zahl(z.vk_vereinbart) === null ? '= L × F' : '= M × F')
+                : (z.n_fest != null ? 'fest eingetippt' : (z.n_basis ? `= ${z.n_basis} × F` : 'leer'));
             default: return '';
         }
     }
