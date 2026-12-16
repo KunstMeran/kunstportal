@@ -3178,8 +3178,10 @@ const App = {
         }
 
         // Pagination berechnen
-        const startIndex = (this.projectCostsPage - 1) * this.projectCostsPerPage;
-        const endIndex = Math.min(startIndex + this.projectCostsPerPage, totalItems);
+        // Mit "Weiteren Filtern" stehen alle Treffer auf einer Seite (16.12.2026)
+        const proSeite = this.fpKostenProSeite(totalItems);
+        const startIndex = (this.projectCostsPage - 1) * proSeite;
+        const endIndex = Math.min(startIndex + proSeite, totalItems);
         const pageItems = this.allProjectCosts.slice(startIndex, endIndex);
 
         // Anzahl je Block fuer die Ueberschriftzeilen (B4)
@@ -3359,6 +3361,16 @@ const App = {
             + `<div style="font-size: 0.75rem; color: #888;">${eigen}</div>`;
     },
 
+    /**
+     * Zeilen pro Seite der Kostentabelle. Sind "Weitere Filter" gesetzt,
+     * zeigt die Liste alle Treffer auf einer Seite (Wunsch 16.12.2026),
+     * sonst gilt die Auswahl unten (20/50/100).
+     */
+    fpKostenProSeite(anzahl) {
+        if ((this.fpFilterBedingungen || []).length) return Math.max(anzahl || 0, 1);
+        return this.projectCostsPerPage;
+    },
+
     updateCostsPagination(start, end, total) {
         const info = document.getElementById('fp-costs-pagination-info');
         const buttons = document.getElementById('fp-costs-pagination-buttons');
@@ -3372,7 +3384,7 @@ const App = {
         if (!buttons) return;
         buttons.innerHTML = '';
 
-        const totalPages = Math.ceil(total / this.projectCostsPerPage);
+        const totalPages = Math.ceil(total / this.fpKostenProSeite(total));
         if (totalPages <= 1) return;
 
         // Zurück-Button
@@ -3409,7 +3421,7 @@ const App = {
     },
 
     goToCostsPage(page) {
-        const totalPages = Math.ceil(this.allProjectCosts.length / this.projectCostsPerPage);
+        const totalPages = Math.ceil(this.allProjectCosts.length / this.fpKostenProSeite(this.allProjectCosts.length));
         this.projectCostsPage = Math.max(1, Math.min(page, totalPages));
         this.renderProjectCostsPage();
     },

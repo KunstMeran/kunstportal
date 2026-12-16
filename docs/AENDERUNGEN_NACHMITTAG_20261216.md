@@ -143,4 +143,5 @@ dann API neu starten, dann Frontend.
 - Bedingungen je nach Art: Text (enthält, enthält nicht, ist, ist nicht, beginnt mit, leer, nicht leer), Auswahl (ist, ist nicht, leer, nicht leer – Werte aus den Zeilen des Projekts), Betrag (ist, ist nicht, größer als, mindestens, kleiner als, höchstens; Eingabe 1.234,56), Datum (am, vor, nach, ab, bis, leer, nicht leer).
 - Kombination unter einem Namen speichern, über „Gespeicherte Filter“ wieder laden oder löschen. Gespeichert pro Benutzer im Browser (`fpKostenFilter_<Benutzer>`); gleicher Name überschreibt.
 - Gefiltert wird in `displayProjectCosts` auf den fertigen Zeilen (`allProjectCosts`), nach Suche/Kategorie/Lieferant/PL/Anzeigen/Kontrolle. Summen und Seiten folgen dem Filter.
+- Ist mindestens ein weiterer Filter gesetzt, zeigt die Tabelle alle Treffer auf einer Seite (`fpKostenProSeite()`); ohne diese Filter gilt wieder 20/50/100 pro Seite.
 - Code: `fpFilterFelder()`, `erfuelltFpFilter()`, `zeichneFpFilterBau()`, `fuegeFpFilterHinzu()`, `speichereFpFilterKombi()`, `ladeGespeichertenFpFilter()`, `loescheGespeichertenFpFilter()`.
