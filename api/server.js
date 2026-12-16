@@ -99,6 +99,7 @@ app.use('/api/v1/cost-links', require('./routes/cost-links'));
 app.use('/api/v1/cost-preventivi', require('./routes/cost-preventivi'));
 // Budgetpositionen je Projekt (Kostenstelle + PL + Betrag), 16.12.2026
 app.use('/api/v1/budget-positionen', require('./routes/budget-positionen'));
+app.use('/api/v1/einstellungen', require('./routes/einstellungen'));
 app.use('/api/v1/liquiditaet', require('./routes/liquiditaet'));
 app.use('/api/v1/shop-listen', require('./routes/shop-listen'));
 // Papierkorb: geloeschte Buchungen/Rechnungen ansehen und zurueckholen

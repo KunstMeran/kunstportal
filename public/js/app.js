@@ -1502,6 +1502,8 @@ const App = {
 
         // Spalten der Kostentabelle: Griffe einmal anlegen, gespeicherte
         // Breiten und ausgeblendete Spalten anwenden (B8)
+        await this.ladeBenutzerEinstellungen();
+        this.wendeFpProSeiteAn();
         this.richteFpSpaltenEin();
 
         // Karten einklappen und Leiste "Weitere Filter" (16.12.2026)
@@ -2595,7 +2597,7 @@ const App = {
 
     // Projektkosten Pagination State
     projectCostsPage: 1,
-    projectCostsPerPage: 20,
+    projectCostsPerPage: 10,
     allProjectCosts: [],
     selectedCostIds: new Set(),
 
@@ -2811,6 +2813,8 @@ const App = {
         if ((this.fpFilterBedingungen || []).length) {
             this.allProjectCosts = this.allProjectCosts.filter(k => this.erfuelltFpFilter(k));
         }
+        const fpAnzahl = document.getElementById('fp-fb-anzahl');
+        if (fpAnzahl) fpAnzahl.textContent = this.fpFilterAnzahlText();
 
         // Sortieren nach gewählter Spalte - innerhalb der Bloecke
         // "Geplant" und "IST" (B4, 16.12.2026: zwei getrennte Listen,
@@ -3429,10 +3433,24 @@ const App = {
     changeCostsPerPage() {
         const select = document.getElementById('fp-costs-per-page');
         if (select) {
-            this.projectCostsPerPage = parseInt(select.value) || 20;
+            this.projectCostsPerPage = parseInt(select.value) || this.FP_PRO_SEITE_STANDARD;
             this.projectCostsPage = 1; // Zurück zur ersten Seite
+            // Pro Benutzer merken (16.12.2026)
+            this.setzeEinstellung('projektKostenProSeite', this.projectCostsPerPage);
             this.renderProjectCostsPage();
         }
+    },
+
+    // Zeilen pro Seite: Auswahl 5/10/20/50/100, Standard 10 (16.12.2026)
+    FP_PRO_SEITE: [5, 10, 20, 50, 100],
+    FP_PRO_SEITE_STANDARD: 10,
+
+    /** Gespeicherte Zeilenzahl pro Seite setzen und im Auswahlfeld zeigen. */
+    wendeFpProSeiteAn: function() {
+        const gespeichert = Number(this.einstellung('projektKostenProSeite'));
+        this.projectCostsPerPage = this.FP_PRO_SEITE.includes(gespeichert) ? gespeichert : this.FP_PRO_SEITE_STANDARD;
+        const select = document.getElementById('fp-costs-per-page');
+        if (select) select.value = String(this.projectCostsPerPage);
     },
 
     // Massenbearbeitung Funktionen
@@ -4237,6 +4255,104 @@ const App = {
     },
 
     // ==========================================
+    // PERSOENLICHE EINSTELLUNGEN (16.12.2026)
+    // ==========================================
+    //
+    // Spalten, eingeklappte Karten, gespeicherte Filter und Zeilen pro
+    // Seite gelten pro Benutzer - auch auf einem anderen Geraet. Sie
+    // liegen auf dem Server (Tabelle benutzer_einstellungen, Route
+    // /api/v1/einstellungen) und zusaetzlich im Browser (localStorage),
+    // damit sie auch ohne Server-Antwort gelten. Beim ersten Laden werden
+    // bisher nur im Browser gespeicherte Werte einmal hochgeladen.
+
+    benutzerEinstellungen: null,           // vom Server; null = nicht verfuegbar
+    benutzerEinstellungenGeladen: false,
+    einstellungTimer: {},
+
+    // Schluessel auf dem Server -> Praefix im localStorage (+ Benutzer-ID)
+    EINSTELLUNG_LOKAL: {
+        projektKostenSpalten: 'fpKostenSpalten_',
+        projektKarten: 'fpKartenZu_',
+        projektKostenFilter: 'fpKostenFilter_',
+        projektKostenProSeite: 'fpKostenProSeite_'
+    },
+
+    einstellungLokalSchluessel: function(schluessel) {
+        let benutzer = 'anon';
+        try {
+            benutzer = (typeof Auth !== 'undefined' && Auth.getCurrentUserId && Auth.getCurrentUserId()) || 'anon';
+        } catch (fehler) {
+            // ohne Benutzer-ID gemeinsamer Schluessel
+        }
+        return (this.EINSTELLUNG_LOKAL[schluessel] || (schluessel + '_')) + benutzer;
+    },
+
+    leseLokaleEinstellung: function(schluessel) {
+        try {
+            const roh = localStorage.getItem(this.einstellungLokalSchluessel(schluessel));
+            return roh === null ? undefined : JSON.parse(roh);
+        } catch (fehler) {
+            return undefined;
+        }
+    },
+
+    /** Einmal je Sitzung vom Server holen. Fehler: weiter mit dem Browser-Speicher. */
+    ladeBenutzerEinstellungen: async function() {
+        if (this.benutzerEinstellungenGeladen) return;
+        this.benutzerEinstellungenGeladen = true;
+        try {
+            const daten = await ApiClient.getEinstellungen();
+            this.benutzerEinstellungen = (daten && typeof daten === 'object' && !Array.isArray(daten)) ? daten : {};
+        } catch (fehler) {
+            console.warn('Persoenliche Einstellungen nicht geladen - es gilt der Browser-Speicher:', fehler);
+            this.benutzerEinstellungen = null;
+            return;
+        }
+        // Bisher nur im Browser gespeichert: einmal auf den Server bringen
+        Object.keys(this.EINSTELLUNG_LOKAL).forEach(schluessel => {
+            if (schluessel in this.benutzerEinstellungen) return;
+            const lokal = this.leseLokaleEinstellung(schluessel);
+            if (lokal === undefined || lokal === null) return;
+            this.benutzerEinstellungen[schluessel] = lokal;
+            ApiClient.setzeEinstellung(schluessel, lokal).catch(f => console.warn('Einstellung nicht hochgeladen:', schluessel, f));
+        });
+    },
+
+    /** Wert einer Einstellung: Server vor Browser. undefined = nichts gespeichert. */
+    einstellung: function(schluessel) {
+        if (this.benutzerEinstellungen && schluessel in this.benutzerEinstellungen) {
+            return this.benutzerEinstellungen[schluessel];
+        }
+        return this.leseLokaleEinstellung(schluessel);
+    },
+
+    /**
+     * Einstellung speichern (null = zuruecksetzen). Sofort im Browser,
+     * auf dem Server kurz gesammelt - beim Ziehen einer Spaltenbreite
+     * geht so nur der letzte Wert raus.
+     */
+    setzeEinstellung: function(schluessel, wert) {
+        try {
+            const lokal = this.einstellungLokalSchluessel(schluessel);
+            if (wert === null) localStorage.removeItem(lokal);
+            else localStorage.setItem(lokal, JSON.stringify(wert));
+        } catch (fehler) {
+            // gesperrter Speicher - der Server reicht
+        }
+        if (this.benutzerEinstellungen) {
+            if (wert === null) delete this.benutzerEinstellungen[schluessel];
+            else this.benutzerEinstellungen[schluessel] = wert;
+        }
+        clearTimeout(this.einstellungTimer[schluessel]);
+        this.einstellungTimer[schluessel] = setTimeout(() => {
+            const anfrage = wert === null
+                ? ApiClient.loescheEinstellung(schluessel)
+                : ApiClient.setzeEinstellung(schluessel, wert);
+            anfrage.catch(f => console.warn('Einstellung nicht auf dem Server gespeichert:', schluessel, f));
+        }, 400);
+    },
+
+    // ==========================================
     // SPALTEN DER PROJEKT-KOSTENTABELLE (B8, 16.12.2026)
     // ==========================================
     //
@@ -4279,9 +4395,10 @@ const App = {
     /** Gespeicherte Einstellung: { breiten: {schluessel: px}, versteckt: [schluessel] } */
     ladeFpSpalten: function() {
         try {
-            const roh = localStorage.getItem(this.fpSpaltenSpeicherSchluessel());
-            if (roh === null) return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
-            const daten = JSON.parse(roh) || {};
+            const daten = this.einstellung('projektKostenSpalten');
+            if (daten === undefined || daten === null || typeof daten !== 'object') {
+                return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
+            }
             return {
                 breiten: (daten && typeof daten.breiten === 'object' && daten.breiten) || {},
                 versteckt: Array.isArray(daten && daten.versteckt) ? daten.versteckt : [],
@@ -4293,11 +4410,7 @@ const App = {
     },
 
     speichereFpSpalten: function(einstellung) {
-        try {
-            localStorage.setItem(this.fpSpaltenSpeicherSchluessel(), JSON.stringify(einstellung));
-        } catch (fehler) {
-            // gesperrter Speicher - gilt dann nur bis zum Neuladen
-        }
+        this.setzeEinstellung('projektKostenSpalten', einstellung);
     },
 
     fpSpaltenKoepfe: function() {
@@ -4496,6 +4609,7 @@ const App = {
         });
 
         liste.innerHTML = zeilen.join('') + `
+            <div class="fp-spalten-hinweis">${escapeHtml(this.plText('projectDetails.columnWidthHint', 'Breite: den rechten Rand einer Überschrift ziehen'))}</div>
             <div class="fp-spalten-fuss">
                 <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck()">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
             </div>`;
@@ -4577,11 +4691,7 @@ const App = {
 
     setzeFpSpaltenZurueck: function() {
         // Eigene Einstellung entfernen -> Standard (FP_SPALTEN_STANDARD_VERSTECKT)
-        try {
-            localStorage.removeItem(this.fpSpaltenSpeicherSchluessel());
-        } catch (fehler) {
-            // gesperrter Speicher
-        }
+        this.setzeEinstellung('projektKostenSpalten', null);
         this.wendeFpSpaltenAn();
         this.schliesseFpSpaltenAuswahl();
     },
@@ -4599,25 +4709,13 @@ const App = {
 
     fpKartenEingerichtet: false,
 
-    fpKartenSpeicherSchluessel: function() {
-        return this.fpSpaltenSpeicherSchluessel().replace('fpKostenSpalten_', 'fpKartenZu_');
-    },
-
     ladeFpKartenZu: function() {
-        try {
-            const daten = JSON.parse(localStorage.getItem(this.fpKartenSpeicherSchluessel()) || '[]');
-            return Array.isArray(daten) ? daten : [];
-        } catch (fehler) {
-            return [];
-        }
+        const daten = this.einstellung('projektKarten');
+        return Array.isArray(daten) ? daten : [];
     },
 
     speichereFpKartenZu: function(liste) {
-        try {
-            localStorage.setItem(this.fpKartenSpeicherSchluessel(), JSON.stringify(liste));
-        } catch (fehler) {
-            // gesperrter Speicher - gilt dann nur bis zum Neuladen
-        }
+        this.setzeEinstellung('projektKarten', liste);
     },
 
     fpKarten: function() {
@@ -4713,8 +4811,10 @@ const App = {
     // bestehenden Filtern oben (Suche, Kategorie, Lieferant, PL, ...).
     //
     // Aktive Bedingungen: this.fpFilterBedingungen = [{feld, op, wert}]
-    // Gespeicherte Filter: localStorage fpKostenFilter_<Benutzer>
-    //   = [{name, bedingungen: [...]}] - pro Benutzer und Browser.
+    // Gespeicherte Filter: Einstellung "projektKostenFilter"
+    //   = [{name, bedingungen: [...]}] - pro Benutzer (Server und Browser).
+    // Gespeicherte Filter stehen als Knoepfe in der Leiste; ein Klick
+    // wendet sie an, das x loescht sie.
 
     fpFilterBedingungen: [],
     fpFilterAlleZeilen: [],
@@ -4848,26 +4948,14 @@ const App = {
         return [...werte].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
     },
 
-    gespeicherteFpFilterSchluessel: function() {
-        return this.fpSpaltenSpeicherSchluessel().replace('fpKostenSpalten_', 'fpKostenFilter_');
-    },
-
     ladeGespeicherteFpFilter: function() {
-        try {
-            const daten = JSON.parse(localStorage.getItem(this.gespeicherteFpFilterSchluessel()) || '[]');
-            return Array.isArray(daten) ? daten.filter(f => f && f.name && Array.isArray(f.bedingungen)) : [];
-        } catch (fehler) {
-            return [];
-        }
+        const daten = this.einstellung('projektKostenFilter');
+        return Array.isArray(daten) ? daten.filter(f => f && f.name && Array.isArray(f.bedingungen)) : [];
     },
 
     speichereGespeicherteFpFilter: function(liste) {
-        try {
-            localStorage.setItem(this.gespeicherteFpFilterSchluessel(), JSON.stringify(liste));
-            return true;
-        } catch (fehler) {
-            return false;
-        }
+        this.setzeEinstellung('projektKostenFilter', liste);
+        return true;
     },
 
     /** Leiste "Weitere Filter" zeichnen. */
@@ -4880,13 +4968,22 @@ const App = {
             .sort((a, b) => a.text.localeCompare(b.text, 'de'));
         const gespeichert = this.ladeGespeicherteFpFilter();
         const kreuz = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+        const aktiv = this.fpFilterBedingungen || [];
 
-        const chips = (this.fpFilterBedingungen || []).map((b, i) => {
+        const chips = aktiv.map((b, i) => {
             const ohneWert = b.op === 'leer' || b.op === 'nicht_leer';
             const text = `${this.fpFilterFeldText(b.feld)} ${this.fpFilterOpText(b.op)}${ohneWert ? '' : ' ' + this.fpFilterWertText(b.feld, b.wert)}`;
             const weg = escapeAttr(this.plText('fpFilter.remove', 'Filter entfernen'));
             return `<span class="fp-fb-chip">${escapeHtml(text)}<button type="button" title="${weg}" aria-label="${weg}" onclick="App.entferneFpFilter(${i})">${kreuz}</button></span>`;
         }).join('');
+
+        const anwenden = escapeAttr(this.plText('fpFilter.applySaved', 'Filter anwenden'));
+        const loeschen = escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'));
+        const gespeichertKnoepfe = gespeichert.map((f, i) => `
+            <span class="fp-fb-gespeichert${f.name === this.fpFilterGewaehlt ? ' aktiv' : ''}">
+                <button type="button" class="fp-fb-gespeichert-name" title="${anwenden}" onclick="App.ladeGespeichertenFpFilterNr(${i})">${escapeHtml(f.name)}</button>
+                <button type="button" class="fp-fb-gespeichert-weg" title="${loeschen}" aria-label="${loeschen}" onclick="App.loescheGespeichertenFpFilterNr(${i})">${kreuz}</button>
+            </span>`).join('');
 
         box.innerHTML = `
             <div class="fp-filter-bau-zeile">
@@ -4897,29 +4994,36 @@ const App = {
                 </select>
                 <select id="fp-fb-op" class="form-control" onchange="App.fpFilterOpGewaehlt()" disabled></select>
                 <span id="fp-fb-wert-box"></span>
-                <button type="button" class="btn btn-outline btn-sm" onclick="App.fuegeFpFilterHinzu()">${t('fpFilter.add', '+ Filter')}</button>
-                <span class="fp-fb-trenner"></span>
-                <select id="fp-fb-gespeichert" class="form-control" onchange="App.ladeGespeichertenFpFilter(this.value)">
-                    <option value="">${t('fpFilter.saved', 'Gespeicherte Filter')}${gespeichert.length ? ` (${gespeichert.length})` : ''}</option>
-                    ${gespeichert.map(f => `<option value="${escapeAttr(f.name)}"${f.name === this.fpFilterGewaehlt ? ' selected' : ''}>${escapeHtml(f.name)}</option>`).join('')}
-                </select>
-                <button type="button" class="btn btn-outline btn-sm fp-fb-loeschen" ${this.fpFilterGewaehlt ? '' : 'hidden'}
-                    title="${escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'))}"
-                    aria-label="${escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'))}"
-                    onclick="App.loescheGespeichertenFpFilter()">${Icons.delete}</button>
+                <button type="button" class="btn btn-primary btn-sm" onclick="App.fuegeFpFilterHinzu()"
+                    title="${escapeAttr(this.plText('fpFilter.addHint', 'Bedingung hinzufügen und die Liste sofort filtern'))}">${t('fpFilter.add', '+ Filter anwenden')}</button>
             </div>
+            ${gespeichert.length ? `
+            <div class="fp-filter-chips-zeile">
+                <span class="fp-filter-bau-titel">${t('fpFilter.saved', 'Gespeicherte Filter')}</span>
+                ${gespeichertKnoepfe}
+            </div>` : ''}
             ${chips ? `
             <div class="fp-filter-chips-zeile">
+                <span class="fp-filter-bau-titel">${t('fpFilter.active', 'Aktiv')}</span>
                 ${chips}
+                <span class="fp-fb-anzahl" id="fp-fb-anzahl">${escapeHtml(this.fpFilterAnzahlText())}</span>
                 <button type="button" class="btn btn-link btn-sm" onclick="App.entferneAlleFpFilter()">${t('fpFilter.removeAll', 'Alle entfernen')}</button>
                 <span class="fp-fb-speichern">
                     <input type="text" id="fp-fb-name" class="form-control" maxlength="60"
                         placeholder="${escapeAttr(this.plText('fpFilter.namePlaceholder', 'Name des Filters'))}"
                         value="${escapeAttr(this.fpFilterGewaehlt || '')}"
                         onkeydown="if (event.key === 'Enter') App.speichereFpFilterKombi()">
-                    <button type="button" class="btn btn-primary btn-sm" onclick="App.speichereFpFilterKombi()">${t('fpFilter.save', 'Filter speichern')}</button>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="App.speichereFpFilterKombi()">${t('fpFilter.save', 'Filter speichern')}</button>
                 </span>
             </div>` : ''}`;
+    },
+
+    /** "12 von 24 Einträgen" fuer die aktiven Filter. */
+    fpFilterAnzahlText: function() {
+        const gefiltert = (this.allProjectCosts || []).length;
+        const alle = (this.fpFilterAlleZeilen || []).length;
+        return this.plText('fpFilter.resultCount', '{n} von {gesamt} Einträgen')
+            .replace('{n}', gefiltert).replace('{gesamt}', alle);
     },
 
     /** Nach der Feldwahl: passende Bedingungen und Werteingabe. */
@@ -5029,25 +5133,23 @@ const App = {
         this.showToast('success', titel, this.plText('fpFilter.savedToast', 'Filter „{name}“ gespeichert').replace('{name}', name));
     },
 
-    ladeGespeichertenFpFilter: function(name) {
-        if (!name) {
-            this.fpFilterGewaehlt = '';
-            this.zeichneFpFilterBau();
-            return;
-        }
-        const filter = this.ladeGespeicherteFpFilter().find(f => f.name === name);
+    /** Gespeicherten Filter anwenden (Knopf in der Leiste). */
+    ladeGespeichertenFpFilterNr: function(nr) {
+        const filter = this.ladeGespeicherteFpFilter()[nr];
         if (!filter) return;
         this.fpFilterBedingungen = filter.bedingungen.map(b => ({ ...b }));
-        this.fpFilterGewaehlt = name;
+        this.fpFilterGewaehlt = filter.name;
         this.fpFilterGeaendert();
     },
 
-    loescheGespeichertenFpFilter: function() {
-        const name = this.fpFilterGewaehlt;
-        if (!name) return;
+    loescheGespeichertenFpFilterNr: function(nr) {
+        const liste = this.ladeGespeicherteFpFilter();
+        const filter = liste[nr];
+        if (!filter) return;
+        const name = filter.name;
         if (!confirm(this.plText('fpFilter.confirmDelete', 'Gespeicherten Filter „{name}“ löschen?').replace('{name}', name))) return;
-        this.speichereGespeicherteFpFilter(this.ladeGespeicherteFpFilter().filter(f => f.name !== name));
-        this.fpFilterGewaehlt = '';
+        this.speichereGespeicherteFpFilter(liste.filter((f, i) => i !== nr));
+        if (this.fpFilterGewaehlt === name) this.fpFilterGewaehlt = '';
         this.zeichneFpFilterBau();
         this.showToast('success', this.plText('fpFilter.title', 'Weitere Filter'),
             this.plText('fpFilter.deletedToast', 'Filter „{name}“ gelöscht').replace('{name}', name));

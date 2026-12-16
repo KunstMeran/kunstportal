@@ -3606,3 +3606,13 @@ translations_de.fpFilter = Object.assign({}, translations_de.fpFilter || {}, {
     "op_ab": "ab",
     "op_bis": "bis"
 });
+
+// Weitere Filter: Knoepfe, Trefferzahl; Hinweis Spaltenbreite, 16.12.2026
+Object.assign(translations_de.fpFilter, {
+    "add": "+ Filter anwenden",
+    "addHint": "Bedingung hinzufügen und die Liste sofort filtern",
+    "active": "Aktiv",
+    "applySaved": "Filter anwenden",
+    "resultCount": "{n} von {gesamt} Einträgen"
+});
+translations_de.projectDetails.columnWidthHint = "Breite: den rechten Rand einer Überschrift ziehen";

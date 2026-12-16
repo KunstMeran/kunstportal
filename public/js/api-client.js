@@ -1217,6 +1217,26 @@ const ApiClient = {
         });
     },
 
+    // ========== PERSOENLICHE EINSTELLUNGEN (16.12.2026) ==========
+
+    /** Alle Einstellungen des angemeldeten Benutzers: { schluessel: wert } */
+    async getEinstellungen() {
+        return await this.request('/einstellungen');
+    },
+
+    async setzeEinstellung(schluessel, wert) {
+        return await this.request(`/einstellungen/${encodeURIComponent(schluessel)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ wert }),
+        });
+    },
+
+    async loescheEinstellung(schluessel) {
+        return await this.request(`/einstellungen/${encodeURIComponent(schluessel)}`, {
+            method: 'DELETE',
+        });
+    },
+
     // ========== PREVENTIVI (Angebote zu geplanten Kosten) ==========
 
     async getPreventiviForProject(projectId) {

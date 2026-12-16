@@ -1,6 +1,36 @@
 {
-  "version": "20261216e",
+  "version": "20261216f",
   "neu": [
+    {
+      "version": "20261216f",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Spaltenbreite, Reihenfolge, ausgeblendete Spalten, eingeklappte Karten, gespeicherte Filter und Zeilen pro Seite gelten jetzt pro Benutzer – auch auf einem anderen Gerät.",
+              "it": "Larghezza e ordine delle colonne, colonne nascoste, riquadri compressi, filtri salvati e righe per pagina valgono ora per utente – anche su un altro dispositivo.",
+              "en": "Column width and order, hidden columns, collapsed cards, saved filters and rows per page now apply per user – also on another device."
+            },
+            {
+              "de": "Weitere Filter: „+ Filter anwenden“ filtert sofort; gespeicherte Filter stehen als Knöpfe in der Leiste (Klick wendet an, × löscht); angezeigt wird, wie viele Einträge passen.",
+              "it": "Altri filtri: «+ Applica filtro» filtra subito; i filtri salvati sono pulsanti nella barra (clic applica, × elimina); viene mostrato quante voci corrispondono.",
+              "en": "More filters: “+ Apply filter” filters right away; saved filters are buttons in the bar (click applies, × deletes); the number of matching entries is shown."
+            },
+            {
+              "de": "Kostentabelle: auch 5 oder 10 Zeilen pro Seite wählbar, Standard sind 10.",
+              "it": "Tabella dei costi: si possono scegliere anche 5 o 10 righe per pagina, predefinite 10.",
+              "en": "Cost table: 5 or 10 rows per page can now be chosen, default is 10."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216e",
       "datum": "2026-12-16",

@@ -145,3 +145,19 @@ dann API neu starten, dann Frontend.
 - Gefiltert wird in `displayProjectCosts` auf den fertigen Zeilen (`allProjectCosts`), nach Suche/Kategorie/Lieferant/PL/Anzeigen/Kontrolle. Summen und Seiten folgen dem Filter.
 - Ist mindestens ein weiterer Filter gesetzt, zeigt die Tabelle alle Treffer auf einer Seite (`fpKostenProSeite()`); ohne diese Filter gilt wieder 20/50/100 pro Seite.
 - Code: `fpFilterFelder()`, `erfuelltFpFilter()`, `zeichneFpFilterBau()`, `fuegeFpFilterHinzu()`, `speichereFpFilterKombi()`, `ladeGespeichertenFpFilter()`, `loescheGespeichertenFpFilter()`.
+
+## Einstellungen pro Benutzer, Filter-Bedienung, Zeilen pro Seite (Version 20261216f)
+
+### Einstellungen pro Benutzer (Server)
+- Neue Tabelle `benutzer_einstellungen` (Migration `20261216e_benutzer-einstellungen.sql`, als `postgres` einspielen) und Route `/api/v1/einstellungen` (GET alle eigenen, PUT/DELETE je Schlüssel). Erlaubte Schlüssel: `projektKostenSpalten`, `projektKarten`, `projektKostenFilter`, `projektKostenProSeite`.
+- Die Oberfläche liest zuerst vom Server, sonst aus dem Browser; gespeichert wird immer in beidem (`App.einstellung()`, `App.setzeEinstellung()`, Server kurz gesammelt). Bisher nur im Browser gespeicherte Werte werden beim ersten Laden einmal hochgeladen.
+- Speichern auf dem Server verlangt Schreibrecht auf „Projekte“ (wie alle schreibenden Routen); wer nur lesen darf, behält die Einstellungen im Browser.
+
+### Filter
+- Knopf heißt jetzt „+ Filter anwenden“ und filtert sofort.
+- Gespeicherte Filter stehen als Knöpfe in der Leiste: Klick wendet an, × löscht. Der aktive ist hervorgehoben.
+- Neben den aktiven Bedingungen steht „n von m Einträgen“.
+
+### Spaltenbreite und Zeilen pro Seite
+- Der Griff am rechten Rand jeder Überschrift ist beim Überfahren sichtbar und etwas breiter; in der Liste „Spalten“ steht ein Hinweis dazu.
+- Zeilen pro Seite: 5, 10, 20, 50, 100 – Standard 10, pro Benutzer gespeichert.

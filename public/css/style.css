@@ -2395,3 +2395,71 @@ textarea:focus,
     width: 14px;
     height: 14px;
 }
+
+/* Gespeicherte Filter als Knoepfe, Trefferzahl (16.12.2026) */
+.fp-fb-gespeichert {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #cfd8e3;
+    border-radius: 999px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.fp-fb-gespeichert.aktiv {
+    border-color: #1f4e79;
+    background: #1f4e79;
+}
+
+.fp-fb-gespeichert button {
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    font-size: 0.8rem;
+    color: #1f4e79;
+}
+
+.fp-fb-gespeichert.aktiv button {
+    color: #fff;
+}
+
+.fp-fb-gespeichert-name {
+    padding: 0.25rem 0.4rem 0.25rem 0.75rem;
+}
+
+.fp-fb-gespeichert-weg {
+    display: inline-flex;
+    padding: 0.3rem 0.5rem 0.3rem 0.2rem;
+    opacity: 0.6;
+}
+
+.fp-fb-gespeichert-weg:hover {
+    opacity: 1;
+}
+
+.fp-fb-anzahl {
+    font-size: 0.8rem;
+    color: #666;
+    margin-left: 0.25rem;
+}
+
+/* Spaltenbreite: Griff am rechten Rand der Ueberschrift sichtbar machen */
+#fp-costs-tabelle th .resize-handle {
+    width: 7px;
+}
+
+#fp-costs-tabelle th:hover .resize-handle {
+    background-color: #cfd6de;
+}
+
+#fp-costs-tabelle th .resize-handle:hover,
+#fp-costs-tabelle th .resize-handle.resizing {
+    background-color: var(--c-ink);
+}
+
+.fp-spalten-auswahl .fp-spalten-hinweis {
+    padding: 0.4rem 0.9rem 0;
+    font-size: 0.75rem;
+    color: #777;
+    white-space: normal;
+}

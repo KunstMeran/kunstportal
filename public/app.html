@@ -8,11 +8,11 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261216e">
+    <meta name="app-version" content="20261216f">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=20261216e">
+    <link rel="stylesheet" href="css/style.css?v=20261216f">
     <style>
         /* Design System Font Override - wird jetzt via tokens.css gehandhabt */
 
@@ -4022,6 +4022,8 @@
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <span style="font-size: 0.875rem; color: #666;" data-i18n="pagination.showing">Zeige</span>
                                 <select id="fp-costs-per-page" class="form-control" style="width: auto;" onchange="App.changeCostsPerPage()">
+                                    <option value="5">5</option>
+                                    <option value="10" selected>10</option>
                                     <option value="20">20</option>
                                     <option value="50">50</option>
                                     <option value="100">100</option>
@@ -8119,9 +8121,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261216e"></script>
-    <script src="js/translations/en.js?v=20261216e"></script>
-    <script src="js/translations/it.js?v=20261216e"></script>
+    <script src="js/translations/de.js?v=20261216f"></script>
+    <script src="js/translations/en.js?v=20261216f"></script>
+    <script src="js/translations/it.js?v=20261216f"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -8135,6 +8137,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261216e"></script>
+    <script src="js/app.js?v=20261216f"></script>
 </body>
 </html>
