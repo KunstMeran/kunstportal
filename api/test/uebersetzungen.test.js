@@ -84,7 +84,10 @@ for (const sprache of SPRACHEN) {
 // Das ist ein Rueckstand, kein Fehler von heute - deshalb eine
 // Obergrenze statt einer Null. Wer Texte nachtraegt, zaehlt die Zahl
 // herunter; wer neue Schluessel ohne Text einbaut, faellt auf.
-const FEHLENDE_TEXTE_HOECHSTENS = 128;
+// Stand 16.12.2026: 0 - der Rueckstand ist nachgetragen (Block
+// "Ergaenzungen 16.12.2026" am Ende der Sprachdateien). Genau pruefen
+// alle drei Sprachen: uebersetzungen-vollstaendig.test.js.
+const FEHLENDE_TEXTE_HOECHSTENS = 0;
 
 test('es kommen keine weiteren Schluessel ohne Text dazu', () => {
     const seite = fs.readFileSync(path.join(__dirname, '../../public/app.html'), 'utf8');
@@ -95,7 +98,8 @@ test('es kommen keine weiteren Schluessel ohne Text dazu', () => {
 
     const fehlen = schluessel.filter((s) => {
         const name = s.split('.').pop();
-        return !new RegExp(`\\n\\s*${name}:`).test(de);
+        // seit 16.12.2026 auch "name": (Nachtrags-Block am Ende der Datei)
+        return !new RegExp(`\\n\\s*"?${name}"?:`).test(de);
     });
 
     assert.ok(fehlen.length <= FEHLENDE_TEXTE_HOECHSTENS,

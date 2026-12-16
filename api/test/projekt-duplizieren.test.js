@@ -42,8 +42,8 @@ test('kopiert nur geplante Positionen, ohne Anhang, Rechnungsnummer und Budget-I
     assert.strictEqual(n, 3);
     const insert = client.sql.find((q) => /INSERT INTO costs/.test(q.text));
     assert.ok(insert, 'kein INSERT');
-    assert.match(insert.text, /cost_type = \$3 AND deleted_at IS NULL/);
-    assert.deepStrictEqual(insert.werte.slice(0, 4), ['z', 'u', 'Provisorisch', 'q']);
+    assert.match(insert.text, /cost_type = ANY\(\$3::text\[\]\) AND deleted_at IS NULL/);
+    assert.deepStrictEqual(insert.werte.slice(0, 4), ['z', 'u', ['Provisorisch'], 'q']);
     for (const weg of ['file_path', 'invoice_number', 'budget_item_id', '"id"', 'deleted_at"']) {
         const kopf = insert.text.slice(0, insert.text.indexOf('SELECT'));
         assert.ok(!kopf.includes(weg), `${weg} wird mitkopiert`);
@@ -70,6 +70,12 @@ test('Duplizieren: DATEV-Projekt, Daten und ID werden nicht kopiert, Budget nur 
     for (const sp of ['datev_id', 'start_date', 'end_date', "'id'"]) assert.ok(ausschluss.includes(sp), sp);
     assert.match(PROJEKTE, /const mitBudget = body\.mit_budget !== false && darfProjektbudgetAendern\(req\);/);
     assert.match(PROJEKTE, /if \(!mitBudget && BUDGET_FELDER\.includes\(klein\)\) return false;/);
+});
+
+test('Kopieren ausgewaehlter Zeilen: geplante und manuelle IST-Kosten, keine DATEV-Buchungen', () => {
+    const block = KOSTEN.slice(KOSTEN.indexOf("router.post('/kopieren'"));
+    assert.match(block, /arten: \[GEPLANT, IST\]/);
+    assert.ok(!/datev_bookings/.test(block), 'Kopieren fasst DATEV-Buchungen an');
 });
 
 test('Kopieren: Schreibrecht, Ziel und Quellen muessen sichtbar sein', () => {

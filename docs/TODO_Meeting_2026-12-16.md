@@ -62,3 +62,10 @@ Reihenfolge:
 4. Im Workspace von Martina "Projektbudget ändern" anhaken
 
 Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AENDERUNGEN_*_20261216.md.
+
+## Nachmittag 16.12.2026 (Version 20261216b) – siehe AENDERUNGEN_NACHMITTAG_20261216.md
+- [~] Bearbeiter wird bei IST-Zeilen (PL, Kostentyp, Status, Notiz) jetzt gespeichert
+- [~] Alle Auswertungen oben; Kostentyp-Karte mit Budget/Geplant/IST/Verfügbar; IST-Kachel inkl. manueller IST
+- [~] Übersetzungen: 224 fehlende Schlüssel + feste Texte in DE/IT/EN
+- [~] In Projekt kopieren: auch manuelle IST-Kosten
+- [ ] Münter: Budgetpositionen aus der Beschreibung übernehmen – nach der Migration, Zuordnung Dokumentation (1.000 €) klären

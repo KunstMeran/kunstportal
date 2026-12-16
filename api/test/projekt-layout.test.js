@@ -95,38 +95,39 @@ test('das Raster platziert nur Karten, die es in der Seite gibt', () => {
 test('jede Karte der Seite hat einen Platz im Raster', () => {
     const html = rasterHtml();
     const vergeben = plaetze();
-    // Die beiden Karten der rechten Spalte stehen in .fp-seite und
-    // brauchen keinen eigenen Platz
-    const inSeite = ['fp-pl', 'fp-kostentyp'];
     const karten = [...html.matchAll(/<div class="card (fp-[a-z-]+)"/g)].map((m) => m[1]);
     assert.ok(karten.length >= 7, `nur ${karten.length} Karten gefunden - stimmt das Muster noch?`);
     for (const karte of karten) {
-        if (inSeite.includes(karte)) continue;
         assert.ok(vergeben[karte], `.${karte} hat keinen Platz - sie landet irgendwo im Raster`);
     }
-    assert.ok(vergeben['fp-seite']);
 });
 
-test('"Budget pro PL" und "Nach Kostentyp" stehen zusammen rechts neben der Zeiterfassung', () => {
-    const html = rasterHtml();
-    const start = html.indexOf('<div class="fp-seite">');
-    assert.notEqual(start, -1);
-    const pl = html.indexOf('<div class="card fp-pl"', start);
-    const kostentyp = html.indexOf('<div class="card fp-kostentyp"', start);
-    const naechste = html.indexOf('<div class="card fp-einnahmen"', start);
-    assert.ok(pl > start && kostentyp > pl && naechste > kostentyp);
-
+// Seit 16.12.2026: alle Auswertungen oben ("die ganzen Statistiken sollen
+// oben sein, auch die zu den Kostentypen, mit Geplant, IST und Budget").
+// Vorher standen "Budget pro PL" und "Nach Kostentyp" rechts neben der
+// Zeiterfassung, unter der Kostentabelle.
+test('Auswertungen oben: Kostentyp-Karte und "Budget pro PL" in Zeile 2, vor den Kosten', () => {
     const p = plaetze();
-    assert.equal(p['fp-seite'].zeile, p['fp-zeit'].zeile);
-    assert.deepEqual([p['fp-zeit'].spalte, p['fp-seite'].spalte], ['1', '2']);
-    const stil = rasterStil();
-    assert.match(stil, /\.fullpage-grid \.fp-seite \{[^}]*display: flex;[^}]*flex-direction: column;[^}]*gap: 1\.5rem;/);
-    // Ist "Budget pro PL" ausgeblendet, fuellt "Nach Kostentyp" die Spalte
-    assert.match(stil, /\.fullpage-grid \.fp-seite > \.card:last-child \{ flex: 1; \}/);
+    assert.deepEqual(p['fp-budgetpos'], { spalte: '1', zeile: 2 });
+    assert.deepEqual(p['fp-pl'], { spalte: '2', zeile: 2 });
+    assert.ok(p['fp-kosten'].zeile > 2, 'die Kosten stehen nicht unter den Auswertungen');
+
+    const html = rasterHtml();
+    const kostentyp = html.indexOf('<div class="card fp-budgetpos"');
+    const pl = html.indexOf('<div class="card fp-pl"');
+    const kosten = html.indexOf('<div class="card fp-kosten"');
+    assert.ok(kostentyp !== -1 && pl > kostentyp && kosten > pl, 'Reihenfolge im HTML stimmt nicht');
+    // die alte Karte "Nach Kostentyp" (nur IST) ist aufgegangen
+    assert.doesNotMatch(html, /class="card fp-kostentyp"/);
+    assert.doesNotMatch(html, /class="fp-seite"/);
 });
 
-test('schmales Fenster: alles untereinander, auch die rechte Spalte', () => {
+test('ohne PL-Budgets nimmt die Kostentyp-Karte die ganze Breite', () => {
+    assert.match(rasterStil(), /\.fullpage-grid\.ohne-pl \.fp-budgetpos \{ grid-column: 1 \/ -1; \}/);
+});
+
+test('schmales Fenster: alles untereinander', () => {
     const start = HTML.indexOf('@media (max-width: 1024px)', HTML.indexOf('.fullpage-grid {'));
     const regel = HTML.slice(start, HTML.indexOf('/* Time entry card */', start));
-    assert.match(regel, /\.fullpage-grid \.card,\s*\.fullpage-grid \.fp-seite \{ grid-column: 1 !important; grid-row: auto !important; \}/);
+    assert.match(regel, /\.fullpage-grid \.card \{ grid-column: 1 !important; grid-row: auto !important; \}/);
 });

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
-const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
+const { quoteIdent, pruefeSpalten, antworteFehler, ergaenzeAudit } = require('../middleware/spalten');
 
 // GET all DATEV bookings
 router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
@@ -252,6 +252,8 @@ router.put('/:id', requireAuth, requirePermission('bewegungen', 'write'), async 
     const data = req.body;
 
     try {
+        // Bearbeiter mitschreiben (16.12.2026, siehe ergaenzeAudit)
+        await ergaenzeAudit(pool, 'datev_bookings', data, req.user && req.user.id);
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
         // Request und wurden frueher roh ins SQL interpoliert.
@@ -298,6 +300,7 @@ router.post('/bulk-status', requireAuth, requirePermission('bewegungen', 'write'
             updateData.paid_at = null;
             updateData.paid_by = null;
         }
+        await ergaenzeAudit(pool, 'datev_bookings', updateData, req.user && req.user.id);
 
         const placeholders = bookingIds.map((_, i) => `$${i + 1}`).join(',');
         const roheSpalten = Object.keys(updateData);
@@ -353,6 +356,7 @@ router.post('/bulk-status-by-dokument', requireAuth, requirePermission('bewegung
                     updateFields.paid_at = null;
                     updateFields.paid_by = null;
                 }
+                await ergaenzeAudit(client, 'datev_bookings', updateFields, req.user && req.user.id);
 
                 // Build WHERE clause for partita_iva (can be NULL or empty)
                 let whereClause;

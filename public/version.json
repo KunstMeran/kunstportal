@@ -1,6 +1,60 @@
 {
-  "version": "20261216a",
+  "version": "20261216b",
   "neu": [
+    {
+      "version": "20261216b",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Alle Auswertungen stehen jetzt oben: „Nach Kostentyp“ mit Budget, Geplant, IST und Verfügbar und daneben „Budget brutto pro PL“. Die Kostentabelle folgt darunter.",
+              "it": "Tutte le analisi sono ora in alto: «Per tipo di costo» con budget, previsto, effettivo e disponibile e accanto «Budget lordo per PL». La tabella dei costi segue sotto.",
+              "en": "All evaluations are now at the top: “By cost type” with budget, planned, actual and available, and next to it “Gross budget per PL”. The cost table follows below."
+            },
+            {
+              "de": "Die IST-Kachel oben zählt jetzt auch manuell erfasste IST-Kosten – sie stimmt damit mit der Summe über der Tabelle überein.",
+              "it": "Il riquadro «Effettivo» in alto ora conta anche i costi effettivi inseriti manualmente – coincide così con il totale sopra la tabella.",
+              "en": "The actual-cost tile at the top now also includes manually entered actual costs – it now matches the total above the table."
+            },
+            {
+              "de": "„In Projekt kopieren“ kopiert jetzt alle ausgewählten Zeilen – geplante und manuell erfasste IST-Kosten. DATEV-Rechnungen werden weiterhin verschoben, nicht kopiert.",
+              "it": "«Copia nel progetto» ora copia tutte le righe selezionate – costi previsti ed effettivi inseriti manualmente. Le fatture DATEV continuano a essere spostate, non copiate.",
+              "en": "“Copy to project” now copies all selected rows – planned and manually entered actual costs. DATEV invoices are still moved, not copied."
+            },
+            {
+              "de": "Bearbeiter: Änderungen an Rechnungen und Buchungen (PL, Kostentyp, Status, Notiz) speichern jetzt, wer sie gemacht hat.",
+              "it": "Modificato da: le modifiche a fatture e registrazioni (PL, tipo di costo, stato, nota) ora salvano chi le ha fatte.",
+              "en": "Edited by: changes to invoices and entries (PL, cost type, status, note) now record who made them."
+            },
+            {
+              "de": "Budget bearbeiten: Neben den Kostenstellen gibt es jetzt den Posten „Allgemein“ – zum Beispiel als Puffer. Er zählt ins Gesamtbudget und, wenn ein PL gewählt ist, in dessen Budget.",
+              "it": "Modifica budget: oltre ai centri di costo ora c'è la voce «Generale» – ad esempio come riserva. Conta nel budget totale e, se è scelto un PL, nel suo budget.",
+              "en": "Edit budget: besides the cost centres there is now the item “General” – for example as a buffer. It counts towards the total budget and, if a PL is chosen, towards that PL’s budget."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Allgemein",
+            "it": "Generale",
+            "en": "General"
+          },
+          "punkte": [
+            {
+              "de": "Übersetzungen: Viele Texte, die auf Italienisch und Englisch noch deutsch waren (Status, Gesamtbudget, Zähler, Formulare im Shop, Kurse, Anwesenheit …), sind jetzt übersetzt.",
+              "it": "Traduzioni: molti testi che in italiano e inglese erano ancora in tedesco (stato, budget totale, contatori, moduli dello shop, corsi, presenze …) ora sono tradotti.",
+              "en": "Translations: many texts that were still German in Italian and English (status, total budget, counters, shop forms, courses, attendance …) are now translated."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216a",
       "datum": "2026-12-16",

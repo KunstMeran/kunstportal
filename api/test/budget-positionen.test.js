@@ -91,3 +91,23 @@ test('Migration: Tabelle, eindeutige Kostenstelle je Projekt, Rechte, ohne BEGIN
     assert.match(sql, /GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE projekt_budget_positionen TO kunstmeran_app/);
     assert.doesNotMatch(sql, /^\s*(BEGIN|COMMIT)\s*;/m);
 });
+
+// "Allgemein" - Puffer ohne Kostenstelle (Sophie, 16.12.2026)
+test('Position "Allgemein" (ohne Kostenstelle) wird angenommen, einmal je Projekt', () => {
+    const p = pruefePositionen([
+        { kostentyp_id: 'ALLGEMEIN', pl_category: null, betrag: 2000 },
+        { kostentyp_id: '5105', pl_category: 'PL1', betrag: 1000 }
+    ]);
+    assert.strictEqual(p[0].kostentyp_id, 'ALLGEMEIN');
+    assert.deepStrictEqual(summen(p), { budget: 3000, budget_pl1: 1000, budget_pl2: 0, budget_pl3: 0 });
+    assert.throws(() => pruefePositionen([
+        { kostentyp_id: 'ALLGEMEIN', betrag: 1 }, { kostentyp_id: 'ALLGEMEIN', betrag: 2 }
+    ]), (e) => e.status === 400);
+});
+
+test('Oberflaeche bietet "Allgemein" im Budget-Editor an', () => {
+    const app = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app.js'), 'utf8');
+    assert.match(app, /BUDGET_ALLGEMEIN: 'ALLGEMEIN'/);
+    assert.match(app, /<option value="\$\{this\.BUDGET_ALLGEMEIN\}"/);
+    assert.match(app, /if \(text === this\.BUDGET_ALLGEMEIN\) return this\.plText\('budgetPositions\.general', 'Allgemein'\);/);
+});

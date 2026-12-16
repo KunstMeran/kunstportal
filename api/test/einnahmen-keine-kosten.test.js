@@ -106,7 +106,9 @@ test('die Kostentabelle des Projekts bekommt nur Kosten', () => {
     assert.match(quelle,
         /gefilterteProjektKosten\(\) \{[\s\S]{0,1200}?let rechnungen = \(this\.currentProjectRechnungen \|\| \[\]\)\.filter\(r => !this\.istErloesBuchung\(r\)\);/,
         'displayProjectCosts bekaeme wieder alle Buchungen');
-    assert.ok(quelle.includes('this.renderCategoryBreakdown(kostenBuchungen)'),
+    // Seit 16.12.2026 ist die Kategorie-Auswertung die Karte
+    // "Nach Kostentyp: Budget, Geplant, IST" (renderBudgetPositionen)
+    assert.ok(quelle.includes('this.renderBudgetPositionen(project, manuelleKosten, kostenBuchungen)'),
         'die Kategorie-Auswertung bekaeme wieder alle Buchungen');
 });
 

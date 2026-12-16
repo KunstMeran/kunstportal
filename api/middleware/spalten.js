@@ -150,6 +150,34 @@ async function pruefeUndQuote(db, tabelle, namen) {
  * generische Meldung, damit keine SQL- oder Schemadetails nach aussen
  * gelangen.
  */
+/**
+ * Wer hat zuletzt geaendert? (16.12.2026)
+ *
+ * Gemeldet: In der Projektansicht steht bei fast allen DATEV-Zeilen kein
+ * Bearbeiter. Ursache: PUT /datev/:id und PUT /invoices/:id (PL,
+ * Kostentyp, Stand, Notiz, bezahlt) schrieben updated_by nur, wenn das
+ * Frontend es mitschickte - und das tat es dort nie.
+ *
+ * Ergaenzt updated_at und updated_by, wenn die Tabelle die Spalten hat
+ * und der Request sie nicht selbst setzt. Der Benutzer kommt aus der
+ * Session, nicht aus dem Request.
+ *
+ * @param {object} db - Pool oder Client
+ * @param {string} tabelle
+ * @param {object} daten - wird ergaenzt und zurueckgegeben
+ * @param {string|null} userId
+ */
+async function ergaenzeAudit(db, tabelle, daten, userId) {
+    const schema = await spaltenDerTabelle(db, tabelle);
+    if (schema.map.has('updated_at') && daten.updated_at === undefined) {
+        daten.updated_at = new Date().toISOString();
+    }
+    if (userId && schema.map.has('updated_by') && daten.updated_by === undefined) {
+        daten.updated_by = userId;
+    }
+    return daten;
+}
+
 // Status, die mit ihrer eigenen Meldung an den Client gehen. 403 seit
 // 16.12.2026 (Recht "Projektbudget ändern", routes/projects.js).
 const DURCHGEREICHTE_STATUS = [400, 403, 404, 409];
@@ -171,5 +199,6 @@ module.exports = {
     spaltenDerTabelle,
     pruefeSpalten,
     pruefeUndQuote,
-    antworteFehler
+    antworteFehler,
+    ergaenzeAudit
 };

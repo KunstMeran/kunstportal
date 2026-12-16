@@ -3,7 +3,7 @@ const router = express.Router();
 const { requireAuth, requirePermission, nurZugewieseneRechnungen, rechnungZugewiesenSql,
         ZAHLUNGSARTEN, erlaubteZahlungsarten,
         projektZeileSichtbarSql } = require('../middleware/auth');
-const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
+const { quoteIdent, pruefeSpalten, antworteFehler, ergaenzeAudit } = require('../middleware/spalten');
 
 // =====================================================================
 // Zahlungsart: wer darf eine Rechnung als bezahlt markieren?
@@ -234,6 +234,8 @@ router.put('/:id', requireAuth, requirePermission('rechnungen', 'write'), async 
     }
 
     try {
+        // Bearbeiter mitschreiben (16.12.2026, siehe ergaenzeAudit)
+        await ergaenzeAudit(pool, 'invoices', data, req.user && req.user.id);
         const roheSpalten = Object.keys(data);
         // Spaltennamen gegen das Schema pruefen - sie kommen aus dem
         // Request und wurden frueher roh ins SQL interpoliert.

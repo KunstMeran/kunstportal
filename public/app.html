@@ -8,7 +8,7 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261216a">
+    <meta name="app-version" content="20261216b">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -143,12 +143,20 @@
             padding: 1.5rem 2rem;
             margin: 0;   /* volle Bildschirmbreite – die Kostentabelle braucht Platz */
         }
-        /* Projektansicht: Karten paarweise nebeneinander, Kosten über die volle Breite
+        /* Projektansicht: alle Auswertungen oben, die Kosten darunter
            Zeile 1: Projektinfo | Budget-Übersicht
-           Zeile 2: Kosten (volle Breite)
-           Zeile 3: Zeiterfassung | Budget pro PL und Nach Kostentyp (untereinander)
-           Zeile 4: Zugeordnete Einnahmen (volle Breite)
-           Zeile 5: Budget-Protokoll (volle Breite)
+           Zeile 2: Nach Kostentyp (Budget/Geplant/IST) | Budget pro PL
+           Zeile 3: Kosten (volle Breite)
+           Zeile 4: Zeiterfassung (volle Breite)
+           Zeile 5: Zugeordnete Einnahmen (volle Breite)
+           Zeile 6: Budget-Protokoll (volle Breite)
+
+           Seit 16.12.2026 (Wunsch Sophie): "die ganzen Statistiken sollen
+           oben sein, auch die zu den Kostentypen, mit Geplant, IST und
+           Budget". Die fruehere Karte "Nach Kostentyp" (nur IST) ist in
+           "Nach Kostentyp: Budget, Geplant, IST" aufgegangen. Ohne
+           PL-Budgets ist "Budget pro PL" ausgeblendet - dann nimmt die
+           Kostentyp-Karte die ganze Breite (Klasse .ohne-pl am Raster).
 
            Die Karten einer Zeile sind gleich hoch (align-items: stretch).
            Bis zum 18.11.2026 stand hier "start": jede Karte war so hoch
@@ -166,27 +174,16 @@
         .fullpage-grid .card { margin-bottom: 0; min-width: 0; }
         .fullpage-grid .fp-info { grid-column: 1; grid-row: 1; }
         .fullpage-grid .fp-budget { grid-column: 2; grid-row: 1; }
-        .fullpage-grid .fp-budgetpos { grid-column: 1 / -1; grid-row: 2; }
+        .fullpage-grid .fp-budgetpos { grid-column: 1; grid-row: 2; }
+        .fullpage-grid .fp-pl { grid-column: 2; grid-row: 2; }
+        .fullpage-grid.ohne-pl .fp-budgetpos { grid-column: 1 / -1; }
         .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 3; }
-        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 4; }
-        /* Rechte Spalte der Zeile 3: zwei Karten untereinander. Ist
-           "Budget pro PL" ausgeblendet, steht nur "Nach Kostentyp" da;
-           die letzte Karte fuellt die Hoehe bis zur Zeiterfassung auf. */
-        .fullpage-grid .fp-seite {
-            grid-column: 2;
-            grid-row: 4;
-            display: flex;
-            flex-direction: column;
-            gap: 1.5rem;
-            min-width: 0;
-        }
-        .fullpage-grid .fp-seite > .card:last-child { flex: 1; }
+        .fullpage-grid .fp-zeit { grid-column: 1 / -1; grid-row: 4; }
         .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 5; }
         .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 6; }
         @media (max-width: 1024px) {
             .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
-            .fullpage-grid .card,
-            .fullpage-grid .fp-seite { grid-column: 1 !important; grid-row: auto !important; }
+            .fullpage-grid .card { grid-column: 1 !important; grid-row: auto !important; }
         }
 
         /* Time entry card */
@@ -3885,10 +3882,21 @@
                          Inhalt: App.renderBudgetPositionen() -->
                     <div class="card fp-budgetpos">
                         <div class="card-header">
-                            <h3 class="card-title" data-i18n="budgetPositions.title">Budget nach Kostenstellen</h3>
+                            <h3 class="card-title" data-i18n="projectView.byCostTypeTitle">Nach Kostentyp: Budget, Geplant, IST</h3>
                             <button type="button" class="btn btn-outline btn-sm" id="fp-budgetpos-bearbeiten" onclick="App.oeffneBudgetPositionen()" hidden data-i18n="budgetPositions.edit">Budget bearbeiten</button>
                         </div>
                         <div id="fp-budgetpos-inhalt"></div>
+                    </div>
+
+                    <!-- Budget pro Projektleiter -->
+                    <div class="card fp-pl" id="fp-pl-budget-card">
+                        <div class="card-header">
+                            <h3 class="card-title" data-i18n="projectView.plBudgetTitle">Budget brutto pro PL</h3>
+                        </div>
+                        <div id="fp-pl-budget-breakdown" style="padding: 0.5rem 0;">
+                            <!-- Wird dynamisch geladen -->
+                            <div style="color: #999; font-size: 0.875rem; text-align: center;" data-i18n="projectView.noPlBudgets">Keine PL-Budgets definiert</div>
+                        </div>
                     </div>
 
                     <!-- Kosten-Filter und Liste (volle Breite) -->
@@ -3993,7 +4001,7 @@
                                         <th data-spalte="kontrolle" style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
                                         <th data-spalte="notiz" data-i18n="forms.notes">Notiz</th>
                                         <th data-spalte="betrag" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
-                                        <th data-spalte="bearbeiter" style="font-size: 0.75rem;">Bearbeiter</th>
+                                        <th data-spalte="bearbeiter" style="font-size: 0.75rem;" data-i18n="projectView.editor">Bearbeiter</th>
                                         <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
                                     </tr>
                                 </thead>
@@ -4058,7 +4066,7 @@
                         </div>
                         <div style="text-align: center; padding: 1rem 0;">
                             <div style="font-size: 2rem; font-weight: 700;" id="fp-budget-total">0 EUR</div>
-                            <div style="font-size: 0.875rem; color: #666;">Gesamtbudget (Brutto)</div>
+                            <div style="font-size: 0.875rem; color: #666;" data-i18n="projectView.totalBudgetGross">Gesamtbudget (brutto)</div>
                         </div>
                         <div class="budget-bar" id="fp-budget-bar" style="height: 30px; margin-bottom: 1rem;">
                         </div>
@@ -4126,31 +4134,6 @@
                         </div>
                     </div>
 
-                    <!-- Rechte Spalte neben der Zeiterfassung: zwei Karten
-                         untereinander (siehe .fp-seite im Stil oben) -->
-                    <div class="fp-seite">
-                    <!-- Budget pro Projektleiter -->
-                    <div class="card fp-pl" id="fp-pl-budget-card">
-                        <div class="card-header">
-                            <h3 class="card-title">BUDGET BRUTTO pro PL</h3>
-                        </div>
-                        <div id="fp-pl-budget-breakdown" style="padding: 0.5rem 0;">
-                            <!-- Wird dynamisch geladen -->
-                            <div style="color: #999; font-size: 0.875rem; text-align: center;">Keine PL-Budgets definiert</div>
-                        </div>
-                    </div>
-
-                    <!-- Aufschlüsselung nach Kostentyp -->
-                    <div class="card fp-kostentyp">
-                        <div class="card-header">
-                            <h3 class="card-title" data-i18n="projectDetails.byCostType">Nach Kostentyp</h3>
-                        </div>
-                        <div id="fp-category-breakdown">
-                            <!-- Wird dynamisch geladen -->
-                        </div>
-                    </div>
-                    </div>
-
                     <!-- Einnahmen, die diesem Projekt zugeordnet sind.
                          Die Zuordnung steht in der Einnahmenplanung (Feld
                          "Projekt") und laesst sich von hier aus setzen.
@@ -4161,7 +4144,7 @@
                             <h3 class="card-title" data-i18n="projectDetails.income">Zugeordnete Einnahmen</h3>
                             <div style="display: flex; align-items: center; gap: 0.75rem;">
                                 <span id="fp-einnahmen-summe" style="font-weight: 600;"></span>
-                                <button type="button" class="btn btn-sm btn-outline" onclick="App.einnahmeFuerProjektAnlegen()">
+                                <button type="button" class="btn btn-sm btn-outline" onclick="App.einnahmeFuerProjektAnlegen()" data-i18n="projectView.assignIncome">
                                     Einnahme zuordnen
                                 </button>
                             </div>
@@ -4199,9 +4182,9 @@
                                     <tr>
                                         <th data-i18n="forms.date">Datum</th>
                                         <th data-i18n="projects.budget">Budget</th>
-                                        <th style="text-align: right;">Vorher</th>
-                                        <th style="text-align: right;">Nachher</th>
-                                        <th style="text-align: right;">Differenz</th>
+                                        <th style="text-align: right;" data-i18n="projectView.before">Vorher</th>
+                                        <th style="text-align: right;" data-i18n="projectView.after">Nachher</th>
+                                        <th style="text-align: right;" data-i18n="projectView.difference">Differenz</th>
                                         <th data-i18n="modals.budgetReason">Grund der Änderung</th>
                                         <th data-i18n="projectDetails.editor">Bearbeiter</th>
                                     </tr>
@@ -6070,7 +6053,7 @@
                 <button type="button" class="modal-close" onclick="App.hideModal('budgetpos-modal')">&times;</button>
             </div>
             <div class="modal-body">
-                <p style="margin: 0 0 0.75rem 0; font-size: 0.8rem; color: #666;" data-i18n="budgetPositions.hint">Je Kostenstelle ein Betrag und ein PL. Gesamtbudget und PL-Budgets ergeben sich aus den Summen.</p>
+                <p style="margin: 0 0 0.75rem 0; font-size: 0.8rem; color: #666;" data-i18n="budgetPositions.hint">Je Kostenstelle ein Betrag und ein PL – für einen Puffer ohne Kostenstelle „Allgemein“ wählen. Gesamtbudget und PL-Budgets ergeben sich aus den Summen.</p>
                 <div class="table-container">
                     <table style="width: 100%;">
                         <thead>
@@ -8128,9 +8111,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261216a"></script>
-    <script src="js/translations/en.js?v=20261216a"></script>
-    <script src="js/translations/it.js?v=20261216a"></script>
+    <script src="js/translations/de.js?v=20261216b"></script>
+    <script src="js/translations/en.js?v=20261216b"></script>
+    <script src="js/translations/it.js?v=20261216b"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -8144,6 +8127,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261216a"></script>
+    <script src="js/app.js?v=20261216b"></script>
 </body>
 </html>

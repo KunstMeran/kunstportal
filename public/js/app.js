@@ -1036,17 +1036,17 @@ const App = {
                         <div>
                             <strong>${summary.project.name}</strong>
                             <span class="badge badge-${statusClass}" style="margin-left: 0.5rem; font-size: 0.7rem;">
-                                ${summary.project.status || 'laufend'}
+                                ${escapeHtml(this.statusText(summary.project.status || 'laufend'))}
                             </span>
                         </div>
-                        <span style="font-size: 0.85rem; color: #666;">${summary.rechnungenAnzahl} Rechnungen</span>
+                        <span style="font-size: 0.85rem; color: #666;">${escapeHtml(this.plText('projectView.invoices', '{n} Rechnungen').replace('{n}', summary.rechnungenAnzahl))}</span>
                     </div>
                     <div class="budget-visual">
                         <div style="background: #e9ecef; border-radius: 4px; height: 8px; overflow: hidden;">
                             <div style="background: ${barColor}; height: 100%; width: ${prozent}%; transition: width 0.3s;"></div>
                         </div>
                         <div style="display: flex; justify-content: space-between; font-size: 0.8rem; margin-top: 0.25rem; color: #666;">
-                            <span>IST: <strong style="color: #333;">${this.formatCurrency(summary.ist)}</strong></span>
+                            <span>${escapeHtml(this.plText('projectView.actualLabel', 'IST'))}: <strong style="color: #333;">${this.formatCurrency(summary.ist)}</strong></span>
                             ${summary.budget > 0 ? `<span>Budget: ${this.formatCurrency(summary.budget)} (${summary.prozentVerbraucht}%)</span>` : ''}
                         </div>
                     </div>
@@ -1121,7 +1121,7 @@ const App = {
         const sortedYears = Array.from(years).sort((a, b) => b - a);
 
         // Dropdown befüllen
-        select.innerHTML = '<option value="">Alle Jahre</option>';
+        select.innerHTML = `<option value="">${escapeHtml(this.plText('projectView.allYears', 'Alle Jahre'))}</option>`;
         sortedYears.forEach(year => {
             const option = document.createElement('option');
             option.value = year;
@@ -1314,7 +1314,8 @@ const App = {
             if (totalProjects === 0) {
                 infoEl.textContent = 'Keine Projekte vorhanden';
             } else {
-                infoEl.textContent = `Zeige ${startIndex + 1}-${endIndex} von ${totalProjects} Projekten`;
+                infoEl.textContent = this.plText('projectView.showingProjects', 'Zeige {von}–{bis} von {n} Projekten')
+                    .replace('{von}', startIndex + 1).replace('{bis}', endIndex).replace('{n}', totalProjects);
             }
         }
 
@@ -1391,7 +1392,7 @@ const App = {
 
             if (timeEntries.length === 0) {
                 container.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666;">Keine Zeiteinträge für dieses Projekt</td></tr>';
-                document.getElementById('fp-hours-total').textContent = '0 Std.';
+                document.getElementById('fp-hours-total').textContent = this.stundenText(0);
                 document.getElementById('fp-hours-cost-total').textContent = this.formatCurrency(0);
                 return;
             }
@@ -1419,14 +1420,14 @@ const App = {
                     <td>${escapeHtml(user ? user.username : 'Unbekannt')}</td>
                     <td>${this.formatDate(entry.date)}</td>
                     <td>${escapeHtml(entry.description || '-')}</td>
-                    <td style="text-align: right;">${entry.hours || 0} Std.</td>
+                    <td style="text-align: right;">${escapeHtml(this.stundenText(entry.hours || 0))}</td>
                     <td style="text-align: right;">${this.formatCurrency(entryCost)}</td>
                 `;
                 container.appendChild(row);
             });
 
             // Summen aktualisieren
-            document.getElementById('fp-hours-total').textContent = `${totalHours} Std.`;
+            document.getElementById('fp-hours-total').textContent = this.stundenText(totalHours);
             document.getElementById('fp-hours-cost-total').textContent = this.formatCurrency(totalCost);
 
         } catch (error) {
@@ -1466,7 +1467,7 @@ const App = {
             auditInfoEl.textContent = auditText || '';
         }
 
-        document.getElementById('fp-hours').textContent = '- Std.'; // TODO: Später berechnen
+        document.getElementById('fp-hours').textContent = this.stundenText('-'); // wird in loadProjectDetails gesetzt
 
         // Projektleiter anzeigen (falls vorhanden)
         document.getElementById('fp-pl1').textContent = this.benutzerAnzeigename(project.pl1) || '-';
@@ -1547,7 +1548,11 @@ const App = {
             // IST-Summe berechnen - ohne Einnahmen
             const kostenBuchungen = projektRechnungen.filter(r => !this.istErloesBuchung(r));
             const erloesBuchungen = projektRechnungen.filter(r => this.istErloesBuchung(r));
-            const istTotal = kostenBuchungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
+            // IST = DATEV-Buchungen + manuell erfasste IST-Kosten (seit
+            // 16.12.2026; vorher nur DATEV - die Kachel passte nicht zur
+            // Summenleiste ueber der Tabelle)
+            const istTotal = kostenBuchungen.reduce((sum, r) => sum + (r.betrag || 0), 0)
+                + manuelleIstKosten.reduce((sum, k) => sum + (k.amount || 0), 0);
             const budget = project.budget || 0;
             const verfuegbar = budget - istTotal - geplanteTotal;
 
@@ -1560,7 +1565,7 @@ const App = {
             // Arbeitsstunden laden und anzeigen (async)
             const timeEntries = await DataManager.getTimeEntriesByProject(projectId);
             const totalHours = timeEntries.reduce((sum, t) => sum + (t.hours || 0), 0);
-            document.getElementById('fp-hours').textContent = `${totalHours} Std.`;
+            document.getElementById('fp-hours').textContent = this.stundenText(totalHours);
 
             // Budget-Balken mit IST und Geplant
             if (budget > 0) {
@@ -1568,22 +1573,26 @@ const App = {
                 const geplantProzent = Math.min(Math.round((geplanteTotal / budget) * 100), 100 - istProzent);
                 const freiProzent = Math.max(0, 100 - istProzent - geplantProzent);
 
+                const tIst = escapeHtml(this.plText('projectView.actualLabel', 'IST'));
+                const tGeplant = escapeHtml(this.plText('projectView.plannedLabel', 'Geplant'));
+                const tFrei = escapeHtml(this.plText('projectView.freeLabel', 'Frei'));
                 document.getElementById('fp-budget-bar').innerHTML = `
                     <div style="background: #e9ecef; border-radius: 4px; height: 100%; overflow: hidden; display: flex;">
-                        <div style="background: #e74c3c; height: 100%; width: ${istProzent}%;" title="IST: ${istProzent}%"></div>
-                        <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="Geplant: ${geplantProzent}%"></div>
+                        <div style="background: #e74c3c; height: 100%; width: ${istProzent}%;" title="${tIst}: ${istProzent}%"></div>
+                        <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="${tGeplant}: ${geplantProzent}%"></div>
                     </div>
                     <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.5rem; gap: 1rem;">
-                        <span style="color: #e74c3c; white-space: nowrap;">IST ${istProzent}%</span>
-                        <span style="color: #f39c12; white-space: nowrap;">Geplant ${geplantProzent}%</span>
-                        <span style="color: #27ae60; white-space: nowrap;">Frei ${freiProzent}%</span>
+                        <span style="color: #e74c3c; white-space: nowrap;">${tIst} ${istProzent}%</span>
+                        <span style="color: #f39c12; white-space: nowrap;">${tGeplant} ${geplantProzent}%</span>
+                        <span style="color: #27ae60; white-space: nowrap;">${tFrei} ${freiProzent}%</span>
                     </div>
                 `;
             }
 
-            // Kategorie-Zusammenfassung berechnen und anzeigen
-            // (ohne Einnahmen - die stehen in der Einnahmen-Tabelle)
-            this.renderCategoryBreakdown(kostenBuchungen);
+            // Die fruehere Karte "Nach Kostentyp" (nur IST) ist seit dem
+            // 16.12.2026 in "Nach Kostentyp: Budget, Geplant, IST"
+            // aufgegangen (renderBudgetPositionen weiter unten) - ohne
+            // Einnahmen, die stehen in der Einnahmen-Tabelle.
 
             // Verknüpfungen für dieses Projekt laden - vor den Karten:
             // seit 16.12.2026 (C15) zaehlen verknuepfte Teile einer
@@ -1885,7 +1894,7 @@ const App = {
         }
 
         if (!eintraege || eintraege.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666; padding: 1rem;">Noch keine Budget-Änderung protokolliert</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #666; padding: 1rem;">${escapeHtml(this.plText('projectView.noBudgetLog', 'Noch keine Budget-Änderung protokolliert'))}</td></tr>`;
             return;
         }
 
@@ -2057,57 +2066,6 @@ const App = {
     /**
      * Zeigt Zusammenfassung nach Kostentyp
      */
-    renderCategoryBreakdown(rechnungen) {
-        const container = document.getElementById('fp-category-breakdown');
-        if (!container) return;
-
-        // Nach Kostentyp gruppieren
-        const byKostentyp = {};
-        let totalBetrag = 0;
-
-        rechnungen.forEach(r => {
-            const kostentyp = r.kostentyp || 'Nicht zugeordnet';
-            if (!byKostentyp[kostentyp]) {
-                byKostentyp[kostentyp] = { count: 0, total: 0 };
-            }
-            byKostentyp[kostentyp].count++;
-            byKostentyp[kostentyp].total += r.betrag || 0;
-            totalBetrag += r.betrag || 0;
-        });
-
-        // Sortieren nach Betrag (höchste zuerst)
-        const sorted = Object.entries(byKostentyp)
-            .sort((a, b) => b[1].total - a[1].total);
-
-        if (sorted.length === 0) {
-            container.innerHTML = '<p style="color: #666; padding: 0.5rem;">Keine Daten</p>';
-            return;
-        }
-
-        let html = '<div style="padding: 0.5rem;">';
-        sorted.forEach(([kostentyp, data]) => {
-            const percent = totalBetrag > 0 ? Math.round((data.total / totalBetrag) * 100) : 0;
-            const isUnassigned = kostentyp === 'Nicht zugeordnet';
-            const labelColor = isUnassigned ? '#999' : '#333';
-            const barColor = isUnassigned ? '#bdc3c7' : '#3498db';
-
-            html += `
-                <div style="margin-bottom: 0.75rem;">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.25rem;">
-                        <span style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; color: ${labelColor}; ${isUnassigned ? 'font-style: italic;' : ''}" title="${kostentyp}">${kostentyp}</span>
-                        <span style="font-weight: 600;">${this.formatCurrency(data.total)}</span>
-                    </div>
-                    <div style="background: #e9ecef; border-radius: 4px; height: 6px; overflow: hidden;">
-                        <div style="background: ${barColor}; height: 100%; width: ${percent}%;"></div>
-                    </div>
-                    <div style="font-size: 0.7rem; color: #666;">${data.count} Buchungen · ${percent}%</div>
-                </div>
-            `;
-        });
-        html += '</div>';
-        container.innerHTML = html;
-    },
-
     // =================================================================
     // Projektleiter mit Namen
     // =================================================================
@@ -2238,12 +2196,16 @@ const App = {
         const totalPlBudget = budgetPl1 + budgetPl2 + budgetPl3;
         const gesamtBudget = project.budget || 0;
 
-        // Wenn keine PL-Budgets definiert sind, Card ausblenden
+        // Wenn keine PL-Budgets definiert sind, Card ausblenden - die
+        // Kostentyp-Karte daneben nimmt dann die ganze Breite (.ohne-pl)
+        const raster = card && card.closest('.fullpage-grid');
         if (totalPlBudget === 0 && card) {
             card.style.display = 'none';
+            if (raster) raster.classList.add('ohne-pl');
             return;
         }
         if (card) card.style.display = '';
+        if (raster) raster.classList.remove('ohne-pl');
 
         // IST und Geplant pro PL berechnen
         const istByPl = { PL1: 0, PL2: 0, PL3: 0 };
@@ -2278,7 +2240,7 @@ const App = {
          });
 
         if (plData.length === 0) {
-            container.innerHTML = '<div style="color: #999; font-size: 0.875rem; text-align: center;">Keine PL-Budgets definiert</div>';
+            container.innerHTML = `<div style="color: #999; font-size: 0.875rem; text-align: center;">${escapeHtml(this.plText('projectView.noPlBudgets', 'Keine PL-Budgets definiert'))}</div>`;
             return;
         }
 
@@ -2293,7 +2255,7 @@ const App = {
         html += `
             <div style="margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid #e0e0e0;">
                 <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
-                    <span style="font-weight: 600; color: ${summeColor};">Summe PL-Budgets (Brutto)</span>
+                    <span style="font-weight: 600; color: ${summeColor};">${escapeHtml(this.plText('projectView.plBudgetSum', 'Summe PL-Budgets (brutto)'))}</span>
                     <span style="font-weight: 700; color: ${summeColor};">${this.formatCurrency(totalPlBudget)}</span>
                 </div>
                 ${isPlBudgetOverTotal ? `<div style="color: #e74c3c; font-size: 0.75rem; margin-top: 0.25rem;">⚠ Überschreitet Gesamtbudget (${this.formatCurrency(gesamtBudget)})</div>` : ''}
@@ -2322,10 +2284,10 @@ const App = {
                         <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="Geplant: ${geplantProzent}%"></div>
                     </div>
                     <div style="display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.35rem; gap: 0.25rem 0.5rem;">
-                        <span style="color: #e74c3c; white-space: nowrap;">IST ${this.formatCurrency(pl.ist)}</span>
-                        <span style="color: #f39c12; white-space: nowrap;">Geplant ${this.formatCurrency(pl.geplant)}</span>
+                        <span style="color: #e74c3c; white-space: nowrap;">${escapeHtml(this.plText('projectView.actualLabel', 'IST'))} ${this.formatCurrency(pl.ist)}</span>
+                        <span style="color: #f39c12; white-space: nowrap;">${escapeHtml(this.plText('projectView.plannedLabel', 'Geplant'))} ${this.formatCurrency(pl.geplant)}</span>
                         <span style="color: ${isOverBudget ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">
-                            ${isOverBudget ? 'Über ' : 'Frei '}${this.formatCurrency(Math.abs(remaining))}
+                            ${escapeHtml(isOverBudget ? this.plText('projectView.overLabel', 'Über') : this.plText('projectView.freeLabel', 'Frei'))} ${this.formatCurrency(Math.abs(remaining))}
                         </span>
                     </div>
                 </div>
@@ -2998,13 +2960,13 @@ const App = {
         if (!k.isDatev && k.costId) {
             const darf = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
             return `<input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.2rem; width: 130px;"
-                       value="${escapeAttr(k.notiz || '')}" placeholder="Notiz..." maxlength="1000" ${darf ? '' : 'disabled'}
+                       value="${escapeAttr(k.notiz || '')}" placeholder="${escapeAttr(this.plText('projectView.notePlaceholder', 'Notiz …'))}" maxlength="1000" ${darf ? '' : 'disabled'}
                        onchange="App.speichereKostenNotiz('${escapeAttr(k.costId)}', this.value)">`;
         }
         if (!k.isDatev || !k.invoiceId) return '';
         const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
         return `<input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.2rem; width: 130px;"
-                       value="${escapeAttr(k.notizen || '')}" placeholder="Notiz..." ${darfSchreiben ? '' : 'disabled'}
+                       value="${escapeAttr(k.notizen || '')}" placeholder="${escapeAttr(this.plText('projectView.notePlaceholder', 'Notiz …'))}" ${darfSchreiben ? '' : 'disabled'}
                        onchange="App.saveProjectRechnungNote('${k.invoiceId}', this.value, true)">`;
     },
 
@@ -3099,9 +3061,10 @@ const App = {
             return s === stand;
         }).length;
         const setze = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
-        setze('fp-rechnungen-neu-badge', `${zaehle('neu')} Neu (zu kontrollieren)`);
-        setze('fp-rechnungen-kontrolliert-badge', `${zaehle('kontrolliert')} Kontrolliert`);
-        setze('fp-rechnungen-bezahlt-badge', `${zaehle('bezahlt')} Bezahlt`);
+        const text = (k, d, n) => this.plText(k, d).replace('{n}', n);
+        setze('fp-rechnungen-neu-badge', text('projectView.badgeNew', '{n} Neu (zu kontrollieren)', zaehle('neu')));
+        setze('fp-rechnungen-kontrolliert-badge', text('projectView.badgeChecked', '{n} Kontrolliert', zaehle('kontrolliert')));
+        setze('fp-rechnungen-bezahlt-badge', text('projectView.badgePaid', '{n} Bezahlt', zaehle('bezahlt')));
     },
 
     /**
@@ -3185,7 +3148,7 @@ const App = {
         const totalItems = this.allProjectCosts.length;
 
         if (totalItems === 0) {
-            tbody.innerHTML = '<tr><td colspan="15" style="text-align: center; color: #666;">Keine Buchungen gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="15" style="text-align: center; color: #666;">${escapeHtml(this.plText('projectView.noEntries', 'Keine Buchungen gefunden'))}</td></tr>`;
             this.updateCostsPagination(0, 0, 0);
             return;
         }
@@ -3226,12 +3189,12 @@ const App = {
             // Quelle-Badge Styling
             const quelleBadge = k.isDatev
                 ? '<span class="badge" style="background: #e8f5e9; color: #2e7d32;">DATEV</span>'
-                : '<span class="badge" style="background: #fff3e0; color: #e65100;">Manuell</span>';
+                : `<span class="badge" style="background: #fff3e0; color: #e65100;">${escapeHtml(this.plText('projectView.sourceManual', 'Manuell'))}</span>`;
 
             // Typ-Badge Styling
             const typBadge = k.typ === 'IST'
-                ? '<span class="badge badge-danger">IST</span>'
-                : '<span class="badge" style="background: #fff8e1; color: #f57f17;">Geplant</span>';
+                ? `<span class="badge badge-danger">${escapeHtml(this.plText('projectView.actualLabel', 'IST'))}</span>`
+                : `<span class="badge" style="background: #fff8e1; color: #f57f17;">${escapeHtml(this.plText('projectView.plannedLabel', 'Geplant'))}</span>`;
 
             // Kostentyp Badge
             const kostentypBadge = k.kostentyp
@@ -3377,7 +3340,9 @@ const App = {
         const buttons = document.getElementById('fp-costs-pagination-buttons');
 
         if (info) {
-            info.textContent = total > 0 ? `${start}-${end} von ${total}` : 'Keine Einträge';
+            info.textContent = total > 0
+                ? this.plText('projectView.paging', '{von}–{bis} von {n}').replace('{von}', start).replace('{bis}', end).replace('{n}', total)
+                : this.plText('projectView.noEntriesShort', 'Keine Einträge');
         }
 
         if (!buttons) return;
@@ -3452,7 +3417,7 @@ const App = {
 
         const optionen = this.kostentypOptionenFuerProjekt(
             projekt, DataManager.getKostentypOptionen());
-        select.innerHTML = '<option value="">Kostentyp zuweisen...</option>'
+        select.innerHTML = `<option value="">${escapeHtml(this.plText('projectView.assignCostType', 'Kostentyp zuweisen …'))}</option>`
             + this.kostentypOptionenHtml(optionen);
     },
 
@@ -3799,13 +3764,20 @@ const App = {
         this.showModal('projekt-kopie-modal');
     },
 
-    /** Dialog "In Projekt kopieren" fuer die ausgewaehlten geplanten Positionen. */
+    /**
+     * Dialog "In Projekt kopieren" fuer die ausgewaehlten Zeilen -
+     * geplante und manuell erfasste IST-Kosten. DATEV-Rechnungen werden
+     * verschoben, nicht kopiert (Hinweis, wenn welche ausgewaehlt sind).
+     */
     kopiereAuswahlDialog: async function() {
         const t = (k, r) => this.plText(k, r);
-        const ids = this.ausgewaehlteGeplanteIds();
+        const ids = this.ausgewaehlteKopierbareIds();
+        const datev = this.ausgewaehlteDatevAnzahl();
         if (ids.length === 0) {
             this.showToast('info', t('projectCopy.copySelected', 'In Projekt kopieren'),
-                t('projectCopy.noPlannedSelected', 'Nur geplante Positionen lassen sich kopieren – bitte welche auswählen.'));
+                datev > 0
+                    ? t('projectCopy.onlyDatevSelected', 'DATEV-Rechnungen lassen sich nicht kopieren, nur verschieben (Pfeil-Symbol in der Zeile).')
+                    : t('projectCopy.noneSelected', 'Bitte zuerst Zeilen auswählen.'));
             return;
         }
         document.getElementById('projekt-kopie-art').value = 'kopieren';
@@ -3814,7 +3786,8 @@ const App = {
         document.getElementById('projekt-kopie-ziel-gruppe').hidden = false;
         document.getElementById('projekt-kopie-optionen').hidden = true;
         document.getElementById('projekt-kopie-hinweis').textContent =
-            t('projectCopy.copyHint', '{n} geplante Position(en) werden in das Zielprojekt kopiert – ohne Anhänge und Preventivi.').replace('{n}', ids.length);
+            t('projectCopy.copyRowsHint', '{n} Zeile(n) werden in das Zielprojekt kopiert – ohne Anhänge und Preventivi.').replace('{n}', ids.length)
+            + (datev > 0 ? ' ' + t('projectCopy.datevSkipped', '{n} DATEV-Rechnung(en) bleiben, wo sie sind (verschieben statt kopieren).').replace('{n}', datev) : '');
 
         const projekte = ((await DataManager.getProjects()) || [])
             .filter(p => String(p.id) !== String(this.currentProjectId))
@@ -3825,12 +3798,18 @@ const App = {
         this.showModal('projekt-kopie-modal');
     },
 
-    /** costIds der ausgewaehlten Zeilen, nur geplante Positionen. */
-    ausgewaehlteGeplanteIds: function() {
+    /** costIds der ausgewaehlten Zeilen: geplante und manuelle IST-Kosten. */
+    ausgewaehlteKopierbareIds: function() {
         const gewaehlt = this.selectedCostIds || new Set();
         return (this.allProjectCosts || [])
-            .filter(k => gewaehlt.has(k.id) && k.typ === 'Geplant' && k.costId)
+            .filter(k => gewaehlt.has(k.id) && !k.isDatev && k.costId)
             .map(k => String(k.costId));
+    },
+
+    /** Wie viele DATEV-Rechnungen sind ausgewaehlt? (werden nicht kopiert) */
+    ausgewaehlteDatevAnzahl: function() {
+        const gewaehlt = this.selectedCostIds || new Set();
+        return (this.allProjectCosts || []).filter(k => gewaehlt.has(k.id) && k.isDatev).length;
     },
 
     /** OK im Dialog: duplizieren oder kopieren. */
@@ -3861,7 +3840,7 @@ const App = {
                     this.showToast('error', t('projectCopy.copySelected', 'In Projekt kopieren'), t('projectCopy.chooseProject', 'Projekt wählen'));
                     return;
                 }
-                const ergebnis = await ApiClient.kopiereGeplanteKosten(this.ausgewaehlteGeplanteIds(), ziel);
+                const ergebnis = await ApiClient.kopiereGeplanteKosten(this.ausgewaehlteKopierbareIds(), ziel);
                 this.hideModal('projekt-kopie-modal');
                 this.clearCostSelection();
                 this.showToast('success', t('projectCopy.copySelected', 'In Projekt kopieren'),
@@ -3890,6 +3869,14 @@ const App = {
     // stehen unter "Ohne Budgetposition", damit nichts verloren geht.
 
     currentBudgetPositionen: [],
+
+    // Budgetposition ohne Kostenstelle - "ein allgemeiner Posten,
+    // praktisch ein Puffer, wir nennen es Allgemein" (Sophie, 16.12.2026).
+    // Steht als kostentyp_id in projekt_budget_positionen (kein
+    // Fremdschluessel auf cost_types). Darauf werden keine Kosten gebucht,
+    // sein Betrag bleibt also "Verfuegbar". Einmal je Projekt, wie jede
+    // Kostenstelle.
+    BUDGET_ALLGEMEIN: 'ALLGEMEIN',
 
     /**
      * IST-Kosten eines Projekts in Anteilen nach PL und Kostenstelle
@@ -4009,16 +3996,21 @@ const App = {
             .filter(([, w]) => Math.abs(w.geplant) > 0.004 || Math.abs(w.ist) > 0.004)
             .map(([name, w]) => ({
                 text: name ? this.kostentypAnzeige(name) : this.plText('budgetPositions.noCostCenter', 'ohne Kostenstelle'),
-                notiz: '', pl: null, budget: 0, geplant: w.geplant, ist: w.ist
-            }));
+                // Ohne Position kein Budget: "–" statt 0, sonst sähe jede
+                // Kostenstelle überzogen aus
+                notiz: '', pl: null, budget: null, geplant: w.geplant, ist: w.ist
+            }))
+            .sort((a, b) => a.text.localeCompare(b.text, 'de', { numeric: true }));
 
-        if (zeilen.length === 0) {
+        // Ohne Positionen und ohne Kosten gibt es nichts zu zeigen
+        if (zeilen.length === 0 && ohnePosition.length === 0) {
             ziel.innerHTML = `<p style="margin: 0.5rem 1rem 1rem; color: #888; font-size: 0.875rem;">${t('budgetPositions.empty', 'Noch keine Budgetpositionen – das Budget ist nur als Gesamt- und PL-Betrag erfasst.')}</p>`;
             return;
         }
 
-        const geld = (x) => this.formatCurrency(x);
+        const geld = (x) => (x === null ? '–' : this.formatCurrency(x));
         const verfuegbarZelle = (z) => {
+            if (z.budget === null) return '<td style="text-align: right; color: #999;">–</td>';
             const rest = z.budget - z.geplant - z.ist;
             return `<td style="text-align: right; font-weight: 600; color: ${rest < 0 ? '#c62828' : '#2e7d32'};">${geld(rest)}</td>`;
         };
@@ -4030,9 +4022,14 @@ const App = {
                 <td style="text-align: right; color: #e74c3c;">${geld(z.ist)}</td>
                 ${verfuegbarZelle(z)}
             </tr>`;
-        const summe = (liste, feld) => liste.reduce((s, z) => s + z[feld], 0);
-        const summenZeile = (titel, liste, farbe) => {
-            const z = { budget: summe(liste, 'budget'), geplant: summe(liste, 'geplant'), ist: summe(liste, 'ist') };
+        const summe = (liste, feld) => liste.reduce((s, z) => s + (z[feld] || 0), 0);
+        const summenZeile = (titel, liste, farbe, budgetVorgabe) => {
+            const mitBudget = liste.some(z => z.budget !== null);
+            const z = {
+                budget: budgetVorgabe !== undefined ? budgetVorgabe : (mitBudget ? summe(liste, 'budget') : null),
+                geplant: summe(liste, 'geplant'),
+                ist: summe(liste, 'ist')
+            };
             return `
             <tr style="background: #f5f7fa; font-weight: 600;">
                 <td style="color: ${farbe};">${escapeHtml(titel)}</td>
@@ -4055,13 +4052,22 @@ const App = {
             html += summenZeile(g.titel, g.liste, g.farbe) + g.liste.map(zeileHtml).join('');
         });
         if (ohnePosition.length > 0) {
-            html += summenZeile(this.plText('budgetPositions.withoutPosition', 'Ohne Budgetposition'), ohnePosition, '#999')
-                + ohnePosition.map(zeileHtml).join('');
+            // Gibt es gar keine Positionen, ist "Ohne Budgetposition" keine
+            // eigene Gruppe - dann stehen einfach alle Kostentypen da
+            if (zeilen.length > 0) {
+                html += summenZeile(this.plText('budgetPositions.withoutPosition', 'Ohne Budgetposition'), ohnePosition, '#999');
+            }
+            html += ohnePosition.map(zeileHtml).join('');
         }
         const alle = [...zeilen, ...ohnePosition];
-        html += summenZeile(this.plText('budgetPositions.total', 'Gesamt'), alle, '#333');
+        // Ohne Positionen: in der Gesamtzeile das Projektbudget
+        const gesamtBudget = zeilen.length === 0 ? ((project && project.budget) || null) : undefined;
+        html += summenZeile(this.plText('budgetPositions.total', 'Gesamt'), alle, '#333', gesamtBudget);
+        const hinweis = zeilen.length === 0
+            ? `<p style="margin: 0.5rem 1rem 0; color: #888; font-size: 0.8rem;">${t('budgetPositions.empty', 'Noch keine Budgetpositionen – das Budget ist nur als Gesamt- und PL-Betrag erfasst.')}</p>`
+            : '';
 
-        ziel.innerHTML = `
+        ziel.innerHTML = `${hinweis}
             <div class="table-container">
                 <table style="width: 100%;">
                     <thead>
@@ -4098,7 +4104,10 @@ const App = {
         const tbody = document.getElementById('budgetpos-zeilen');
         if (!tbody) return;
         const p = position || {};
-        const optionen = this.kostentypOptionenFuerProjekt(this.currentProject, DataManager.getKostentypOptionen(p.kostentyp_id ? [p.kostentyp_id] : []));
+        // "Allgemein" ist keine Kostenstelle - nicht als unbekannten Wert ergaenzen
+        const istAllgemein = p.kostentyp_id === this.BUDGET_ALLGEMEIN;
+        const kostenstelle = p.kostentyp_id && !istAllgemein ? p.kostentyp_id : null;
+        const optionen = this.kostentypOptionenFuerProjekt(this.currentProject, DataManager.getKostentypOptionen(kostenstelle ? [kostenstelle] : []));
         const plOptionen = this.PL_SCHLUESSEL.map(s =>
             `<option value="${s}" ${p.pl_category === s ? 'selected' : ''}>${escapeHtml(this.plOptionText(this.currentProject, s))}</option>`).join('');
 
@@ -4107,7 +4116,8 @@ const App = {
         zeile.innerHTML = `
             <td><select class="form-control budgetpos-kostentyp" onchange="App.aktualisiereBudgetPositionSummen()">
                 <option value="">-- ${escapeHtml(this.plText('budgetPositions.chooseCostCenter', 'Kostenstelle wählen'))} --</option>
-                ${this.kostentypOptionenHtml(optionen, p.kostentyp_id)}
+                <option value="${this.BUDGET_ALLGEMEIN}"${p.kostentyp_id === this.BUDGET_ALLGEMEIN ? ' selected' : ''}>${escapeHtml(this.plText('budgetPositions.general', 'Allgemein'))}</option>
+                ${this.kostentypOptionenHtml(optionen, kostenstelle)}
             </select></td>
             <td><select class="form-control budgetpos-pl" onchange="App.aktualisiereBudgetPositionSummen()">
                 <option value="">${escapeHtml(this.plText('projectDetails.noPl', 'Ohne PL'))}</option>${plOptionen}
@@ -4561,6 +4571,8 @@ const App = {
     kostentypName: function(wert) {
         const text = String(wert || '').trim();
         if (!text) return '';
+        // Budgetposition "Allgemein" (Puffer ohne Kostenstelle)
+        if (text === this.BUDGET_ALLGEMEIN) return this.plText('budgetPositions.general', 'Allgemein');
         const typ = this.kostentypEintrag(text);
         return typ ? typ.name : (DataManager.getKostentypName(text) || text);
     },
@@ -4644,8 +4656,11 @@ const App = {
     },
 
     loadCategoryBreakdown: function(projectId) {
-        const categories = DataManager.getCostsByCategory(projectId);
+        // Die Karte gibt es seit 16.12.2026 nicht mehr (siehe
+        // renderBudgetPositionen) - aelterer Aufrufweg, ohne Karte nichts tun
         const container = document.getElementById('fp-category-breakdown');
+        if (!container) return;
+        const categories = DataManager.getCostsByCategory(projectId);
         container.innerHTML = '';
 
         const costTypes = DataManager.getActiveCostTypes();
@@ -10355,7 +10370,7 @@ const App = {
             // Sortieren (neueste zuerst)
             availableYears.sort((a, b) => b - a);
 
-            jahrSelect.innerHTML = `<option value="">Alle Jahre</option>`;
+            jahrSelect.innerHTML = `<option value="">${escapeHtml(this.plText('projectView.allYears', 'Alle Jahre'))}</option>`;
             availableYears.forEach(year => {
                 const selected = year === currentYear ? 'selected' : '';
                 jahrSelect.innerHTML += `<option value="${year}" ${selected}>${year}</option>`;
@@ -14978,12 +14993,28 @@ const App = {
     },
 
     getStatusBadge: function(status) {
-        const badges = {
-            'planung': '<span class="badge badge-primary">Planung</span>',
-            'laufend': '<span class="badge badge-success">Laufend</span>',
-            'abgeschlossen': '<span class="badge badge-warning">Abgeschlossen</span>'
+        // Text uebersetzt (16.12.2026) - vorher stand in jeder Sprache
+        // "Planung/Laufend/Abgeschlossen"
+        const klassen = { planung: 'badge-primary', laufend: 'badge-success', abgeschlossen: 'badge-warning' };
+        const schluessel = String(status || '').toLowerCase();
+        if (!klassen[schluessel]) return escapeHtml(status || '');
+        return `<span class="badge ${klassen[schluessel]}">${escapeHtml(this.statusText(schluessel))}</span>`;
+    },
+
+    /** "12 Std." / "12 h" je nach Sprache. */
+    stundenText: function(stunden) {
+        return this.plText('projectView.hoursShort', '{n} Std.').replace('{n}', stunden);
+    },
+
+    /** Projektstatus in der Sprache des Portals (planung/laufend/abgeschlossen). */
+    statusText: function(status) {
+        const schluessel = String(status || '').toLowerCase();
+        const texte = {
+            planung: ['status.planning', 'Planung'],
+            laufend: ['status.running', 'Laufend'],
+            abgeschlossen: ['status.completed', 'Abgeschlossen']
         };
-        return badges[status] || status;
+        return texte[schluessel] ? this.plText(texte[schluessel][0], texte[schluessel][1]) : String(status || '');
     },
 
     getBudgetStatusClass: function(percent) {
@@ -18058,7 +18089,7 @@ const App = {
             // Jahr-Filter befüllen
             const jahre = [...new Set(allBuchungen.map(b => new Date(b.datum).getFullYear()))].sort((a, b) => b - a);
             const jahrSelect = document.getElementById('konto-buchungen-jahr');
-            jahrSelect.innerHTML = '<option value="">Alle Jahre</option>' +
+            jahrSelect.innerHTML = `<option value="">${escapeHtml(this.plText('projectView.allYears', 'Alle Jahre'))}</option>` +
                 jahre.map(j => `<option value="${j}">${j}</option>`).join('');
 
             // Initial filtern und anzeigen

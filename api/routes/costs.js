@@ -19,23 +19,30 @@ const NICHT_KOPIEREN = new Set([
     'deleted_at', 'deleted_by', 'file_path', 'invoice_number', 'budget_item_id'
 ]);
 
+// Seit 16.12.2026 nachmittags: ausgewaehlte Zeilen lassen sich auch als
+// manuelle IST-Kosten kopieren ("dass man auch Zeilen in ein anderes
+// Projekt kopieren kann"). DATEV-Buchungen kommen aus der Buchhaltung und
+// gehoeren zu genau einem Projekt - dafuer gibt es "Verschieben".
+const IST = 'IST';
+
 /**
  * @param {object} client - in einer laufenden Transaktion
  * @param {object} optionen
- * @param {string} [optionen.quellProjekt] - alle geplanten Positionen dieses Projekts
- * @param {string[]} [optionen.costIds] - oder genau diese (nur geplante werden kopiert)
+ * @param {string} [optionen.quellProjekt] - alle Positionen dieses Projekts
+ * @param {string[]} [optionen.costIds] - oder genau diese
  * @param {string} optionen.zielProjekt
  * @param {string} optionen.userId
+ * @param {string[]} [optionen.arten] - cost_type, Standard nur geplante
  * @returns {Promise<number>} Anzahl kopierter Positionen
  */
-async function kopiereGeplanteKosten(client, { quellProjekt, costIds, zielProjekt, userId }) {
+async function kopiereGeplanteKosten(client, { quellProjekt, costIds, zielProjekt, userId, arten = [GEPLANT] }) {
     const schema = await spaltenDerTabelle(client, 'costs');
     // Spalten kommen aus dem Schema, nicht aus dem Request
     const spalten = [...schema.map.values()]
         .filter((sp) => !NICHT_KOPIEREN.has(sp.toLowerCase()) && !schema.generiert.has(sp.toLowerCase()));
     const liste = spalten.map(quoteIdent).join(', ');
 
-    const werte = [zielProjekt, userId, GEPLANT];
+    const werte = [zielProjekt, userId, arten];
     let bedingung;
     if (quellProjekt) {
         werte.push(quellProjekt);
@@ -48,7 +55,7 @@ async function kopiereGeplanteKosten(client, { quellProjekt, costIds, zielProjek
     const ergebnis = await client.query(
         `INSERT INTO costs (project_id, created_by, ${liste})
          SELECT $1, $2, ${liste} FROM costs
-          WHERE ${bedingung} AND cost_type = $3 AND deleted_at IS NULL
+          WHERE ${bedingung} AND cost_type = ANY($3::text[]) AND deleted_at IS NULL
           ORDER BY created_at`,
         werte);
     return ergebnis.rowCount;
@@ -91,8 +98,8 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
     }
 });
 
-// POST /kopieren - ausgewaehlte geplante Positionen in ein anderes
-// Projekt kopieren (E21). Body: { cost_ids: [uuid], ziel_project_id }
+// POST /kopieren - ausgewaehlte Zeilen (geplante und manuelle IST-Kosten)
+// in ein anderes Projekt kopieren (E21). Body: { cost_ids: [uuid], ziel_project_id }
 // Quelle und Ziel muessen fuer den Benutzer sichtbar sein.
 router.post('/kopieren', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
@@ -120,7 +127,7 @@ router.post('/kopieren', requireAuth, requirePermission('projekte', 'write'), as
         }
 
         await client.query('BEGIN');
-        const anzahl = await kopiereGeplanteKosten(client, { costIds, zielProjekt: ziel, userId: req.user.id });
+        const anzahl = await kopiereGeplanteKosten(client, { costIds, zielProjekt: ziel, userId: req.user.id, arten: [GEPLANT, IST] });
         await client.query('COMMIT');
         res.status(201).json({ kopiert: anzahl });
     } catch (err) {
