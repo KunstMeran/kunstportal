@@ -240,8 +240,11 @@ test('jede Zeile der Kostentabelle hat so viele Spalten wie ihr Kopf', () => {
     const renderer = appJs.slice(start, appJs.indexOf('\n    },', start));
 
     // Jede Zuweisung von Zeilen-HTML einzeln betrachten.
+    // Seit 16.12.2026 stehen die drei Summenzeilen nicht mehr in der
+    // Tabelle, sondern in der Summenleiste darueber
+    // (renderProjektKostenSumme) - deshalb 3 statt 4 Vorlagen.
     const zeilen = [...renderer.matchAll(/innerHTML\s*=\s*[`'](.*?)[`'];/gs)].map((m) => m[1]);
-    assert.ok(zeilen.length >= 4,
+    assert.ok(zeilen.length >= 3,
         `nur ${zeilen.length} Zeilen-Vorlagen gefunden - Test anpassen?`);
 
     for (const zeile of zeilen) {
@@ -268,13 +271,18 @@ test('alle Filter der Projektseite werden ausgewertet', () => {
     const block = appJs.slice(start, appJs.indexOf('filterProjectCostsWithSearch()', start));
     assert.ok(block.includes('wendeProjektKostenFilterAn() {'), 'wendeProjektKostenFilterAn nicht gefunden');
 
-    for (const feld of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle', 'projektKostenAnzeige']) {
+    for (const feld of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle', 'fp-filter-pl', 'projektKostenAnzeige']) {
         assert.ok(block.includes(feld), `Filter ${feld} wird nicht ausgewertet`);
     }
     assert.ok(!block.includes('fp-filter-type'), 'das Auswahlfeld "Typ" gibt es nicht mehr');
     // Der Kategorie-Filter vergleicht Namen, DATEV speichert IDs.
-    assert.ok(block.includes('DataManager.getKostentypName'),
+    // Seit 16.12.2026 (B6) loest App.kostentypName() beide Seiten auf -
+    // ueber cost_types und DataManager.getKostentypName.
+    assert.ok(block.includes('this.kostentypName(r.kostentyp)'),
         'der Kategorie-Filter vergleicht die ID gegen einen Namen');
+    const hilfe = appJs.slice(appJs.indexOf('kostentypName: function'), appJs.indexOf('kostentypAnzeige: function'));
+    assert.ok(hilfe.includes('DataManager.getKostentypName'),
+        'kostentypName loest IDs nicht mehr ueber getKostentypName auf');
     // Der alte, nie funktionierende Lieferanten-Vergleich ist weg.
     assert.ok(!block.includes('parseInt(supplierFilter)'),
         'der Lieferanten-Filter vergleicht wieder mit parseInt auf eine Partita IVA');

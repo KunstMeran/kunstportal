@@ -1,6 +1,128 @@
 {
-  "version": "20261130a",
+  "version": "20261216a",
   "neu": [
+    {
+      "version": "20261216a",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Allgemein",
+            "it": "Generale",
+            "en": "General"
+          },
+          "punkte": [
+            {
+              "de": "Die Zurück-Taste des Browsers bleibt jetzt im Portal: Bei offenem Projekt schließt sie das Projekt, sonst geht sie zur vorherigen Ansicht. Offene Fenster werden dabei geschlossen.",
+              "it": "Il tasto «Indietro» del browser ora resta nel portale: con un progetto aperto chiude il progetto, altrimenti torna alla vista precedente. Le finestre aperte vengono chiuse.",
+              "en": "The browser’s Back button now stays inside the portal: with a project open it closes the project, otherwise it returns to the previous view. Open dialogs are closed."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Projektansicht: Die Filter „Kategorie“ und „Lieferant“ zeigen jetzt ihre Auswahl an. Angeboten werden nur Kategorien und Lieferanten, die im jeweiligen Projekt vorkommen.",
+              "it": "Vista progetto: i filtri «Categoria» e «Fornitore» ora mostrano le opzioni. Vengono proposte solo le categorie e i fornitori presenti nel progetto.",
+              "en": "Project view: the “Category” and “Supplier” filters now show their options. Only categories and suppliers that occur in the project are offered."
+            },
+            {
+              "de": "Projektansicht: In der Spalte „Bearbeiter“ steht jetzt der Name der Person, die zuletzt geändert hat, und nicht mehr „System“. Das betraf alle Benutzer ohne Zugriff auf die Konfiguration.",
+              "it": "Vista progetto: nella colonna «Modificato da» ora compare il nome della persona che ha fatto l'ultima modifica, non più «System». Il problema riguardava tutti gli utenti senza accesso alla configurazione.",
+              "en": "Project view: the “Editor” column now shows the name of the person who last made a change instead of “System”. This affected all users without access to the configuration."
+            },
+            {
+              "de": "Projektansicht: Neuer Filter „PL“ – zeigt nur die Kosten eines PL (oder die ohne PL).",
+              "it": "Vista progetto: nuovo filtro «PL» – mostra solo i costi di un PL (o quelli senza PL).",
+              "en": "Project view: new “PL” filter – shows only the costs of one PL (or those without a PL)."
+            },
+            {
+              "de": "Projektansicht: Die Summen (Geplant, IST, Gesamt) stehen jetzt oben über der Tabelle und passen zur Filterung – nicht mehr nur auf der letzten Seite. Ohne Filter bzw. mit PL-Filter kommen Budget und „Verfügbar“ dazu.",
+              "it": "Vista progetto: i totali (previsto, effettivo, totale) ora sono in alto sopra la tabella e seguono i filtri – non più solo sull'ultima pagina. Senza filtri o con il filtro PL si aggiungono budget e «disponibile».",
+              "en": "Project view: the totals (planned, actual, total) are now shown above the table and follow the filters – no longer only on the last page. Without filters or with the PL filter, budget and “available” are added."
+            },
+            {
+              "de": "Projektansicht: Über den Knopf „Spalten“ lassen sich Spalten der Kostentabelle ein- und ausblenden, die Breite zieht man am rechten Rand der Überschrift. Die Einstellung wird pro Benutzer in diesem Browser gespeichert.",
+              "it": "Vista progetto: con il pulsante «Colonne» si possono mostrare o nascondere le colonne della tabella costi; la larghezza si regola trascinando il bordo destro dell'intestazione. L'impostazione viene salvata per utente in questo browser.",
+              "en": "Project view: the “Columns” button shows or hides columns of the cost table; drag the right edge of a header to change its width. The setting is saved per user in this browser."
+            },
+            {
+              "de": "Projektbudget: Gesamtbudget und PL-Budgets ändert nur, wer das neue Recht „Projektbudget ändern“ hat (Häkchen am Workspace). Für alle anderen sind die Felder gesperrt.",
+              "it": "Budget del progetto: budget totale e budget dei PL li modifica solo chi ha il nuovo permesso «Modificare il budget del progetto» (casella nel workspace). Per tutti gli altri i campi sono bloccati.",
+              "en": "Project budget: the total budget and PL budgets can only be changed by users with the new “Change project budget” right (checkbox on the workspace). For everyone else the fields are locked."
+            },
+            {
+              "de": "Projektansicht: Der Kostentyp erscheint bei IST und Geplant gleich – mit Kostenstelle und Namen, z. B. „5105 Produktionskosten“. Vorher stand bei IST nur der Code, bei Geplant nur der Name.",
+              "it": "Vista progetto: il tipo di costo appare uguale per effettivo e previsto – con centro di costo e nome, ad es. «5105 Costi di produzione». Prima per l'effettivo compariva solo il codice, per il previsto solo il nome.",
+              "en": "Project view: the cost type now looks the same for actual and planned costs – with cost centre and name, e.g. “5105 Production costs”. Previously actual costs showed only the code and planned costs only the name."
+            },
+            {
+              "de": "Projektansicht: Neue Übersicht „Budget nach Kostenstellen“ – je PL und Kostenstelle Budget, Geplant, IST und Verfügbar. Mit dem Recht „Projektbudget ändern“ wird das Budget dort als Positionen erfasst (Kostenstelle, PL, Betrag); Gesamt- und PL-Budgets ergeben sich automatisch aus den Summen.",
+              "it": "Vista progetto: nuova panoramica «Budget per centro di costo» – per PL e centro di costo budget, previsto, effettivo e disponibile. Con il permesso «Modificare il budget del progetto» il budget si inserisce qui come voci (centro di costo, PL, importo); budget totale e budget dei PL risultano automaticamente dalle somme.",
+              "en": "Project view: new overview “Budget by cost centre” – budget, planned, actual and available per PL and cost centre. With the “Change project budget” right the budget is entered here as items (cost centre, PL, amount); the total and PL budgets are calculated automatically from the sums."
+            },
+            {
+              "de": "Projektansicht: Die Kostentabelle zeigt zuerst die geplanten Kosten, darunter die IST-Kosten – jeweils mit eigener Überschrift. Ist eine Rechnung mit einer geplanten Position verknüpft, steht deren Beschreibung oben, der Text aus DATEV klein darunter. Die Spalte „Quelle“ ist standardmäßig ausgeblendet (über „Spalten“ wieder einblendbar).",
+              "it": "Vista progetto: la tabella dei costi mostra prima i costi previsti, sotto quelli effettivi – ciascuno con un proprio titolo. Se una fattura è collegata a una voce prevista, in alto compare la descrizione della voce, sotto in piccolo il testo da DATEV. La colonna «Fonte» è nascosta di default (si può mostrare con «Colonne»).",
+              "en": "Project view: the cost table shows planned costs first and actual costs below – each with its own heading. If an invoice is linked to a planned item, that item’s description is shown on top with the DATEV text in small print below. The “Source” column is hidden by default (show it again via “Columns”)."
+            },
+            {
+              "de": "Verknüpfen direkt aus der Zeile: Bei geplanten Positionen und DATEV-Rechnungen öffnet das Ketten-Symbol den Verknüpfen-Dialog mit dieser Zeile schon ausgewählt. In den Verknüpfungsdetails führen „Zur Zeile“ und „PDF“ zur Rechnung.",
+              "it": "Collegare direttamente dalla riga: per voci previste e fatture DATEV il simbolo della catena apre la finestra di collegamento con questa riga già selezionata. Nei dettagli del collegamento «Vai alla riga» e «PDF» portano alla fattura.",
+              "en": "Link directly from the row: for planned items and DATEV invoices the chain icon opens the link dialog with this row already selected. In the link details, “Go to row” and “PDF” lead to the invoice."
+            },
+            {
+              "de": "Geplante Positionen ohne eigenen Lieferanten zeigen den Lieferanten der verknüpften Rechnung (grau). Notizen lassen sich jetzt auch bei geplanten und manuell erfassten Kosten eintragen.",
+              "it": "Le voci previste senza fornitore mostrano il fornitore della fattura collegata (in grigio). Ora si possono inserire note anche per costi previsti e inseriti manualmente.",
+              "en": "Planned items without their own supplier show the supplier of the linked invoice (grey). Notes can now also be entered for planned and manually entered costs."
+            },
+            {
+              "de": "Rechnung auf mehrere PL aufteilen: Wird eine Rechnung in Teilen mit geplanten Positionen verknüpft (z. B. 400 € Technik in PL1, 400 € Print in PL2), zählt jeder Teil im IST beim PL und der Kostenstelle dieser Position. Nur der nicht verknüpfte Rest bleibt beim PL der Rechnung.",
+              "it": "Suddividere una fattura su più PL: se una fattura viene collegata in parti a voci previste (ad es. 400 € Tecnica nel PL1, 400 € Stampa nel PL2), ogni parte conta nell'effettivo per il PL e il centro di costo di quella voce. Solo il resto non collegato rimane al PL della fattura.",
+              "en": "Split an invoice across PLs: if an invoice is linked in parts to planned items (e.g. €400 technical in PL1, €400 print in PL2), each part counts as actual cost for that item’s PL and cost centre. Only the unlinked remainder stays with the invoice’s PL."
+            },
+            {
+              "de": "Projekt als Vorlage: „Duplizieren“ im Projektkopf legt ein neues Projekt mit denselben Angaben, geplanten Positionen und (mit Recht) Budget an. Ausgewählte geplante Positionen lassen sich über „In Projekt kopieren“ in ein anderes Projekt übernehmen.",
+              "it": "Progetto come modello: «Duplica» nell'intestazione crea un nuovo progetto con gli stessi dati, le voci previste e (con il permesso) il budget. Le voci previste selezionate si possono trasferire in un altro progetto con «Copia nel progetto».",
+              "en": "Project as template: “Duplicate” in the project header creates a new project with the same details, planned items and (with the right) budget. Selected planned items can be copied to another project via “Copy to project”."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Rechnungen",
+            "it": "Fatture",
+            "en": "Invoices"
+          },
+          "punkte": [
+            {
+              "de": "PDF-Vorschau: Oben im Fenster steht jetzt „Vorschau bleibt leer? In neuem Tab öffnen“. Bleibt die Vorschau leer, ist meist im Browser eingestellt, dass PDFs heruntergeladen statt angezeigt werden.",
+              "it": "Anteprima PDF: in alto nella finestra ora compare «L'anteprima resta vuota? Apri in nuova scheda». Se l'anteprima resta vuota, di solito il browser è impostato per scaricare i PDF invece di mostrarli.",
+              "en": "PDF preview: the top of the window now shows “Preview stays blank? Open in new tab”. If the preview stays blank, the browser is usually set to download PDFs instead of displaying them."
+            }
+          ]
+        },
+        {
+          "titel": {
+            "de": "Zeiterfassung",
+            "it": "Registrazione ore",
+            "en": "Time tracking"
+          },
+          "punkte": [
+            {
+              "de": "Wiederkehrende Stunden: Beim Erfassen „Als wiederkehrend merken“ (mit Wochentagen) anhaken. Über „Wiederkehrende“ trägst du die gemerkten Stunden für ein Datum mit einem Klick ein – schon Eingetragenes wird nicht doppelt angelegt.",
+              "it": "Ore ricorrenti: durante la registrazione spunta «Memorizza come ricorrente» (con i giorni della settimana). Con «Ricorrenti» inserisci le ore memorizzate per una data con un clic – quanto già inserito non viene duplicato.",
+              "en": "Recurring hours: tick “Remember as recurring” (with weekdays) when entering time. Via “Recurring” you enter the remembered hours for a date with one click – entries that already exist are not duplicated."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261130a",
       "datum": "2026-11-30",

@@ -8,7 +8,7 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261119a">
+    <meta name="app-version" content="20261216a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -166,22 +166,23 @@
         .fullpage-grid .card { margin-bottom: 0; min-width: 0; }
         .fullpage-grid .fp-info { grid-column: 1; grid-row: 1; }
         .fullpage-grid .fp-budget { grid-column: 2; grid-row: 1; }
-        .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 2; }
-        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 3; }
+        .fullpage-grid .fp-budgetpos { grid-column: 1 / -1; grid-row: 2; }
+        .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 3; }
+        .fullpage-grid .fp-zeit { grid-column: 1; grid-row: 4; }
         /* Rechte Spalte der Zeile 3: zwei Karten untereinander. Ist
            "Budget pro PL" ausgeblendet, steht nur "Nach Kostentyp" da;
            die letzte Karte fuellt die Hoehe bis zur Zeiterfassung auf. */
         .fullpage-grid .fp-seite {
             grid-column: 2;
-            grid-row: 3;
+            grid-row: 4;
             display: flex;
             flex-direction: column;
             gap: 1.5rem;
             min-width: 0;
         }
         .fullpage-grid .fp-seite > .card:last-child { flex: 1; }
-        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 4; }
-        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 5; }
+        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 5; }
+        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 6; }
         @media (max-width: 1024px) {
             .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
             .fullpage-grid .card,
@@ -1284,6 +1285,7 @@
                     <div class="card">
                         <div class="card-header">
                             <h3 class="card-title" id="time-entries-title" data-i18n="personnel.myEntries">Meine Zeiteinträge</h3>
+                            <button type="button" class="btn btn-outline btn-sm" onclick="App.oeffneZeitVorlagen()" data-i18n="recurring.button">Wiederkehrende</button>
                         </div>
                         <div id="time-entries-list">
                             <!-- Wird dynamisch geladen -->
@@ -3814,6 +3816,10 @@
         <div class="fullpage-header">
             <h1 id="fullpage-project-name" data-i18n="modals.projectDetails">Projektdetails</h1>
             <div style="display: flex; gap: 0.5rem;">
+                <!-- Projekt als Vorlage duplizieren (E21, 16.12.2026) -->
+                <button class="btn btn-outline admin-only" onclick="App.dupliziereProjektDialog()" style="color: white; border-color: white;" data-i18n="projectCopy.duplicate">
+                    Duplizieren
+                </button>
                 <button class="btn btn-outline admin-only" onclick="App.exportCurrentProjectToExcel()" style="color: white; border-color: white;" data-i18n="projectDetails.excelExport">
                     Excel Export
                 </button>
@@ -3874,6 +3880,17 @@
                         <div id="fp-audit-info" style="margin-top: 0.75rem; font-size: 0.75rem; color: #888;"></div>
                     </div>
 
+                    <!-- Budget nach Kostenstellen (A2/A3, 16.12.2026): je PL und
+                         Kostenstelle Budget, Geplant, IST, Verfügbar.
+                         Inhalt: App.renderBudgetPositionen() -->
+                    <div class="card fp-budgetpos">
+                        <div class="card-header">
+                            <h3 class="card-title" data-i18n="budgetPositions.title">Budget nach Kostenstellen</h3>
+                            <button type="button" class="btn btn-outline btn-sm" id="fp-budgetpos-bearbeiten" onclick="App.oeffneBudgetPositionen()" hidden data-i18n="budgetPositions.edit">Budget bearbeiten</button>
+                        </div>
+                        <div id="fp-budgetpos-inhalt"></div>
+                    </div>
+
                     <!-- Kosten-Filter und Liste (volle Breite) -->
                     <div class="card fp-kosten">
                         <div class="card-header">
@@ -3884,6 +3901,11 @@
                                 <span class="badge" style="background: #e8f5e9; color: #2e7d32;" id="fp-rechnungen-bezahlt-badge">0 Bezahlt</span>
                             </div>
                             <div style="display: flex; gap: 0.5rem;">
+                                <!-- Spalten ein-/ausblenden (B8, 16.12.2026) -->
+                                <div class="fp-spalten-wahl">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="App.schalteFpSpaltenAuswahl(event)" data-i18n-title="projectDetails.columnsHint" title="Spalten ein- oder ausblenden; Breite am Rand der Überschrift ziehen" aria-haspopup="true" aria-expanded="false" id="fp-spalten-knopf"><span data-i18n="projectDetails.columns">Spalten</span></button>
+                                    <div id="fp-spalten-auswahl" class="fp-spalten-auswahl" hidden></div>
+                                </div>
                                 <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" data-i18n="costLinks.openButton" data-i18n-title="costLinks.openButtonTitle" title="Geplante mit IST-Kosten verknüpfen">Verknüpfen</button>
                                 <button class="btn btn-primary btn-sm" onclick="App.showNewCostFormForProject()" data-i18n="projectDetails.addCost">
                                     + Kosten hinzufügen
@@ -3905,6 +3927,13 @@
                                 <label class="form-label" data-i18n="forms.supplier">Lieferant</label>
                                 <select id="fp-filter-supplier" class="form-control" onchange="App.filterProjectCosts()">
                                     <option value="" data-i18n="forms.allSuppliers">Alle Lieferanten</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <!-- PL-Filter (D17, 16.12.2026): Optionen füllt populateProjectFilters() -->
+                                <label class="form-label" data-i18n="projectDetails.plFilter">PL</label>
+                                <select id="fp-filter-pl" class="form-control" onchange="App.filterProjectCosts()">
+                                    <option value="" data-i18n="projectDetails.allPl">Alle PL</option>
                                 </select>
                             </div>
                             <div class="form-group" style="flex: 0 0 auto;">
@@ -3931,6 +3960,9 @@
                                 </select>
                             </div>
                         </div>
+                        <!-- Summen der gefilterten Kosten (B7, 16.12.2026) - vorher nur
+                             als Zeilen am Ende der letzten Seite. Inhalt: renderProjektKostenSumme() -->
+                        <div id="fp-costs-summe" class="fp-costs-summe" style="display: none; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; padding: 0.6rem 0.9rem; margin-bottom: 0.75rem; background: #f8f9fa; border: 1px solid #e3e7ec; border-radius: 6px; font-size: 0.875rem;"></div>
                         <!-- Massenbearbeitung -->
                         <div id="fp-mass-edit-bar" style="display: none; padding: 0.75rem; background: #e3f2fd; border-radius: 6px; margin-bottom: 1rem;">
                             <div style="display: flex; align-items: center; gap: 1rem;">
@@ -3939,28 +3971,30 @@
                                     <option value="" data-i18n="projectDetails.assignCostType">Kostentyp zuweisen...</option>
                                 </select>
                                 <button class="btn btn-primary btn-sm" onclick="App.applyMassKostentyp()" data-i18n="projectDetails.assign">Zuweisen</button>
+                                <!-- Geplante Positionen in ein anderes Projekt kopieren (E21) -->
+                                <button class="btn btn-outline btn-sm" onclick="App.kopiereAuswahlDialog()" data-i18n="projectCopy.copySelected">In Projekt kopieren</button>
                                 <button class="btn btn-outline btn-sm" onclick="App.clearCostSelection()" data-i18n="actions.cancel">Abbrechen</button>
                             </div>
                         </div>
                         <div class="table-container">
-                            <table>
+                            <table id="fp-costs-tabelle">
                                 <thead>
                                     <tr>
-                                        <th style="width: 40px;"><input type="checkbox" id="fp-select-all" onchange="App.toggleAllCosts(this)"></th>
-                                        <th style="width: 40px;" data-i18n="projectDetails.nr">Nr.</th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('datum')"><span data-i18n="forms.date">Datum</span> <span id="fp-sort-datum"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('pl')">PL <span id="fp-sort-pl"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('quelle')"><span data-i18n="projectDetails.source">Quelle</span> <span id="fp-sort-quelle"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-sort-lieferant"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-sort-beschreibung"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-sort-kostentyp"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('typ')"><span data-i18n="forms.status">Status</span> <span id="fp-sort-typ"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-sort-verknuepft"></span></th>
-                                        <th style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
-                                        <th data-i18n="forms.notes">Notiz</th>
-                                        <th style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
-                                        <th style="font-size: 0.75rem;">Bearbeiter</th>
-                                        <th data-i18n="table.actions">Aktionen</th>
+                                        <th data-spalte="auswahl" style="width: 40px;"><input type="checkbox" id="fp-select-all" onchange="App.toggleAllCosts(this)"></th>
+                                        <th data-spalte="nr" style="width: 40px;" data-i18n="projectDetails.nr">Nr.</th>
+                                        <th data-spalte="datum" style="cursor: pointer;" onclick="App.sortProjectCosts('datum')"><span data-i18n="forms.date">Datum</span> <span id="fp-sort-datum"></span></th>
+                                        <th data-spalte="pl" style="cursor: pointer;" onclick="App.sortProjectCosts('pl')">PL <span id="fp-sort-pl"></span></th>
+                                        <th data-spalte="quelle" style="cursor: pointer;" onclick="App.sortProjectCosts('quelle')"><span data-i18n="projectDetails.source">Quelle</span> <span id="fp-sort-quelle"></span></th>
+                                        <th data-spalte="lieferant" style="cursor: pointer;" onclick="App.sortProjectCosts('lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-sort-lieferant"></span></th>
+                                        <th data-spalte="beschreibung" style="cursor: pointer;" onclick="App.sortProjectCosts('beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-sort-beschreibung"></span></th>
+                                        <th data-spalte="kostentyp" style="cursor: pointer;" onclick="App.sortProjectCosts('kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-sort-kostentyp"></span></th>
+                                        <th data-spalte="status" style="cursor: pointer;" onclick="App.sortProjectCosts('typ')"><span data-i18n="forms.status">Status</span> <span id="fp-sort-typ"></span></th>
+                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-sort-verknuepft"></span></th>
+                                        <th data-spalte="kontrolle" style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
+                                        <th data-spalte="notiz" data-i18n="forms.notes">Notiz</th>
+                                        <th data-spalte="betrag" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
+                                        <th data-spalte="bearbeiter" style="font-size: 0.75rem;">Bearbeiter</th>
+                                        <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
                                     </tr>
                                 </thead>
                                 <tbody id="fp-costs-table">
@@ -4241,6 +4275,8 @@
                         <div class="form-group">
                             <label class="form-label" data-i18n="modals.budgetEur">Budget (EUR)</label>
                             <input type="text" id="project-budget" class="form-control budget-input" placeholder="0,00" oninput="App.formatBudgetInput(this); App.updatePlBudgetRest()">
+                            <small id="project-budget-kein-recht" hidden style="color: #888;" data-i18n="modals.budgetNoRight">Das Budget ändert nur, wer das Recht „Projektbudget ändern“ hat.</small>
+                            <small id="project-budget-aus-positionen" hidden style="color: #888;" data-i18n="budgetPositions.fromPositions">Ergibt sich aus den Budgetpositionen – bearbeiten über „Budget bearbeiten“ in der Projektansicht.</small>
                         </div>
                     </div>
                     <div class="form-row">
@@ -4611,6 +4647,23 @@
                         <label class="form-label" data-i18n="forms.description">Beschreibung *</label>
                         <textarea id="time-description" class="form-control" required data-i18n-placeholder="modals.whatWasDonePlaceholder" placeholder="Was wurde gemacht? (z.B. Wartung Heizung, Elektroinstallation...)"></textarea>
                     </div>
+                    <!-- Wiederkehrende Stunden (E23, 16.12.2026) - nur bei
+                         neuen eigenen Eintraegen, siehe App.saveTimeEntry -->
+                    <div class="form-group" id="zeit-vorlage-gruppe">
+                        <label style="display: flex; gap: 0.5rem; align-items: center; cursor: pointer;">
+                            <input type="checkbox" id="zeit-vorlage-merken" onchange="App.zeitVorlageUmschalten()">
+                            <span data-i18n="recurring.remember">Als wiederkehrend merken</span>
+                        </label>
+                        <div id="zeit-vorlage-tage" hidden style="margin-top: 0.4rem; font-size: 0.85rem;">
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="1"><span data-i18n="recurring.day1">Mo</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="2"><span data-i18n="recurring.day2">Di</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="3"><span data-i18n="recurring.day3">Mi</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="4"><span data-i18n="recurring.day4">Do</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="5"><span data-i18n="recurring.day5">Fr</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="6"><span data-i18n="recurring.day6">Sa</span></label>
+                            <label style="display: inline-flex; gap: 0.25rem; align-items: center; margin-right: 0.6rem;"><input type="checkbox" class="zeit-vorlage-tag" value="7"><span data-i18n="recurring.day7">So</span></label>
+                        </div>
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline" onclick="App.hideModal('time-form-modal')" data-i18n="actions.cancel">Abbrechen</button>
@@ -4876,8 +4929,15 @@
                     <button class="modal-close" onclick="App.hideModal('pdf-preview-modal')">&times;</button>
                 </div>
             </div>
-            <div class="modal-body" style="padding: 0; height: calc(100% - 60px);">
-                <iframe id="pdf-preview-frame" style="width: 100%; height: 100%; border: none;"></iframe>
+            <div class="modal-body" style="padding: 0; height: calc(100% - 60px); display: flex; flex-direction: column;">
+                <!-- Hinweis (E20, 16.12.2026): Ist im Browser "PDFs herunterladen"
+                     eingestellt, bleibt das iframe leer, ohne dass ein Fehler
+                     gemeldet wird - die Seite kann das nicht erkennen. -->
+                <div class="pdf-preview-hinweis" style="flex: 0 0 auto; padding: 0.4rem 1rem; background: #f5f7fa; border-bottom: 1px solid #e3e7ec; font-size: 0.8rem; color: #555;">
+                    <span data-i18n="modals.pdfBlankHint">Vorschau bleibt leer?</span>
+                    <a href="#" onclick="event.preventDefault(); App.openPdfInNewTab()" data-i18n="modals.openInNewTab">In neuem Tab öffnen</a>
+                </div>
+                <iframe id="pdf-preview-frame" style="width: 100%; flex: 1 1 auto; min-height: 0; border: none;"></iframe>
                 <div id="pdf-preview-error" style="display: none; padding: 2rem; text-align: center; color: #e74c3c;">
                     <p style="font-size: 1.25rem; margin-bottom: 0.5rem;" data-i18n="modals.pdfNotFound">PDF nicht gefunden</p>
                     <p style="color: #666; margin-bottom: 1rem;" data-i18n="modals.pdfNotAccessible">Die Datei existiert nicht oder ist nicht zugänglich.</p>
@@ -5942,6 +6002,104 @@
     <!-- Preventivi (Angebote) zu einer geplanten Kostenposition.
          Geoeffnet aus der Bewegungstabelle des Projekts, gefuellt von
          App.showPreventivi() / App.renderPreventiviModal(). -->
+    <!-- Wiederkehrende Stunden eintragen (E23, 16.12.2026) -->
+    <div id="zeit-vorlagen-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 640px;">
+            <div class="modal-header">
+                <h2 data-i18n="recurring.title">Wiederkehrende Stunden</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('zeit-vorlagen-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap; margin-bottom: 1rem;">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label class="form-label" for="zeit-vorlagen-datum" data-i18n="forms.date">Datum</label>
+                        <input type="date" id="zeit-vorlagen-datum" class="form-control">
+                    </div>
+                    <button type="button" class="btn btn-primary" onclick="App.trageZeitVorlagenEin()" data-i18n="recurring.enter">Für dieses Datum eintragen</button>
+                </div>
+                <div id="zeit-vorlagen-liste"></div>
+                <p style="margin: 0.75rem 0 0; font-size: 0.8rem; color: #666;" data-i18n="recurring.hint">Neue Vorlagen legst du beim Erfassen eines Zeiteintrags mit „Als wiederkehrend merken“ an. Schon eingetragene Stunden werden nicht doppelt angelegt.</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Projekt duplizieren / geplante Positionen kopieren (E21,
+         16.12.2026). Logik: App.dupliziereProjektDialog,
+         App.kopiereAuswahlDialog, App.fuehreProjektKopieAus -->
+    <div id="projekt-kopie-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 520px;">
+            <div class="modal-header">
+                <h2 id="projekt-kopie-titel">Projekt duplizieren</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('projekt-kopie-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="projekt-kopie-art">
+                <div class="form-group" id="projekt-kopie-name-gruppe">
+                    <label class="form-label" for="projekt-kopie-name" data-i18n="projectCopy.newName">Name des neuen Projekts</label>
+                    <input type="text" id="projekt-kopie-name" class="form-control" maxlength="200">
+                </div>
+                <div class="form-group" id="projekt-kopie-ziel-gruppe">
+                    <label class="form-label" for="projekt-kopie-ziel" data-i18n="projectCopy.target">Zielprojekt</label>
+                    <select id="projekt-kopie-ziel" class="form-control"></select>
+                </div>
+                <div id="projekt-kopie-optionen">
+                    <label style="display: flex; gap: 0.5rem; align-items: center; margin-bottom: 0.4rem;">
+                        <input type="checkbox" id="projekt-kopie-geplante" checked>
+                        <span data-i18n="projectCopy.withPlanned">Geplante Positionen mitkopieren</span>
+                    </label>
+                    <label style="display: flex; gap: 0.5rem; align-items: center;">
+                        <input type="checkbox" id="projekt-kopie-budget" checked>
+                        <span data-i18n="projectCopy.withBudget">Budget und Budgetpositionen mitkopieren</span>
+                    </label>
+                </div>
+                <p id="projekt-kopie-hinweis" style="margin: 0.75rem 0 0; font-size: 0.8rem; color: #666;"></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('projekt-kopie-modal')" data-i18n="actions.cancel">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="projekt-kopie-ok" onclick="App.fuehreProjektKopieAus()">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Budgetpositionen bearbeiten (A2, 16.12.2026). Logik:
+         App.oeffneBudgetPositionen / speichereBudgetPositionen -->
+    <div id="budgetpos-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 920px;">
+            <div class="modal-header">
+                <h2 data-i18n="budgetPositions.edit">Budget bearbeiten</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('budgetpos-modal')">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p style="margin: 0 0 0.75rem 0; font-size: 0.8rem; color: #666;" data-i18n="budgetPositions.hint">Je Kostenstelle ein Betrag und ein PL. Gesamtbudget und PL-Budgets ergeben sich aus den Summen.</p>
+                <div class="table-container">
+                    <table style="width: 100%;">
+                        <thead>
+                            <tr>
+                                <th data-i18n="budgetPositions.colCostCenter">Kostenstelle</th>
+                                <th style="width: 130px;">PL</th>
+                                <th style="width: 150px; text-align: right;" data-i18n="budgetPositions.colBudget">Budget</th>
+                                <th data-i18n="forms.notes">Notiz</th>
+                                <th style="width: 50px;"></th>
+                            </tr>
+                        </thead>
+                        <tbody id="budgetpos-zeilen"></tbody>
+                    </table>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" style="margin-top: 0.5rem;" onclick="App.budgetPositionHinzufuegen()" data-i18n="budgetPositions.add">+ Position hinzufügen</button>
+                <div id="budgetpos-summen" style="display: flex; flex-wrap: wrap; gap: 0.5rem 1.5rem; margin-top: 1rem; padding: 0.6rem 0.9rem; background: #f8f9fa; border: 1px solid #e3e7ec; border-radius: 6px; font-size: 0.875rem;"></div>
+                <div class="form-group" style="margin-top: 1rem;">
+                    <label class="form-label" for="budgetpos-grund" data-i18n="modals.budgetReason">Grund der Änderung</label>
+                    <textarea id="budgetpos-grund" class="form-control" rows="2"></textarea>
+                    <small style="color: #666;" data-i18n="modals.budgetReasonHint">Wird im Budget-Protokoll des Projekts festgehalten</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline" onclick="App.hideModal('budgetpos-modal')" data-i18n="actions.cancel">Abbrechen</button>
+                <button type="button" class="btn btn-primary" id="budgetpos-speichern" onclick="App.speichereBudgetPositionen()" data-i18n="actions.save">Speichern</button>
+            </div>
+        </div>
+    </div>
+
     <div id="preventivi-modal" class="modal-overlay">
         <div class="modal" style="max-width: 980px;">
             <div class="modal-header">
@@ -6279,6 +6437,11 @@
                         <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.8rem;">
                             <input type="checkbox" id="workspace-rechnungen-nur-zugewiesene" style="width: 16px; height: 16px;">
                             <span data-i18n="modals.showOnlyAssignedInvoices">Bewegungen: Nur zugewiesene anzeigen</span>
+                        </label>
+                        <!-- Recht "Projektbudget ändern" (A1, 16.12.2026) -->
+                        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-size: 0.8rem; margin-top: 0.4rem;">
+                            <input type="checkbox" id="workspace-projekt-budget-aendern" style="width: 16px; height: 16px;">
+                            <span data-i18n="modals.workspaceBudgetRight">Projektbudget ändern</span>
                         </label>
 
                     <!-- Zahlungsarten: wer mindestens eine angekreuzt hat,
@@ -7965,14 +8128,14 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261119a"></script>
-    <script src="js/translations/en.js?v=20261119a"></script>
-    <script src="js/translations/it.js?v=20261119a"></script>
+    <script src="js/translations/de.js?v=20261216a"></script>
+    <script src="js/translations/en.js?v=20261216a"></script>
+    <script src="js/translations/it.js?v=20261216a"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261118b"></script>
+    <script src="js/api-client.js?v=20261216a"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
@@ -7981,6 +8144,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261119a"></script>
+    <script src="js/app.js?v=20261216a"></script>
 </body>
 </html>

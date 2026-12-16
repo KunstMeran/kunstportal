@@ -1305,6 +1305,8 @@ const SupabaseDataAdapter = {
             supplier: supabaseCost.supplier,
             invoiceNumber: supabaseCost.invoice_number,
             filePath: supabaseCost.file_path,
+            // Notiz zur Position (C14, 20261216c_kosten-notiz.sql)
+            notiz: supabaseCost.notiz || '',
             createdAt: supabaseCost.created_at,
             // Audit-Felder für User-Tracking
             created_by: supabaseCost.created_by,
@@ -2928,6 +2930,7 @@ const SupabaseDataAdapter = {
                 access_inventar: workspace.access_inventar || 'none',
                 access_reporting: workspace.access_reporting || 'none',
                 rechnungen_nur_zugewiesene: workspace.rechnungen_nur_zugewiesene || false,
+                projekt_budget_aendern: workspace.projekt_budget_aendern || false,
                 is_active: true
             };
 
@@ -2961,6 +2964,7 @@ const SupabaseDataAdapter = {
                 access_inventar: updates.access_inventar || 'none',
                 access_reporting: updates.access_reporting || 'none',
                 rechnungen_nur_zugewiesene: updates.rechnungen_nur_zugewiesene || false,
+                projekt_budget_aendern: updates.projekt_budget_aendern || false,
                 is_active: updates.is_active !== undefined ? updates.is_active : true
             };
 
@@ -3102,6 +3106,8 @@ const SupabaseDataAdapter = {
                 // Zahlungsarten, mit denen diese Person eine Rechnung auf
                 // bezahlt setzen darf (Vereinigung ihrer Workspaces).
                 zahlungsarten: Array.isArray(perms.zahlungsarten) ? perms.zahlungsarten : [],
+                // Recht "Projektbudget ändern" (A1, 16.12.2026)
+                projekt_budget_aendern: Boolean(perms.projekt_budget_aendern || perms.is_admin),
                 isWorkspaceAdmin: session.user_type === 'Admin'
             };
 
@@ -3148,6 +3154,17 @@ const SupabaseDataAdapter = {
         const perms = this.permissionsCache;
         if (!perms || !Array.isArray(perms.zahlungsarten)) return alle;
         return perms.zahlungsarten.filter(z => alle.includes(z));
+    },
+
+    /**
+     * Darf diese Person das Projektbudget (Gesamt und PL1-PL3) ändern?
+     * Recht am Workspace, Admins immer (A1, 16.12.2026). Ist der Cache
+     * leer, ja - die API prüft ohnehin selbst (wie hasWriteAccess).
+     */
+    darfProjektbudgetAendern() {
+        const perms = this.permissionsCache;
+        if (!perms) return true;
+        return perms.projekt_budget_aendern !== false;
     },
 
     hasWriteAccess(permissionKey) {
@@ -3198,6 +3215,7 @@ const SupabaseDataAdapter = {
             access_inventar: 'none',
             access_reporting: 'none',
             rechnungen_nur_zugewiesene: true,
+            projekt_budget_aendern: false,
             isWorkspaceAdmin: false
         };
     },
@@ -3223,6 +3241,7 @@ const SupabaseDataAdapter = {
             access_reporting: 'delete',
             rechnungen_nur_zugewiesene: false,
             zahlungsarten: ['ueberweisung', 'kreditkarte', 'bar', 'sepa'],
+            projekt_budget_aendern: true,
             isWorkspaceAdmin: true
         };
     },

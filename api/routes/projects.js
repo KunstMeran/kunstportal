@@ -27,15 +27,64 @@ const {
     projektSichtbarkeit,
     requireProjektSichtbar,
     normalisiereSichtbarkeit,
-    PROJEKT_SICHTBARKEIT
+    PROJEKT_SICHTBARKEIT,
+    darfProjektbudgetAendern
 } = require('../middleware/auth');
-const { antworteFehler, spaltenDerTabelle } = require('../middleware/spalten');
+const { antworteFehler, spaltenDerTabelle, quoteIdent } = require('../middleware/spalten');
+const { kopiereGeplanteKosten } = require('./costs');
 
 const router = express.Router();
 
 // Laenge der Begruendung begrenzen - das Feld landet unveraendert im
 // Protokoll und wird dort angezeigt.
 const GRUND_MAX = 1000;
+
+// ---------------------------------------------------------------------
+// Recht "Projektbudget ändern" (16.12.2026, To-do A1)
+//
+// Gesamtbudget und PL-Budgets darf nur ändern, wer Admin ist oder in
+// einem Workspace mit projekt_budget_aendern steht (Martina). Wer nur
+// Schreibrecht auf "projekte" hat, darf alles andere am Projekt ändern.
+//
+// Das Projektformular schickt die Budgetfelder immer mit, auch
+// unverändert. Deshalb wird gegen den gespeicherten Wert verglichen:
+// unverändert -> Feld fällt weg, geändert -> 403.
+// ---------------------------------------------------------------------
+const BUDGET_FELDER = ['budget', 'budget_pl1', 'budget_pl2', 'budget_pl3'];
+
+/** Beträge auf den Cent vergleichen; leer/null zählt als 0. */
+function gleicherBetrag(a, b) {
+    return Math.round((Number(a) || 0) * 100) === Math.round((Number(b) || 0) * 100);
+}
+
+/**
+ * @param {object} db - Pool oder Client
+ * @param {object} req - mit body und (beim Ändern) params.id
+ * @throws 403, wenn ein Budgetwert geändert werden soll und das Recht fehlt
+ */
+async function pruefeBudgetRecht(db, req) {
+    const body = req.body || {};
+    const felder = BUDGET_FELDER.filter((f) => Object.prototype.hasOwnProperty.call(body, f));
+    if (felder.length === 0 || darfProjektbudgetAendern(req)) return;
+
+    let gespeichert = {};
+    if (req.params && req.params.id) {
+        // Spaltennamen stammen aus BUDGET_FELDER, nicht aus dem Request
+        const ergebnis = await db.query(
+            `SELECT ${felder.join(', ')} FROM projects WHERE id = $1`, [req.params.id]);
+        gespeichert = ergebnis.rows[0] || {};
+    }
+
+    const geaendert = felder.filter((f) => !gleicherBetrag(body[f], gespeichert[f]));
+    if (geaendert.length === 0) {
+        for (const f of felder) delete body[f];
+        return;
+    }
+
+    const fehler = new Error('Das Projektbudget darf nur ändern, wer das Recht „Projektbudget ändern“ hat.');
+    fehler.status = 403;
+    throw fehler;
+}
 
 // ---------------------------------------------------------------------
 // GET /:id/budget-historie
@@ -511,6 +560,9 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
     try {
         if (!(await uebernimmSichtbarkeit(req, res))) return;
 
+        // Neues Projekt mit Budget nur mit Recht "Projektbudget ändern" (A1)
+        await pruefeBudgetRecht(req.app.locals.pool, req);
+
         const body = req.body || {};
         if (!Object.prototype.hasOwnProperty.call(body, 'sichtbarkeit')
             && await sichtbarkeitSpaltenDa(req.app.locals.pool)) {
@@ -532,6 +584,94 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
 // ---------------------------------------------------------------------
 // CRUD
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// POST /:id/duplizieren - Projekt als Vorlage kopieren (16.12.2026, E21)
+//
+// Meeting Controlling Update 16.12.2026: "ein Master-Projekt haben, um
+// jedes neue Projekt zu duplizieren und zu kopieren".
+//
+// Body: { name, mit_geplanten: true, mit_budget: true }
+// Kopiert:
+//   - die Projektzeile ohne ID, DATEV-Projekt (muss je Projekt eindeutig
+//     sein), Daten (Start/Ende), Audit- und Loeschspalten; Status
+//     "Planung"
+//   - Budget und PL-Budgets und die Budgetpositionen - nur mit Recht
+//     "Projektbudget aendern" (A1) und mit_budget, sonst 0
+//   - die geplanten Positionen (kopiereGeplanteKosten), wenn mit_geplanten
+// Nicht kopiert: Rechnungen/Buchungen, Verknuepfungen, Preventivi,
+// Stunden, Einnahmen.
+// ---------------------------------------------------------------------
+const PROJEKT_NICHT_KOPIEREN = new Set([
+    'id', 'name', 'datev_id', 'start_date', 'end_date', 'status',
+    'created_at', 'created_by', 'updated_at', 'updated_by', 'deleted_at', 'deleted_by'
+]);
+
+router.post('/:id/duplizieren', requireAuth, requirePermission('projekte', 'write'), requireProjektSichtbar(), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const body = req.body || {};
+    const name = String(body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Name des neuen Projekts fehlt' });
+    if (name.length > 200) return res.status(400).json({ error: 'Name ist zu lang (hoechstens 200 Zeichen)' });
+
+    const mitBudget = body.mit_budget !== false && darfProjektbudgetAendern(req);
+    const mitGeplanten = body.mit_geplanten !== false;
+    const userId = req.user.id;
+
+    const client = await pool.connect();
+    try {
+        const schema = await spaltenDerTabelle(client, 'projects');
+        // Spalten aus dem Schema, nicht aus dem Request
+        const spalten = [...schema.map.values()].filter((sp) => {
+            const klein = sp.toLowerCase();
+            if (PROJEKT_NICHT_KOPIEREN.has(klein) || schema.generiert.has(klein)) return false;
+            if (!mitBudget && BUDGET_FELDER.includes(klein)) return false;
+            return true;
+        });
+        const liste = spalten.map(quoteIdent).join(', ');
+        const mitStatus = schema.map.has('status');
+
+        await client.query('BEGIN');
+        const neu = await client.query(
+            `INSERT INTO projects (name, created_by${mitStatus ? ', status' : ''}${liste ? ', ' + liste : ''})
+             SELECT $2, $3${mitStatus ? ", 'Planung'" : ''}${liste ? ', ' + liste : ''}
+               FROM projects WHERE id = $1 AND deleted_at IS NULL
+             RETURNING id`,
+            [req.params.id, name, userId]);
+        if (neu.rows.length === 0) {
+            await client.query('ROLLBACK');
+            return res.status(404).json({ error: 'Projekt nicht gefunden' });
+        }
+        const neueId = neu.rows[0].id;
+
+        let positionen = 0;
+        if (mitBudget) {
+            const tabelle = await client.query("SELECT to_regclass('projekt_budget_positionen') AS da");
+            if (tabelle.rows[0] && tabelle.rows[0].da) {
+                const kopie = await client.query(
+                    `INSERT INTO projekt_budget_positionen
+                        (project_id, kostentyp_id, pl_category, betrag, notiz, sortierung, created_by, updated_by)
+                     SELECT $2, kostentyp_id, pl_category, betrag, notiz, sortierung, $3, $3
+                       FROM projekt_budget_positionen
+                      WHERE project_id = $1 AND deleted_at IS NULL`,
+                    [req.params.id, neueId, userId]);
+                positionen = kopie.rowCount;
+            }
+        }
+
+        const geplante = mitGeplanten
+            ? await kopiereGeplanteKosten(client, { quellProjekt: req.params.id, zielProjekt: neueId, userId })
+            : 0;
+
+        await client.query('COMMIT');
+        res.status(201).json({ id: neueId, geplante, positionen, mit_budget: mitBudget });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        antworteFehler(res, err, 'POST projects/:id/duplizieren');
+    } finally {
+        client.release();
+    }
+});
+
 router.use(createCrudRouter('projects', {
     module: 'projekte',
     searchColumns: ['name', 'beschreibung'],
@@ -593,6 +733,9 @@ router.use(createCrudRouter('projects', {
             }
         }
 
+        // Budgetfelder nur mit Recht "Projektbudget ändern" (A1)
+        await pruefeBudgetRecht(client, req);
+
         if (!Object.prototype.hasOwnProperty.call(body, 'budget_grund')) return;
 
         const grund = String(body.budget_grund || '').trim().slice(0, GRUND_MAX);
@@ -608,3 +751,6 @@ router.use(createCrudRouter('projects', {
 }));
 
 module.exports = router;
+
+// Fuer Tests
+module.exports.pruefeBudgetRecht = pruefeBudgetRecht;

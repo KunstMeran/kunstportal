@@ -150,9 +150,13 @@ async function pruefeUndQuote(db, tabelle, namen) {
  * generische Meldung, damit keine SQL- oder Schemadetails nach aussen
  * gelangen.
  */
+// Status, die mit ihrer eigenen Meldung an den Client gehen. 403 seit
+// 16.12.2026 (Recht "Projektbudget ändern", routes/projects.js).
+const DURCHGEREICHTE_STATUS = [400, 403, 404, 409];
+
 function antworteFehler(res, err, kontext) {
-    if (err && err.status === 400) {
-        return res.status(400).json({ error: err.message });
+    if (err && DURCHGEREICHTE_STATUS.includes(err.status)) {
+        return res.status(err.status).json({ error: err.message });
     }
     console.error(`${kontext} error:`, err);
     return res.status(500).json({

@@ -34,7 +34,12 @@ function resolveUserName(userId) {
     if (!userId) return null;
     const users = App.allUsers || (typeof DataManager !== 'undefined' ? DataManager.getUsers() : []) || [];
     // Suche über id ODER auth_id (für Supabase Auth User)
-    const user = users.find(u => String(u.id) === String(userId) || String(u.auth_id) === String(userId));
+    let user = users.find(u => String(u.id) === String(userId) || String(u.auth_id) === String(userId));
+    // Rueckfall fuer Benutzer ohne Recht auf "Konfiguration": dort bleibt
+    // allUsers leer, die Namen kommen aus GET /users/namen (E19, 16.12.2026).
+    if (!user) {
+        user = (App.benutzerNamen || []).find(u => String(u.id) === String(userId));
+    }
     if (!user) return null;
     // Reihenfolge ist Absicht: displayName kommt aus dem Entra-Token und
     // ist der volle Anzeigename. username leitet auth.js bei der
@@ -251,6 +256,11 @@ const App = {
             this.allUsers = [];
         }
 
+        // Namen fuer die Bearbeiter-Anzeige. Die volle Liste oben gibt es
+        // nur mit Leserecht auf "Konfiguration" - ohne stand als
+        // Bearbeiter ueberall "System" (E19, 16.12.2026).
+        await this.ladeBenutzerNamen();
+
         // Gespeicherte Einstellungen laden
         this.loadUserSettings();
 
@@ -283,6 +293,9 @@ const App = {
         } else {
             this.showFirstAllowedView();
         }
+
+        // Browser-Zurueck innerhalb des Portals (B10, 16.12.2026)
+        this.starteVerlauf();
 
         // Click-Effekte aktivieren
         this.setupClickEffects();
@@ -546,11 +559,6 @@ const App = {
             // Skip sticky columns (# und Checkbox)
             if (index < 2) return;
 
-            // Resize handle erstellen
-            const resizeHandle = document.createElement('div');
-            resizeHandle.className = 'resize-handle';
-            th.appendChild(resizeHandle);
-
             // Gespeicherte Breite anwenden
             const columnKey = `col-${index}`;
             if (this.columnWidths[columnKey]) {
@@ -558,39 +566,57 @@ const App = {
                 th.style.minWidth = this.columnWidths[columnKey] + 'px';
             }
 
-            let startX, startWidth;
-
-            resizeHandle.addEventListener('mousedown', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-
-                startX = e.pageX;
-                startWidth = th.offsetWidth;
-
-                document.body.classList.add('resizing-columns');
-                resizeHandle.classList.add('resizing');
-
-                const onMouseMove = (e) => {
-                    const diff = e.pageX - startX;
-                    const newWidth = Math.max(50, startWidth + diff);
-                    th.style.width = newWidth + 'px';
-                    th.style.minWidth = newWidth + 'px';
-                };
-
-                const onMouseUp = () => {
-                    document.body.classList.remove('resizing-columns');
-                    resizeHandle.classList.remove('resizing');
-                    document.removeEventListener('mousemove', onMouseMove);
-                    document.removeEventListener('mouseup', onMouseUp);
-
-                    // Spaltenbreite speichern
-                    this.columnWidths[columnKey] = th.offsetWidth;
-                    localStorage.setItem('columnWidths', JSON.stringify(this.columnWidths));
-                };
-
-                document.addEventListener('mousemove', onMouseMove);
-                document.addEventListener('mouseup', onMouseUp);
+            this.spalteZiehbarMachen(th, (breite) => {
+                // Spaltenbreite speichern
+                this.columnWidths[columnKey] = breite;
+                localStorage.setItem('columnWidths', JSON.stringify(this.columnWidths));
             });
+        });
+    },
+
+    /**
+     * Griff am rechten Rand einer Ueberschrift, mit dem sich die Spalte
+     * breiter oder schmaler ziehen laesst. Gemeinsam fuer die
+     * Rechnungen-Tabelle und die Projekt-Kostentabelle (seit 16.12.2026,
+     * vorher nur in setupResizableColumns).
+     *
+     * @param {HTMLElement} th
+     * @param {function(number)} beiEnde - bekommt die neue Breite in px
+     */
+    spalteZiehbarMachen: function(th, beiEnde) {
+        const griff = document.createElement('div');
+        griff.className = 'resize-handle';
+        th.appendChild(griff);
+
+        // Der Klick am Ende des Ziehens soll nicht sortieren
+        griff.addEventListener('click', (e) => e.stopPropagation());
+
+        griff.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+
+            const startX = e.pageX;
+            const startBreite = th.offsetWidth;
+
+            document.body.classList.add('resizing-columns');
+            griff.classList.add('resizing');
+
+            const beiBewegung = (ev) => {
+                const breite = Math.max(50, startBreite + (ev.pageX - startX));
+                th.style.width = breite + 'px';
+                th.style.minWidth = breite + 'px';
+            };
+
+            const beiLoslassen = () => {
+                document.body.classList.remove('resizing-columns');
+                griff.classList.remove('resizing');
+                document.removeEventListener('mousemove', beiBewegung);
+                document.removeEventListener('mouseup', beiLoslassen);
+                if (typeof beiEnde === 'function') beiEnde(th.offsetWidth);
+            };
+
+            document.addEventListener('mousemove', beiBewegung);
+            document.addEventListener('mouseup', beiLoslassen);
         });
     },
 
@@ -856,6 +882,9 @@ const App = {
         }
 
         this.currentView = viewName;
+
+        // Eintrag im Browser-Verlauf (B10) - nur bei echtem Wechsel
+        this.merkeVerlauf({ view: viewName });
 
         // View in localStorage speichern
         localStorage.setItem('lastView', viewName);
@@ -1470,6 +1499,13 @@ const App = {
         // Fullpage anzeigen
         document.getElementById('project-fullpage').classList.add('show');
 
+        // Spalten der Kostentabelle: Griffe einmal anlegen, gespeicherte
+        // Breiten und ausgeblendete Spalten anwenden (B8)
+        this.richteFpSpaltenEin();
+
+        // Eintrag im Browser-Verlauf (B10): Zurueck schliesst das Projekt
+        this.merkeVerlauf({ view: this.currentView, projekt: projectId });
+
         // Kosten und Details asynchron nachladen
         this.loadProjectDetails(projectId);
     },
@@ -1504,6 +1540,9 @@ const App = {
             // Rechnungen speichern für Filter (DATEV + manuelle)
             this.currentProjectRechnungen = projektRechnungen;
             this.currentProjectManuelleKosten = manuelleKosten;
+
+            // Filter-Dropdowns aus den Kosten dieses Projekts füllen (D16)
+            this.populateProjectFilters();
 
             // IST-Summe berechnen - ohne Einnahmen
             const kostenBuchungen = projektRechnungen.filter(r => !this.istErloesBuchung(r));
@@ -1546,10 +1585,9 @@ const App = {
             // (ohne Einnahmen - die stehen in der Einnahmen-Tabelle)
             this.renderCategoryBreakdown(kostenBuchungen);
 
-            // PL-Budget-Übersicht anzeigen (manuelle Kosten + DATEV-Buchungen)
-            this.renderPlBudgetBreakdown(project, manuelleKosten, kostenBuchungen);
-
-            // Verknüpfungen für dieses Projekt laden
+            // Verknüpfungen für dieses Projekt laden - vor den Karten:
+            // seit 16.12.2026 (C15) zaehlen verknuepfte Teile einer
+            // Rechnung zum PL der geplanten Position
             let costLinks = [];
             try {
                 costLinks = await DataManager.getExistingCostLinks(projectId);
@@ -1557,6 +1595,15 @@ const App = {
                 console.warn('Fehler beim Laden der Kosten-Verknüpfungen:', e);
             }
             this.currentProjectCostLinks = costLinks || [];
+
+            // PL-Budget-Übersicht anzeigen (manuelle Kosten + DATEV-Buchungen)
+            this.renderPlBudgetBreakdown(project, manuelleKosten, kostenBuchungen);
+
+            // Budget nach Kostenstellen (A2/A3)
+            this.currentBudgetPositionen = await this.ladeBudgetPositionen(projectId);
+            if (String(this.currentProjectId) === String(projectId)) {
+                this.renderBudgetPositionen(project, manuelleKosten, kostenBuchungen);
+            }
 
             // Preventivi der geplanten Positionen - die Tabelle zeigt
             // je Position, wie viele es gibt
@@ -2079,6 +2126,29 @@ const App = {
     PL_FARBEN: { PL1: '#3498db', PL2: '#9b59b6', PL3: '#1abc9c' },
 
     /** I18n mit Rueckfall, damit die Funktionen auch ohne I18n laufen (Tests). */
+    // Nur ID + Anzeigename aller Benutzer, siehe ladeBenutzerNamen()
+    benutzerNamen: [],
+
+    /**
+     * Anzeigenamen aller Benutzer laden (GET /users/namen). Rueckfall
+     * fuer resolveUserName(), wenn allUsers leer ist, weil der Benutzer
+     * kein Leserecht auf "Konfiguration" hat. Felder wie in allUsers
+     * (displayName, username), damit resolveUserName gleich bleibt.
+     */
+    ladeBenutzerNamen: async function() {
+        try {
+            const zeilen = await ApiClient.getUserNamen();
+            this.benutzerNamen = (zeilen || []).map(u => ({
+                id: u.id,
+                displayName: u.display_name || null,
+                username: u.username || null
+            }));
+        } catch (e) {
+            console.warn('Benutzernamen nicht geladen:', e);
+            this.benutzerNamen = [];
+        }
+    },
+
     plText: function(schluessel, rueckfall) {
         if (typeof I18n !== 'undefined' && I18n && typeof I18n.t === 'function') {
             const text = I18n.t(schluessel);
@@ -2179,23 +2249,18 @@ const App = {
         const istByPl = { PL1: 0, PL2: 0, PL3: 0 };
         const geplantByPl = { PL1: 0, PL2: 0, PL3: 0 };
 
-        // Manuelle Kosten zählen
+        // Geplante Kosten zählen
         costs.forEach(c => {
-            if (c.plCategory && istByPl.hasOwnProperty(c.plCategory)) {
-                if (c.type === 'ist' || c.type === 'effektiv') {
-                    istByPl[c.plCategory] += c.amount || 0;
-                } else {
-                    // provisorisch oder geplant
-                    geplantByPl[c.plCategory] += c.amount || 0;
-                }
+            if (c.plCategory && geplantByPl.hasOwnProperty(c.plCategory)
+                && !(c.type === 'ist' || c.type === 'effektiv')) {
+                geplantByPl[c.plCategory] += c.amount || 0;
             }
         });
 
-        // DATEV-Buchungen mit PL zählen (sind immer IST)
-        datevRechnungen.forEach(r => {
-            if (r.plCategory && istByPl.hasOwnProperty(r.plCategory)) {
-                istByPl[r.plCategory] += r.betrag || 0;
-            }
+        // IST: DATEV-Buchungen und manuelle IST-Kosten, verknuepfte
+        // Teile beim PL der geplanten Position (C15, istAnteile)
+        this.istAnteile(costs, datevRechnungen).forEach(a => {
+            if (a.pl && istByPl.hasOwnProperty(a.pl)) istByPl[a.pl] += a.betrag;
         });
 
         // Prüfen ob PL-Budgets das Gesamtbudget überschreiten
@@ -2401,6 +2466,7 @@ const App = {
         const kategorie = document.getElementById('fp-filter-category')?.value || '';
         const lieferantWert = document.getElementById('fp-filter-supplier')?.value || '';
         const kontrolle = document.getElementById('fp-filter-kontrolle')?.value || '';
+        const pl = document.getElementById('fp-filter-pl')?.value || '';
 
         // Nur Kosten-Buchungen. currentProjectRechnungen enthaelt auch
         // die Einnahmen des Projekts (Ertragskonten); beim Oeffnen
@@ -2429,34 +2495,43 @@ const App = {
 
         // ---- Kategorie (Kostentyp) ---------------------------------
         // Die Dropdown-Werte sind Kostentyp-NAMEN (so befüllt
-        // populateProjectCostFilters die Liste). Bei DATEV-Buchungen
+        // populateProjectFilters die Liste). Bei DATEV-Buchungen
         // steht in kostentyp die ID, deshalb über getKostentypName.
         if (kategorie) {
-            rechnungen = rechnungen.filter(r =>
-                DataManager.getKostentypName(r.kostentyp) === kategorie);
-            const passtKategorie = (k) => (k.costTypeName || k.category) === kategorie;
+            rechnungen = rechnungen.filter(r => this.kostentypName(r.kostentyp) === kategorie);
+            // Manuelle Kosten speichern den Namen (oft klein geschrieben),
+            // DATEV-Buchungen die ID - beide ueber cost_types aufloesen (B6)
+            const passtKategorie = (k) => this.kostentypName(k.costTypeName || k.category) === kategorie;
             geplante = geplante.filter(passtKategorie);
             manuelleIst = manuelleIst.filter(passtKategorie);
         }
 
         // ---- Lieferant ---------------------------------------------
-        // Der Wert ist die Partita IVA. DATEV-Buchungen haben sie
-        // direkt, manuelle Kosten nur den Namen als Freitext - deshalb
-        // wird dort über den Namen verglichen.
+        // Der Wert ist der Lieferantenname in Kleinbuchstaben (seit
+        // 16.12.2026, vorher Partita IVA). Manuelle Kosten kennen nur
+        // den Namen als Freitext, deshalb wird für beide Arten über den
+        // Namen verglichen - so passt eine Option auf DATEV-Buchungen
+        // und manuelle Kosten desselben Lieferanten.
         if (lieferantWert) {
-            const lieferant = DataManager.getSupplierById(lieferantWert);
-            const name = (lieferant?.name || '').toLowerCase();
-
             rechnungen = rechnungen.filter(r =>
-                String(r.partitaIva || '') === String(lieferantWert) ||
-                (name && (r.fornitoreName || '').toLowerCase() === name));
+                this.lieferantNameVonBuchung(r).trim().toLowerCase() === lieferantWert);
 
-            const passtLieferant = (k) => {
-                const eigener = (k.supplierName || k.supplier || '').toLowerCase();
-                return name ? eigener === name : false;
-            };
+            const passtLieferant = (k) =>
+                (k.supplierName || k.supplier || '').trim().toLowerCase() === lieferantWert;
             geplante = geplante.filter(passtLieferant);
             manuelleIst = manuelleIst.filter(passtLieferant);
+        }
+
+        // ---- PL (D17, 16.12.2026) ----------------------------------
+        // PL1/PL2/PL3 oder "ohne" = keinem PL zugeordnet. Gilt fuer
+        // DATEV-Buchungen und manuelle Kosten gleich (plCategory).
+        if (pl) {
+            const passtPl = (wert) => pl === this.PL_OHNE
+                ? !this.PL_SCHLUESSEL.includes(wert)
+                : wert === pl;
+            rechnungen = rechnungen.filter(r => passtPl(r.plCategory));
+            geplante = geplante.filter(k => passtPl(k.plCategory));
+            manuelleIst = manuelleIst.filter(k => passtPl(k.plCategory));
         }
 
         // ---- Anzeigen (Schalter) -----------------------------------
@@ -2609,8 +2684,25 @@ const App = {
         const actualLinkSums = {};
         const addiere = (summen, id, betrag) => { summen[id] = (summen[id] || 0) + betrag; };
 
+        // Beschreibung der verknuepften geplanten Position(en) je
+        // IST-Position (B5, 16.12.2026): Die importierte Einkaufs-
+        // beschreibung sagt oft zu wenig - angezeigt wird die Position
+        // aus dem Plan, der Text aus DATEV klein darunter.
+        const planTexteDatev = {};
+        const planTexteManuell = {};
+        // Lieferanten der verknuepften Rechnungen je geplanter Position (C13)
+        const lieferantenJePlan = {};
+        const merkePlanText = (ziel, id, text) => {
+            const sauber = String(text || '').trim();
+            if (!id || !sauber) return;
+            (ziel[id] = ziel[id] || new Set()).add(sauber);
+        };
+
         costLinks.forEach(link => {
             const betrag = this.costLinkLinkBetrag(link);
+            merkePlanText(planTexteDatev, link.datev_booking_id, link.planned_description);
+            merkePlanText(lieferantenJePlan, link.planned_cost_id, link.datev_lieferant);
+            merkePlanText(planTexteManuell, link.actual_cost_id, link.planned_description);
             if (link.planned_cost_id) {
                 linkedPlannedIds.add(String(link.planned_cost_id));
                 plannedLinkCounts[link.planned_cost_id] = (plannedLinkCounts[link.planned_cost_id] || 0) + 1;
@@ -2641,7 +2733,7 @@ const App = {
                     quelle: 'DATEV',
                     lieferant: r.fornitoreName || '-',
                     beschreibung: r.beschreibung || r.dokumentNr || '-',
-                    kostentyp: r.kostentyp || r.costTypeName || '',
+                    kostentyp: this.kostentypAnzeige(r.kostentyp || r.costTypeName),
                     typ: 'IST',
                     betrag: r.betrag || 0,
                     pdfExists: r.pdfExists,
@@ -2661,6 +2753,7 @@ const App = {
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
                     verknuepftBetrag: datevLinkSums[r.id] || 0,
+                    planBeschreibung: planTexteDatev[r.id] ? [...planTexteDatev[r.id]].join(', ') : '',
                     plCategory: r.plCategory || null,
                     created_by: r.created_by,
                     created_at: r.created_at,
@@ -2679,7 +2772,8 @@ const App = {
                     quelle: 'Manuell',
                     lieferant: k.supplierName || k.supplier || '-',
                     beschreibung: k.description || '-',
-                    kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
+                    notiz: k.notiz || '',
+                    kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
                     typ: 'IST',
                     betrag: k.amount || 0,
                     pdfExists: !!k.file_path || !!k.filePath,
@@ -2689,6 +2783,7 @@ const App = {
                     verknuepft: isLinked,
                     verknuepftCount: linkCount,
                     verknuepftBetrag: actualLinkSums[k.id] || 0,
+                    planBeschreibung: planTexteManuell[k.id] ? [...planTexteManuell[k.id]].join(', ') : '',
                     plCategory: k.plCategory || null,
                     created_by: k.created_by,
                     created_at: k.created_at,
@@ -2707,7 +2802,12 @@ const App = {
                     quelle: 'Manuell',
                     lieferant: k.supplierName || k.supplier || '-',
                     beschreibung: k.description || '-',
-                    kostentyp: k.category ? (k.category.charAt(0).toUpperCase() + k.category.slice(1)) : '',
+                    // Ohne eigenen Lieferanten: der der verknuepften
+                    // Rechnung(en), grau angezeigt (C13)
+                    lieferantAusVerknuepfung: !(k.supplierName || k.supplier) && lieferantenJePlan[k.id]
+                        ? [...lieferantenJePlan[k.id]].join(', ') : '',
+                    notiz: k.notiz || '',
+                    kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
                     typ: 'Geplant',
                     betrag: k.amount || 0,
                     pdfExists: !!k.file_path || !!k.filePath,
@@ -2726,8 +2826,12 @@ const App = {
             })
         ];
 
-        // Sortieren nach gewählter Spalte
+        // Sortieren nach gewählter Spalte - innerhalb der Bloecke
+        // "Geplant" und "IST" (B4, 16.12.2026: zwei getrennte Listen,
+        // oben der Plan, darunter die IST-Kosten)
+        const blockRang = (k) => (k.typ === 'Geplant' ? 0 : 1);
         this.allProjectCosts.sort((a, b) => {
+            if (blockRang(a) !== blockRang(b)) return blockRang(a) - blockRang(b);
             let valA, valB;
 
             switch (this.projectCostsSortColumn) {
@@ -2889,11 +2993,32 @@ const App = {
 
     /** Die Notizzelle - dieselbe Notiz wie auf der Rechnungen-Seite. */
     notizZelle: function(k) {
+        // Geplante und manuelle IST-Kosten: Notiz an der Kostenzeile
+        // (costs.notiz, C14 16.12.2026)
+        if (!k.isDatev && k.costId) {
+            const darf = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
+            return `<input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.2rem; width: 130px;"
+                       value="${escapeAttr(k.notiz || '')}" placeholder="Notiz..." maxlength="1000" ${darf ? '' : 'disabled'}
+                       onchange="App.speichereKostenNotiz('${escapeAttr(k.costId)}', this.value)">`;
+        }
         if (!k.isDatev || !k.invoiceId) return '';
         const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
         return `<input type="text" class="form-control" style="font-size: 0.75rem; padding: 0.2rem; width: 130px;"
                        value="${escapeAttr(k.notizen || '')}" placeholder="Notiz..." ${darfSchreiben ? '' : 'disabled'}
                        onchange="App.saveProjectRechnungNote('${k.invoiceId}', this.value, true)">`;
+    },
+
+    /** Notiz einer geplanten/manuellen Kostenzeile speichern (C14). */
+    speichereKostenNotiz: async function(costId, wert) {
+        const notiz = String(wert || '').trim();
+        try {
+            await ApiClient.updateCost(costId, { notiz: notiz || null });
+            (this.allProjectCosts || []).forEach(k => { if (String(k.costId) === String(costId)) k.notiz = notiz; });
+            (this.currentProjectManuelleKosten || []).forEach(k => { if (String(k.id) === String(costId)) k.notiz = notiz; });
+            this.showToast('success', this.plText('success.saved', 'Erfolgreich gespeichert'), this.plText('projectDetails.noteSaved', 'Notiz gespeichert'));
+        } catch (e) {
+            this.showToast('error', this.plText('errors.saveFailed', 'Fehler beim Speichern'), e.message);
+        }
     },
 
     /**
@@ -2979,12 +3104,83 @@ const App = {
         setze('fp-rechnungen-bezahlt-badge', `${zaehle('bezahlt')} Bezahlt`);
     },
 
+    /**
+     * Summenleiste ueber der Kostentabelle (B7 + D17, 16.12.2026).
+     *
+     * Rechnet ueber alle gefilterten Eintraege (allProjectCosts), nicht
+     * nur ueber die aktuelle Seite - vorher standen die Summen nur als
+     * Zeilen am Ende der letzten Seite.
+     *
+     * Budget und "Verfuegbar" nur dort, wo der Vergleich stimmt:
+     * - PL-Filter auf PL1/PL2/PL3 und sonst kein Filter -> Budget des PL
+     * - gar kein Filter -> Projektbudget
+     * Sonst (Suche, Kategorie, ...) nur die Summen mit Hinweis.
+     * Verfuegbar = Budget - IST - Geplant, wie in der Kachel oben und in
+     * "Budget pro PL".
+     */
+    renderProjektKostenSumme() {
+        const leiste = document.getElementById('fp-costs-summe');
+        if (!leiste) return;
+
+        const kosten = this.allProjectCosts || [];
+        if (kosten.length === 0) {
+            leiste.style.display = 'none';
+            leiste.innerHTML = '';
+            return;
+        }
+
+        const ist = kosten.filter(k => k.typ === 'IST');
+        const geplant = kosten.filter(k => k.typ === 'Geplant');
+        const summe = (liste) => liste.reduce((s, k) => s + (k.betrag || 0), 0);
+        const istSumme = summe(ist);
+        const geplantSumme = summe(geplant);
+
+        const wert = (id) => (document.getElementById(id)?.value || '');
+        const pl = wert('fp-filter-pl');
+        const andereFilter = [wert('fp-search').trim(), wert('fp-filter-category'), wert('fp-filter-supplier'), wert('fp-filter-kontrolle')]
+            .some(Boolean) || (this.projektKostenAnzeige || []).length > 0;
+
+        let budget = null;
+        let budgetText = '';
+        if (!andereFilter && this.PL_SCHLUESSEL.includes(pl)) {
+            budget = this.plBudget(this.currentProject, pl);
+            budgetText = this.plText('projectDetails.sumBudgetPl', 'Budget {pl}').replace('{pl}', pl);
+        } else if (!andereFilter && !pl) {
+            budget = (this.currentProject && this.currentProject.budget) || 0;
+            budgetText = this.plText('projectDetails.sumBudget', 'Budget');
+        }
+
+        const t = (schluessel, rueckfall) => escapeHtml(this.plText(schluessel, rueckfall));
+        const anzahl = (n) => escapeHtml(this.plText('projectDetails.sumEntries', '{n} Einträge').replace('{n}', n));
+        const feld = (label, betrag, farbe, extra = '') => `
+            <span><span style="color: #666;">${label}:</span>
+            <strong style="color: ${farbe};">${this.formatCurrency(betrag)}</strong>${extra}</span>`;
+
+        let html = feld(t('projectDetails.sumPlanned', 'Geplant'), geplantSumme, '#f57f17',
+                ` <span style="color: #999; font-size: 0.8rem;">(${anzahl(geplant.length)})</span>`)
+            + feld(t('projectDetails.sumActual', 'IST'), istSumme, '#e74c3c',
+                ` <span style="color: #999; font-size: 0.8rem;">(${anzahl(ist.length)})</span>`)
+            + feld(t('projectDetails.sumTotal', 'Gesamt (IST + Geplant)'), istSumme + geplantSumme, '#333');
+
+        if (budget !== null && budget > 0) {
+            const verfuegbar = budget - istSumme - geplantSumme;
+            html += feld(escapeHtml(budgetText), budget, '#333')
+                + feld(t('projectDetails.sumAvailable', 'Verfügbar'), verfuegbar, verfuegbar < 0 ? '#c62828' : '#2e7d32');
+        } else if (budget === null) {
+            html += `<span style="color: #999; font-size: 0.8rem;">${t('projectDetails.sumFilteredHint', 'Summe der gefilterten Einträge – Budget nur ohne Filter oder mit PL-Filter')}</span>`;
+        }
+
+        leiste.innerHTML = html;
+        leiste.style.display = 'flex';
+    },
+
     renderProjectCostsPage() {
         const tbody = document.getElementById('fp-costs-table');
         if (!tbody) return;
 
         tbody.innerHTML = '';
         this.aktualisiereKontrollBadges(this.allProjectCosts);
+        this.renderProjektKostenSumme();
 
         const totalItems = this.allProjectCosts.length;
 
@@ -2999,9 +3195,25 @@ const App = {
         const endIndex = Math.min(startIndex + this.projectCostsPerPage, totalItems);
         const pageItems = this.allProjectCosts.slice(startIndex, endIndex);
 
+        // Anzahl je Block fuer die Ueberschriftzeilen (B4)
+        const anzahlGeplant = this.allProjectCosts.filter(k => k.typ === 'Geplant').length;
+        const anzahlIst = this.allProjectCosts.length - anzahlGeplant;
+
         // Zeilen rendern
         pageItems.forEach((k, idx) => {
             const globalIndex = startIndex + idx + 1; // 1-basierte Zeilennummer
+
+            // Ueberschrift, wenn ein Block beginnt - auch oben auf jeder
+            // Seite, damit klar ist, in welchem Block man steht (B4)
+            const vorige = idx > 0 ? pageItems[idx - 1] : null;
+            if (!vorige || vorige.typ !== k.typ) {
+                const geplantBlock = k.typ === 'Geplant';
+                const kopf = document.createElement('tr');
+                kopf.className = 'fp-block-kopf';
+                kopf.innerHTML = `<td colspan="15" style="background: ${geplantBlock ? '#fffbf0' : '#fef3f3'}; color: ${geplantBlock ? '#f57f17' : '#c62828'}; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.04em;">${escapeHtml(geplantBlock ? this.plText('projectDetails.sumPlanned', 'Geplant') : this.plText('projectDetails.sumActual', 'IST'))} · ${escapeHtml(this.plText('projectDetails.sumEntries', '{n} Einträge').replace('{n}', geplantBlock ? anzahlGeplant : anzahlIst))}</td>`;
+                tbody.appendChild(kopf);
+            }
+
             const row = document.createElement('tr');
             // Audit-Info als Tooltip
             const auditInfo = formatAuditInfo(k.created_by, k.created_at, k.updated_by, k.updated_at);
@@ -3023,7 +3235,7 @@ const App = {
 
             // Kostentyp Badge
             const kostentypBadge = k.kostentyp
-                ? `<span class="badge" style="background: #e3f2fd; color: #1565c0;">${k.kostentyp}</span>`
+                ? `<span class="badge" style="background: #e3f2fd; color: #1565c0;">${escapeHtml(k.kostentyp)}</span>`
                 : '<span style="color: #999;">-</span>';
 
             // Kontrolle (Stand der Rechnung) und Notiz - frueher die
@@ -3058,6 +3270,10 @@ const App = {
 
             // Preventivi (Angebote) - nur bei geplanten Positionen
             aktionen += this.preventiviKnopf(k);
+
+            // Direkt verknuepfen (C11, 16.12.2026): oeffnet den Dialog
+            // mit dieser Zeile schon ausgewaehlt
+            aktionen += this.verknuepfenKnopf(k);
 
             // Edit/Delete Buttons für manuelle Kosten (nicht DATEV)
             if (!k.isDatev && k.costId) {
@@ -3117,8 +3333,10 @@ const App = {
                 <td>${this.formatDate(k.datum)}</td>
                 <td>${plCell}</td>
                 <td>${quelleBadge}</td>
-                <td>${escapeHtml(k.lieferant)}</td>
-                <td>${escapeHtml(k.beschreibung)}</td>
+                <td>${k.lieferantAusVerknuepfung && (!k.lieferant || k.lieferant === '-')
+                    ? `<span style="color: #888;" title="${escapeAttr(this.plText('projectDetails.supplierFromLink', 'Lieferant der verknüpften Rechnung'))}">${escapeHtml(k.lieferantAusVerknuepfung)}</span>`
+                    : escapeHtml(k.lieferant)}</td>
+                <td>${this.beschreibungZelle(k)}</td>
                 <td>${kostentypBadge}</td>
                 <td>${typBadge}</td>
                 <td>${verknuepftBadge}</td>
@@ -3131,57 +3349,27 @@ const App = {
             tbody.appendChild(row);
         });
 
-        // Summenzeilen nur auf letzter Seite
-        const totalPages = Math.ceil(totalItems / this.projectCostsPerPage);
-        if (this.projectCostsPage === totalPages) {
-            const istKosten = this.allProjectCosts.filter(k => k.typ === 'IST');
-            const geplantKosten = this.allProjectCosts.filter(k => k.typ === 'Geplant');
-            const istSumme = istKosten.reduce((sum, k) => sum + (k.betrag || 0), 0);
-            const geplantSumme = geplantKosten.reduce((sum, k) => sum + (k.betrag || 0), 0);
-
-            // IST-Summe Zeile
-            if (istKosten.length > 0) {
-                const istRow = document.createElement('tr');
-                istRow.style.background = '#fef3f3';
-                istRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">IST-Summe (${istKosten.length} Buchungen):</td>
-                    <td style="text-align: right; font-weight: 600; color: #e74c3c;">${this.formatCurrency(istSumme)}</td>
-                    <td colspan="2"></td>
-                `;
-                tbody.appendChild(istRow);
-            }
-
-            // Geplant-Summe Zeile
-            if (geplantKosten.length > 0) {
-                const geplantRow = document.createElement('tr');
-                geplantRow.style.background = '#fffbf0';
-                geplantRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">Geplant-Summe (${geplantKosten.length} Einträge):</td>
-                    <td style="text-align: right; font-weight: 600; color: #f57f17;">${this.formatCurrency(geplantSumme)}</td>
-                    <td colspan="2"></td>
-                `;
-                tbody.appendChild(geplantRow);
-            }
-
-            // Gesamt-Summe
-            if (istKosten.length > 0 && geplantKosten.length > 0) {
-                const sumRow = document.createElement('tr');
-                sumRow.style.background = '#f8f9fa';
-                sumRow.style.fontWeight = '600';
-                sumRow.innerHTML = `
-                    <td colspan="12" style="text-align: right;">Gesamt (IST + Geplant):</td>
-                    <td style="text-align: right;">${this.formatCurrency(istSumme + geplantSumme)}</td>
-                    <td colspan="2"></td>
-                `;
-                tbody.appendChild(sumRow);
-            }
-        }
+        // Summen stehen seit 16.12.2026 oben in der Summenleiste
+        // (renderProjektKostenSumme) statt als Zeilen am Ende der
+        // letzten Seite (B7).
 
         // Pagination Info aktualisieren
         this.updateCostsPagination(startIndex + 1, endIndex, totalItems);
 
         // Select-All Checkbox aktualisieren
         this.updateSelectAllCheckboxKosten();
+    },
+
+    /**
+     * Beschreibung einer Zeile (B5, 16.12.2026). Ist eine IST-Position
+     * mit einer geplanten verknuepft, steht deren Beschreibung oben
+     * ("Transport") und der importierte Text klein darunter.
+     */
+    beschreibungZelle(k) {
+        const eigen = escapeHtml(k.beschreibung);
+        if (!k.planBeschreibung || k.typ === 'Geplant') return eigen;
+        return `<div title="${escapeAttr(this.plText('projectDetails.linkedPlanHint', 'Beschreibung der verknüpften geplanten Position'))}">${escapeHtml(k.planBeschreibung)}</div>`
+            + `<div style="font-size: 0.75rem; color: #888;">${eigen}</div>`;
     },
 
     updateCostsPagination(start, end, total) {
@@ -3444,25 +3632,955 @@ const App = {
         } else if (this.currentView === 'dashboard') {
             this.loadDashboard();
         }
+
+        // Mit "Schliessen" zu: den Projekt-Eintrag im Verlauf wieder
+        // verlassen, sonst fuehrte das naechste Zurueck nur auf denselben
+        // Stand (B10). Das ausgeloeste popstate wird uebersprungen.
+        if (!this.verlaufWirdAngewandt && this.verlaufZustand()?.projekt) {
+            this.verlaufPopIgnorieren = true;
+            history.back();
+        }
     },
 
+    // ==========================================
+    // WIEDERKEHRENDE STUNDEN (E23, 16.12.2026)
+    // ==========================================
+    //
+    // Meeting Controlling Update 16.12.2026 (auch Wunsch von Helga): eine
+    // feste, projektbezogene Zuordnung als Vorlage merken und per Klick
+    // fuer einen Tag eintragen. Nichts wird im Voraus erzeugt.
+    // Server: /zeiterfassung/vorlagen (nur die eigenen Vorlagen).
+
+    WOCHENTAG_KURZ: { 1: 'Mo', 2: 'Di', 3: 'Mi', 4: 'Do', 5: 'Fr', 6: 'Sa', 7: 'So' },
+
+    /** ISO-Wochentag (1 = Montag) eines Datums 'YYYY-MM-DD'. */
+    isoWochentag: function(datum) {
+        const d = new Date(`${datum}T12:00:00`);
+        const tag = d.getDay();
+        return tag === 0 ? 7 : tag;
+    },
+
+    /** Haekchen "Als wiederkehrend merken": Wochentage zeigen, den Tag des Datums vorwaehlen. */
+    zeitVorlageUmschalten: function() {
+        const an = document.getElementById('zeit-vorlage-merken').checked;
+        const tage = document.getElementById('zeit-vorlage-tage');
+        tage.hidden = !an;
+        if (an && ![...tage.querySelectorAll('.zeit-vorlage-tag')].some(c => c.checked)) {
+            const datum = document.getElementById('time-date').value;
+            const tag = datum ? this.isoWochentag(datum) : null;
+            tage.querySelectorAll('.zeit-vorlage-tag').forEach(c => { c.checked = Number(c.value) === tag; });
+        }
+    },
+
+    /** Formular zuruecksetzen (beim Oeffnen). */
+    zeitVorlageZuruecksetzen: function() {
+        const haken = document.getElementById('zeit-vorlage-merken');
+        if (haken) haken.checked = false;
+        const tage = document.getElementById('zeit-vorlage-tage');
+        if (tage) {
+            tage.hidden = true;
+            tage.querySelectorAll('.zeit-vorlage-tag').forEach(c => { c.checked = false; });
+        }
+    },
+
+    /**
+     * Nach dem Speichern eines neuen eigenen Eintrags: Vorlage anlegen,
+     * wenn "Als wiederkehrend merken" an ist.
+     */
+    merkeZeitVorlage: async function(eintrag) {
+        const haken = document.getElementById('zeit-vorlage-merken');
+        if (!haken || !haken.checked) return;
+        const ich = (typeof Auth !== 'undefined' && Auth.getCurrentUserId) ? Auth.getCurrentUserId() : null;
+        if (!eintrag.userId || (ich && String(eintrag.userId) !== String(ich))) {
+            this.showToast('info', this.plText('recurring.title', 'Wiederkehrende Stunden'),
+                this.plText('recurring.onlyOwn', 'Vorlagen gibt es nur für die eigenen Stunden.'));
+            return;
+        }
+        const wochentage = [...document.querySelectorAll('#zeit-vorlage-tage .zeit-vorlage-tag:checked')].map(c => Number(c.value));
+        if (wochentage.length === 0 && eintrag.date) wochentage.push(this.isoWochentag(eintrag.date));
+        try {
+            await ApiClient.speichereZeitVorlage({
+                project_id: eintrag.projectId || null,
+                hours: eintrag.hours,
+                description: eintrag.description,
+                wochentage
+            });
+            this.showToast('success', this.plText('recurring.title', 'Wiederkehrende Stunden'),
+                this.plText('recurring.saved', 'Als wiederkehrend gemerkt'));
+        } catch (e) {
+            this.showToast('error', this.plText('errors.saveFailed', 'Fehler beim Speichern'), e.message);
+        }
+    },
+
+    /** Dialog mit den eigenen Vorlagen. */
+    oeffneZeitVorlagen: async function() {
+        const datum = document.getElementById('zeit-vorlagen-datum');
+        if (datum && !datum.value) datum.value = new Date().toISOString().split('T')[0];
+        this.showModal('zeit-vorlagen-modal');
+        await this.zeichneZeitVorlagen();
+    },
+
+    zeichneZeitVorlagen: async function() {
+        const ziel = document.getElementById('zeit-vorlagen-liste');
+        if (!ziel) return;
+        let vorlagen = [];
+        try {
+            vorlagen = await ApiClient.getZeitVorlagen();
+        } catch (e) {
+            ziel.innerHTML = `<p style="color: #c62828;">${escapeHtml(e.message)}</p>`;
+            return;
+        }
+        if (!vorlagen.length) {
+            ziel.innerHTML = `<p style="color: #888;">${escapeHtml(this.plText('recurring.none', 'Noch keine wiederkehrenden Stunden gemerkt.'))}</p>`;
+            return;
+        }
+        const projekte = new Map(((await DataManager.getProjects()) || []).map(p => [String(p.id), p.name]));
+        const tag = (n) => this.plText(`recurring.day${n}`, this.WOCHENTAG_KURZ[n]);
+        ziel.innerHTML = `<table style="width: 100%;"><tbody>${vorlagen.map(v => `
+            <tr>
+                <td>${escapeHtml(projekte.get(String(v.project_id)) || '-')}</td>
+                <td>${escapeHtml(v.description)}</td>
+                <td style="text-align: right; white-space: nowrap;">${escapeHtml(this.formatBudgetValue(v.hours))} h</td>
+                <td style="white-space: nowrap;">${(v.wochentage || []).map(n => escapeHtml(tag(n))).join(' ')}</td>
+                <td><button type="button" class="btn btn-sm btn-outline" title="${escapeAttr(this.plText('actions.delete', 'Löschen'))}"
+                    onclick="App.loescheZeitVorlage('${escapeAttr(String(v.id))}')">${Icons.delete}</button></td>
+            </tr>`).join('')}</tbody></table>`;
+    },
+
+    loescheZeitVorlage: async function(id) {
+        try {
+            await ApiClient.loescheZeitVorlage(id);
+            await this.zeichneZeitVorlagen();
+        } catch (e) {
+            this.showToast('error', this.plText('errors.deleteFailed', 'Fehler beim Löschen'), e.message);
+        }
+    },
+
+    trageZeitVorlagenEin: async function() {
+        const datum = document.getElementById('zeit-vorlagen-datum')?.value;
+        if (!datum) return;
+        try {
+            const ergebnis = await ApiClient.trageZeitVorlagenEin(datum);
+            this.showToast('success', this.plText('recurring.title', 'Wiederkehrende Stunden'),
+                this.plText('recurring.entered', '{n} Eintrag/Einträge angelegt').replace('{n}', ergebnis.eingetragen || 0));
+            this.loadTimeTracking();
+        } catch (e) {
+            this.showToast('error', this.plText('errors.saveFailed', 'Fehler beim Speichern'), e.message);
+        }
+    },
+
+    // ==========================================
+    // PROJEKT ALS VORLAGE (E21, 16.12.2026)
+    // ==========================================
+    //
+    // Meeting Controlling Update 16.12.2026: Ein Master-Projekt, aus dem
+    // neue Projekte dupliziert werden; ausserdem einzelne geplante
+    // Positionen in ein anderes Projekt kopieren.
+    // Server: POST /projects/:id/duplizieren, POST /costs/kopieren.
+
+    /** Dialog "Projekt duplizieren". */
+    dupliziereProjektDialog: function() {
+        if (!this.currentProject) return;
+        const t = (k, r) => this.plText(k, r);
+        document.getElementById('projekt-kopie-art').value = 'duplizieren';
+        document.getElementById('projekt-kopie-titel').textContent = t('projectCopy.duplicate', 'Duplizieren');
+        document.getElementById('projekt-kopie-name-gruppe').hidden = false;
+        document.getElementById('projekt-kopie-ziel-gruppe').hidden = true;
+        document.getElementById('projekt-kopie-optionen').hidden = false;
+        document.getElementById('projekt-kopie-name').value = `${this.currentProject.name || ''} ${t('projectCopy.copySuffix', '(Kopie)')}`.trim();
+
+        const darfBudget = DataManager.darfProjektbudgetAendern ? DataManager.darfProjektbudgetAendern() : true;
+        const budget = document.getElementById('projekt-kopie-budget');
+        budget.checked = darfBudget;
+        budget.disabled = !darfBudget;
+        document.getElementById('projekt-kopie-geplante').checked = true;
+        document.getElementById('projekt-kopie-hinweis').textContent =
+            t('projectCopy.duplicateHint', 'Nicht kopiert werden DATEV-Projekt, Start- und Enddatum, Rechnungen, Verknüpfungen, Preventivi, Stunden und Einnahmen.');
+        this.showModal('projekt-kopie-modal');
+    },
+
+    /** Dialog "In Projekt kopieren" fuer die ausgewaehlten geplanten Positionen. */
+    kopiereAuswahlDialog: async function() {
+        const t = (k, r) => this.plText(k, r);
+        const ids = this.ausgewaehlteGeplanteIds();
+        if (ids.length === 0) {
+            this.showToast('info', t('projectCopy.copySelected', 'In Projekt kopieren'),
+                t('projectCopy.noPlannedSelected', 'Nur geplante Positionen lassen sich kopieren – bitte welche auswählen.'));
+            return;
+        }
+        document.getElementById('projekt-kopie-art').value = 'kopieren';
+        document.getElementById('projekt-kopie-titel').textContent = t('projectCopy.copySelected', 'In Projekt kopieren');
+        document.getElementById('projekt-kopie-name-gruppe').hidden = true;
+        document.getElementById('projekt-kopie-ziel-gruppe').hidden = false;
+        document.getElementById('projekt-kopie-optionen').hidden = true;
+        document.getElementById('projekt-kopie-hinweis').textContent =
+            t('projectCopy.copyHint', '{n} geplante Position(en) werden in das Zielprojekt kopiert – ohne Anhänge und Preventivi.').replace('{n}', ids.length);
+
+        const projekte = ((await DataManager.getProjects()) || [])
+            .filter(p => String(p.id) !== String(this.currentProjectId))
+            .sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'de', { sensitivity: 'base' }));
+        document.getElementById('projekt-kopie-ziel').innerHTML =
+            `<option value="">-- ${escapeHtml(t('projectCopy.chooseProject', 'Projekt wählen'))} --</option>`
+            + projekte.map(p => `<option value="${escapeAttr(String(p.id))}">${escapeHtml(p.name || String(p.id))}</option>`).join('');
+        this.showModal('projekt-kopie-modal');
+    },
+
+    /** costIds der ausgewaehlten Zeilen, nur geplante Positionen. */
+    ausgewaehlteGeplanteIds: function() {
+        const gewaehlt = this.selectedCostIds || new Set();
+        return (this.allProjectCosts || [])
+            .filter(k => gewaehlt.has(k.id) && k.typ === 'Geplant' && k.costId)
+            .map(k => String(k.costId));
+    },
+
+    /** OK im Dialog: duplizieren oder kopieren. */
+    fuehreProjektKopieAus: async function() {
+        const t = (k, r) => this.plText(k, r);
+        const art = document.getElementById('projekt-kopie-art').value;
+        const knopf = document.getElementById('projekt-kopie-ok');
+        knopf.disabled = true;
+        try {
+            if (art === 'duplizieren') {
+                const name = document.getElementById('projekt-kopie-name').value.trim();
+                if (!name) {
+                    this.showToast('error', t('projectCopy.duplicate', 'Duplizieren'), t('projectCopy.nameMissing', 'Bitte einen Namen eingeben.'));
+                    return;
+                }
+                const ergebnis = await ApiClient.dupliziereProjekt(this.currentProjectId, {
+                    name,
+                    mit_geplanten: document.getElementById('projekt-kopie-geplante').checked,
+                    mit_budget: document.getElementById('projekt-kopie-budget').checked
+                });
+                this.hideModal('projekt-kopie-modal');
+                this.showToast('success', t('projectCopy.duplicate', 'Duplizieren'),
+                    t('projectCopy.duplicated', 'Projekt angelegt – {n} geplante Position(en) kopiert.').replace('{n}', ergebnis.geplante || 0));
+                await this.openProjectFullpage(ergebnis.id);
+            } else {
+                const ziel = document.getElementById('projekt-kopie-ziel').value;
+                if (!ziel) {
+                    this.showToast('error', t('projectCopy.copySelected', 'In Projekt kopieren'), t('projectCopy.chooseProject', 'Projekt wählen'));
+                    return;
+                }
+                const ergebnis = await ApiClient.kopiereGeplanteKosten(this.ausgewaehlteGeplanteIds(), ziel);
+                this.hideModal('projekt-kopie-modal');
+                this.clearCostSelection();
+                this.showToast('success', t('projectCopy.copySelected', 'In Projekt kopieren'),
+                    t('projectCopy.copied', '{n} Position(en) kopiert.').replace('{n}', ergebnis.kopiert || 0));
+            }
+        } catch (e) {
+            this.showToast('error', t('errors.saveFailed', 'Fehler beim Speichern'), e.message);
+        } finally {
+            knopf.disabled = false;
+        }
+    },
+
+    // ==========================================
+    // BUDGETPOSITIONEN (A2/A3, 16.12.2026)
+    // ==========================================
+    //
+    // Meeting Controlling Update 16.12.2026: Das Budget wurde als Text in
+    // die Beschreibung geschrieben; die Summen passten nicht immer zu den
+    // PL-Budgets. Jetzt: je Kostenstelle ein Betrag und ein PL
+    // (Tabelle projekt_budget_positionen, api/routes/budget-positionen.js).
+    // Beim Speichern setzt die API Gesamt- und PL-Budgets aus den Summen.
+    //
+    // Die Karte "Budget nach Kostenstellen" zeigt je PL und Kostenstelle
+    // Budget, Geplant, IST und Verfuegbar (= Budget - Geplant - IST, wie
+    // ueberall im Projekt). Kosten einer Kostenstelle ohne Position
+    // stehen unter "Ohne Budgetposition", damit nichts verloren geht.
+
+    currentBudgetPositionen: [],
+
+    /**
+     * IST-Kosten eines Projekts in Anteilen nach PL und Kostenstelle
+     * (C15, 16.12.2026).
+     *
+     * Meeting: Eine Rechnung soll beim Verbinden auf mehrere PL
+     * aufgeteilt werden koennen ("400 Euro fuer PL1, 400 Euro fuer PL2").
+     * Teilbetraege beim Verknuepfen gibt es seit dem 18.11.2026 - aber in
+     * den Summen zaehlte die ganze Rechnung zum PL der Buchung.
+     *
+     * Jetzt: Jeder verknuepfte Teil zaehlt zum PL und zur Kostenstelle
+     * der geplanten Position, nur der nicht verknuepfte Rest zum PL und
+     * Kostentyp der Rechnung selbst.
+     *
+     * @param {Array} manuelleKosten costs des Projekts (geplant + IST)
+     * @param {Array} kostenBuchungen DATEV-Buchungen ohne Erloese
+     * @returns {Array<{pl: string|null, kostentyp: string, betrag: number}>}
+     */
+    istAnteile: function(manuelleKosten = [], kostenBuchungen = []) {
+        const geplant = new Map((manuelleKosten || [])
+            .filter(k => k.type === 'provisorisch' || k.type === 'geplant')
+            .map(k => [String(k.id), k]));
+
+        const teileDatev = {};
+        const teileManuell = {};
+        (this.currentProjectCostLinks || []).forEach(link => {
+            const plan = geplant.get(String(link.planned_cost_id));
+            if (!plan) return;
+            const teil = {
+                pl: plan.plCategory || null,
+                kostentyp: plan.costTypeName || plan.category || '',
+                betrag: this.costLinkLinkBetrag(link)
+            };
+            if (link.datev_booking_id) (teileDatev[link.datev_booking_id] = teileDatev[link.datev_booking_id] || []).push(teil);
+            else if (link.actual_cost_id) (teileManuell[link.actual_cost_id] = teileManuell[link.actual_cost_id] || []).push(teil);
+        });
+
+        const anteile = [];
+        const verteile = (betrag, eigenerPl, eigenerKostentyp, teile = []) => {
+            let rest = betrag;
+            teile.forEach(t => {
+                anteile.push(t);
+                rest -= t.betrag;
+            });
+            if (Math.abs(rest) >= 0.005) anteile.push({ pl: eigenerPl || null, kostentyp: eigenerKostentyp || '', betrag: rest });
+        };
+
+        (kostenBuchungen || []).forEach(r =>
+            verteile(r.betrag || 0, r.plCategory, r.kostentyp, teileDatev[r.id]));
+        (manuelleKosten || [])
+            .filter(k => k.type === 'ist' || k.type === 'effektiv')
+            .forEach(k => verteile(k.amount || 0, k.plCategory, k.costTypeName || k.category, teileManuell[k.id]));
+        return anteile;
+    },
+
+    /** Positionen eines Projekts laden; Fehler (z. B. Migration fehlt) -> leer. */
+    ladeBudgetPositionen: async function(projectId) {
+        try {
+            const zeilen = await ApiClient.getBudgetPositionen(projectId);
+            return Array.isArray(zeilen) ? zeilen : [];
+        } catch (e) {
+            console.warn('Budgetpositionen nicht geladen:', e);
+            return [];
+        }
+    },
+
+    /**
+     * Karte "Budget nach Kostenstellen".
+     * @param {Object} project
+     * @param {Array} manuelleKosten  costs des Projekts (geplant + IST)
+     * @param {Array} kostenBuchungen DATEV-Buchungen ohne Erloese
+     */
+    renderBudgetPositionen: function(project, manuelleKosten, kostenBuchungen) {
+        const ziel = document.getElementById('fp-budgetpos-inhalt');
+        if (!ziel) return;
+        const knopf = document.getElementById('fp-budgetpos-bearbeiten');
+        const darf = DataManager.darfProjektbudgetAendern ? DataManager.darfProjektbudgetAendern() : true;
+        if (knopf) knopf.hidden = !darf;
+
+        const t = (schluessel, rueckfall) => escapeHtml(this.plText(schluessel, rueckfall));
+        const positionen = this.currentBudgetPositionen || [];
+
+        // Geplant und IST je Kostenstelle (ueber den aufgeloesten Namen,
+        // DATEV speichert die ID, manuelle Kosten den Namen - siehe B6)
+        const je = new Map();
+        const eintrag = (name) => {
+            if (!je.has(name)) je.set(name, { geplant: 0, ist: 0 });
+            return je.get(name);
+        };
+        (manuelleKosten || []).forEach(k => {
+            if (k.type === 'provisorisch' || k.type === 'geplant') {
+                eintrag(this.kostentypName(k.costTypeName || k.category) || '').geplant += k.amount || 0;
+            }
+        });
+        // IST mit Aufteilung ueber die Verknuepfungen (C15)
+        this.istAnteile(manuelleKosten, kostenBuchungen).forEach(a => {
+            eintrag(this.kostentypName(a.kostentyp) || '').ist += a.betrag;
+        });
+
+        const zeilen = positionen.map(p => {
+            const name = this.kostentypName(p.kostentyp_id);
+            const werte = je.get(name) || { geplant: 0, ist: 0 };
+            je.delete(name);
+            const budget = Number(p.betrag) || 0;
+            return {
+                text: this.kostentypAnzeige(p.kostentyp_id),
+                notiz: p.notiz || '',
+                pl: p.pl_category || '',
+                budget,
+                geplant: werte.geplant,
+                ist: werte.ist
+            };
+        });
+
+        // Kosten auf Kostenstellen ohne Position
+        const ohnePosition = [...je.entries()]
+            .filter(([, w]) => Math.abs(w.geplant) > 0.004 || Math.abs(w.ist) > 0.004)
+            .map(([name, w]) => ({
+                text: name ? this.kostentypAnzeige(name) : this.plText('budgetPositions.noCostCenter', 'ohne Kostenstelle'),
+                notiz: '', pl: null, budget: 0, geplant: w.geplant, ist: w.ist
+            }));
+
+        if (zeilen.length === 0) {
+            ziel.innerHTML = `<p style="margin: 0.5rem 1rem 1rem; color: #888; font-size: 0.875rem;">${t('budgetPositions.empty', 'Noch keine Budgetpositionen – das Budget ist nur als Gesamt- und PL-Betrag erfasst.')}</p>`;
+            return;
+        }
+
+        const geld = (x) => this.formatCurrency(x);
+        const verfuegbarZelle = (z) => {
+            const rest = z.budget - z.geplant - z.ist;
+            return `<td style="text-align: right; font-weight: 600; color: ${rest < 0 ? '#c62828' : '#2e7d32'};">${geld(rest)}</td>`;
+        };
+        const zeileHtml = (z) => `
+            <tr>
+                <td>${escapeHtml(z.text)}${z.notiz ? `<div style="font-size: 0.75rem; color: #888;">${escapeHtml(z.notiz)}</div>` : ''}</td>
+                <td style="text-align: right;">${geld(z.budget)}</td>
+                <td style="text-align: right; color: #f57f17;">${geld(z.geplant)}</td>
+                <td style="text-align: right; color: #e74c3c;">${geld(z.ist)}</td>
+                ${verfuegbarZelle(z)}
+            </tr>`;
+        const summe = (liste, feld) => liste.reduce((s, z) => s + z[feld], 0);
+        const summenZeile = (titel, liste, farbe) => {
+            const z = { budget: summe(liste, 'budget'), geplant: summe(liste, 'geplant'), ist: summe(liste, 'ist') };
+            return `
+            <tr style="background: #f5f7fa; font-weight: 600;">
+                <td style="color: ${farbe};">${escapeHtml(titel)}</td>
+                <td style="text-align: right;">${geld(z.budget)}</td>
+                <td style="text-align: right;">${geld(z.geplant)}</td>
+                <td style="text-align: right;">${geld(z.ist)}</td>
+                ${verfuegbarZelle(z)}
+            </tr>`;
+        };
+
+        let html = '';
+        const gruppen = [
+            ...this.PL_SCHLUESSEL.map(pl => ({
+                titel: this.plOptionText(project, pl), farbe: this.PL_FARBEN[pl], liste: zeilen.filter(z => z.pl === pl)
+            })),
+            { titel: this.plText('projectDetails.noPl', 'Ohne PL'), farbe: '#666', liste: zeilen.filter(z => !z.pl) }
+        ];
+        gruppen.forEach(g => {
+            if (g.liste.length === 0) return;
+            html += summenZeile(g.titel, g.liste, g.farbe) + g.liste.map(zeileHtml).join('');
+        });
+        if (ohnePosition.length > 0) {
+            html += summenZeile(this.plText('budgetPositions.withoutPosition', 'Ohne Budgetposition'), ohnePosition, '#999')
+                + ohnePosition.map(zeileHtml).join('');
+        }
+        const alle = [...zeilen, ...ohnePosition];
+        html += summenZeile(this.plText('budgetPositions.total', 'Gesamt'), alle, '#333');
+
+        ziel.innerHTML = `
+            <div class="table-container">
+                <table style="width: 100%;">
+                    <thead>
+                        <tr>
+                            <th>${t('budgetPositions.colCostCenter', 'Kostenstelle')}</th>
+                            <th style="text-align: right;">${t('budgetPositions.colBudget', 'Budget')}</th>
+                            <th style="text-align: right;">${t('projectDetails.sumPlanned', 'Geplant')}</th>
+                            <th style="text-align: right;">${t('projectDetails.sumActual', 'IST')}</th>
+                            <th style="text-align: right;">${t('projectDetails.sumAvailable', 'Verfügbar')}</th>
+                        </tr>
+                    </thead>
+                    <tbody>${html}</tbody>
+                </table>
+            </div>`;
+    },
+
+    /** Editor oeffnen - mit den gespeicherten Positionen, sonst einer leeren Zeile. */
+    oeffneBudgetPositionen: function() {
+        if (!this.currentProjectId) return;
+        const tbody = document.getElementById('budgetpos-zeilen');
+        if (!tbody) return;
+        tbody.innerHTML = '';
+        const positionen = this.currentBudgetPositionen || [];
+        if (positionen.length === 0) this.budgetPositionHinzufuegen();
+        positionen.forEach(p => this.budgetPositionHinzufuegen(p));
+        const grund = document.getElementById('budgetpos-grund');
+        if (grund) grund.value = '';
+        this.aktualisiereBudgetPositionSummen();
+        this.showModal('budgetpos-modal');
+    },
+
+    /** Eine Zeile im Editor anfuegen. */
+    budgetPositionHinzufuegen: function(position = null) {
+        const tbody = document.getElementById('budgetpos-zeilen');
+        if (!tbody) return;
+        const p = position || {};
+        const optionen = this.kostentypOptionenFuerProjekt(this.currentProject, DataManager.getKostentypOptionen(p.kostentyp_id ? [p.kostentyp_id] : []));
+        const plOptionen = this.PL_SCHLUESSEL.map(s =>
+            `<option value="${s}" ${p.pl_category === s ? 'selected' : ''}>${escapeHtml(this.plOptionText(this.currentProject, s))}</option>`).join('');
+
+        const zeile = document.createElement('tr');
+        zeile.className = 'budgetpos-zeile';
+        zeile.innerHTML = `
+            <td><select class="form-control budgetpos-kostentyp" onchange="App.aktualisiereBudgetPositionSummen()">
+                <option value="">-- ${escapeHtml(this.plText('budgetPositions.chooseCostCenter', 'Kostenstelle wählen'))} --</option>
+                ${this.kostentypOptionenHtml(optionen, p.kostentyp_id)}
+            </select></td>
+            <td><select class="form-control budgetpos-pl" onchange="App.aktualisiereBudgetPositionSummen()">
+                <option value="">${escapeHtml(this.plText('projectDetails.noPl', 'Ohne PL'))}</option>${plOptionen}
+            </select></td>
+            <td><input type="text" class="form-control budgetpos-betrag" style="text-align: right;" placeholder="0,00"
+                value="${p.betrag !== undefined && p.betrag !== null ? escapeAttr(this.formatBudgetValue(p.betrag)) : ''}"
+                oninput="App.formatBudgetInput(this); App.aktualisiereBudgetPositionSummen()"></td>
+            <td><input type="text" class="form-control budgetpos-notiz" maxlength="500" value="${escapeAttr(p.notiz || '')}"></td>
+            <td><button type="button" class="btn btn-sm btn-outline" title="${escapeAttr(this.plText('actions.delete', 'Löschen'))}"
+                onclick="this.closest('tr').remove(); App.aktualisiereBudgetPositionSummen()">${Icons.delete}</button></td>`;
+        tbody.appendChild(zeile);
+    },
+
+    /** Zeilen des Editors als Positionen fuer die API. */
+    leseBudgetPositionen: function() {
+        return [...document.querySelectorAll('#budgetpos-zeilen .budgetpos-zeile')].map(z => ({
+            kostentyp_id: z.querySelector('.budgetpos-kostentyp').value,
+            pl_category: z.querySelector('.budgetpos-pl').value || null,
+            betrag: this.parseBudgetValue(z.querySelector('.budgetpos-betrag').value),
+            notiz: z.querySelector('.budgetpos-notiz').value.trim() || null
+        }));
+    },
+
+    /** Summen je PL und gesamt unter dem Editor; doppelte Kostenstellen markieren. */
+    aktualisiereBudgetPositionSummen: function() {
+        const ziel = document.getElementById('budgetpos-summen');
+        if (!ziel) return;
+        const positionen = this.leseBudgetPositionen();
+        const je = { PL1: 0, PL2: 0, PL3: 0 };
+        let gesamt = 0;
+        positionen.forEach(p => {
+            gesamt += p.betrag;
+            if (p.pl_category) je[p.pl_category] += p.betrag;
+        });
+
+        // Doppelte Kostenstelle rot markieren - die API lehnt sie ab
+        const zaehler = {};
+        positionen.forEach(p => { if (p.kostentyp_id) zaehler[p.kostentyp_id] = (zaehler[p.kostentyp_id] || 0) + 1; });
+        document.querySelectorAll('#budgetpos-zeilen .budgetpos-kostentyp').forEach(sel => {
+            sel.style.borderColor = zaehler[sel.value] > 1 ? '#c62828' : '';
+        });
+
+        const teil = (label, wert, farbe) =>
+            `<span><span style="color: #666;">${escapeHtml(label)}:</span> <strong style="color: ${farbe};">${this.formatCurrency(wert)}</strong></span>`;
+        ziel.innerHTML = this.PL_SCHLUESSEL.map(pl => teil(this.plOptionText(this.currentProject, pl), je[pl], this.PL_FARBEN[pl])).join('')
+            + teil(this.plText('budgetPositions.total', 'Gesamt'), gesamt, '#333');
+    },
+
+    /** Speichern: Positionen ersetzen, Projekt neu laden. */
+    speichereBudgetPositionen: async function() {
+        if (!this.currentProjectId) return;
+        const positionen = this.leseBudgetPositionen()
+            .filter(p => p.kostentyp_id || p.betrag > 0 || p.notiz);
+
+        if (positionen.some(p => !p.kostentyp_id)) {
+            this.showToast('error', this.plText('budgetPositions.title', 'Budget nach Kostenstellen'),
+                this.plText('budgetPositions.costCenterMissing', 'Bei jeder Position eine Kostenstelle wählen.'));
+            return;
+        }
+        const ids = positionen.map(p => p.kostentyp_id);
+        if (new Set(ids).size !== ids.length) {
+            this.showToast('error', this.plText('budgetPositions.title', 'Budget nach Kostenstellen'),
+                this.plText('budgetPositions.duplicate', 'Jede Kostenstelle nur einmal – sie gehört zu genau einem PL.'));
+            return;
+        }
+
+        const knopf = document.getElementById('budgetpos-speichern');
+        if (knopf) knopf.disabled = true;
+        try {
+            const grund = (document.getElementById('budgetpos-grund')?.value || '').trim();
+            await ApiClient.speichereBudgetPositionen(this.currentProjectId, positionen, grund);
+            this.hideModal('budgetpos-modal');
+            this.showToast('success', this.plText('budgetPositions.title', 'Budget nach Kostenstellen'),
+                this.plText('budgetPositions.saved', 'Budget gespeichert'));
+            await this.openProjectFullpage(this.currentProjectId);
+        } catch (e) {
+            this.showToast('error', this.plText('budgetPositions.title', 'Budget nach Kostenstellen'), e.message);
+        } finally {
+            if (knopf) knopf.disabled = false;
+        }
+    },
+
+    // ==========================================
+    // SPALTEN DER PROJEKT-KOSTENTABELLE (B8, 16.12.2026)
+    // ==========================================
+    //
+    // Meeting Controlling Update 16.12.2026: Bei vielen Spalten muss man
+    // seitlich scrollen. Jetzt lassen sich Spalten ausblenden (Knopf
+    // "Spalten") und in der Breite ziehen (Rand der Ueberschrift).
+    //
+    // Gespeichert pro Benutzer im Browser (localStorage, Schluessel mit
+    // der Benutzer-ID) - auf einem anderen Geraet gilt der Standard.
+    // Spalten sind ueber data-spalte im Kopf benannt, nicht ueber ihre
+    // Position: kommt eine Spalte dazu, bleiben die Einstellungen gueltig.
+    // Ausgeblendet wird ueber eine CSS-Regel (nth-child), damit auch neu
+    // gezeichnete Zeilen sofort passen.
+
+    FP_SPALTEN_FEST: ['auswahl', 'aktionen'],   // immer sichtbar, nicht ziehbar
+    // Ohne eigene Einstellung ausgeblendet. "Quelle" (DATEV/Manuell) sagt
+    // in der getrennten Ansicht kaum noch etwas (B5, 16.12.2026).
+    FP_SPALTEN_STANDARD_VERSTECKT: ['quelle'],
+    fpSpaltenEingerichtet: false,
+
+    fpSpaltenSpeicherSchluessel: function() {
+        let benutzer = 'anon';
+        try {
+            benutzer = (typeof Auth !== 'undefined' && Auth.getCurrentUserId && Auth.getCurrentUserId()) || 'anon';
+        } catch (fehler) {
+            // ohne Benutzer-ID gemeinsamer Schluessel
+        }
+        return 'fpKostenSpalten_' + benutzer;
+    },
+
+    /** Gespeicherte Einstellung: { breiten: {schluessel: px}, versteckt: [schluessel] } */
+    ladeFpSpalten: function() {
+        try {
+            const roh = localStorage.getItem(this.fpSpaltenSpeicherSchluessel());
+            if (roh === null) return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT] };
+            const daten = JSON.parse(roh) || {};
+            return {
+                breiten: (daten && typeof daten.breiten === 'object' && daten.breiten) || {},
+                versteckt: Array.isArray(daten && daten.versteckt) ? daten.versteckt : []
+            };
+        } catch (fehler) {
+            return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT] };
+        }
+    },
+
+    speichereFpSpalten: function(einstellung) {
+        try {
+            localStorage.setItem(this.fpSpaltenSpeicherSchluessel(), JSON.stringify(einstellung));
+        } catch (fehler) {
+            // gesperrter Speicher - gilt dann nur bis zum Neuladen
+        }
+    },
+
+    fpSpaltenKoepfe: function() {
+        return [...document.querySelectorAll('#fp-costs-tabelle thead th')];
+    },
+
+    /** Text einer Ueberschrift ohne Sortierpfeil. */
+    fpSpaltenText: function(th) {
+        const uebersetzt = th.querySelector('[data-i18n]');
+        if (uebersetzt) return uebersetzt.textContent.trim();
+        const eigen = [...th.childNodes].filter(n => n.nodeType === Node.TEXT_NODE).map(n => n.textContent).join(' ').trim();
+        return eigen || th.textContent.trim();
+    },
+
+    /** Griffe einmal anlegen, dann Einstellung anwenden. */
+    richteFpSpaltenEin: function() {
+        if (!this.fpSpaltenEingerichtet) {
+            this.fpSpaltenKoepfe().forEach(th => {
+                // Breite aus app.html merken, fuer "Standard wiederherstellen"
+                th.dataset.standardBreite = th.style.width || '';
+                const schluessel = th.dataset.spalte;
+                if (!schluessel || this.FP_SPALTEN_FEST.includes(schluessel)) return;
+                this.spalteZiehbarMachen(th, (breite) => {
+                    const einstellung = this.ladeFpSpalten();
+                    einstellung.breiten[schluessel] = breite;
+                    this.speichereFpSpalten(einstellung);
+                });
+            });
+            this.fpSpaltenEingerichtet = true;
+        }
+        this.wendeFpSpaltenAn();
+    },
+
+    /** Breiten setzen und ausgeblendete Spalten per CSS-Regel verbergen. */
+    wendeFpSpaltenAn: function() {
+        const einstellung = this.ladeFpSpalten();
+        const regeln = [];
+
+        this.fpSpaltenKoepfe().forEach((th, i) => {
+            const schluessel = th.dataset.spalte;
+            if (!schluessel) return;
+
+            if (einstellung.versteckt.includes(schluessel) && !this.FP_SPALTEN_FEST.includes(schluessel)) {
+                regeln.push(`#fp-costs-tabelle tr > :nth-child(${i + 1}) { display: none; }`);
+            }
+
+            const breite = einstellung.breiten[schluessel];
+            const standard = th.dataset.standardBreite || '';
+            th.style.width = breite ? breite + 'px' : standard;
+            th.style.minWidth = breite ? breite + 'px' : '';
+        });
+
+        let stil = document.getElementById('fp-spalten-stil');
+        if (!stil) {
+            stil = document.createElement('style');
+            stil.id = 'fp-spalten-stil';
+            document.head.appendChild(stil);
+        }
+        stil.textContent = regeln.join('\n');
+    },
+
+    /** Auswahlliste "Spalten" oeffnen/schliessen. */
+    schalteFpSpaltenAuswahl: function(e) {
+        if (e) e.stopPropagation();
+        const liste = document.getElementById('fp-spalten-auswahl');
+        if (!liste) return;
+        if (!liste.hidden) {
+            this.schliesseFpSpaltenAuswahl();
+            return;
+        }
+
+        const einstellung = this.ladeFpSpalten();
+        const zeilen = this.fpSpaltenKoepfe()
+            .filter(th => th.dataset.spalte && !this.FP_SPALTEN_FEST.includes(th.dataset.spalte))
+            .map(th => {
+                const schluessel = th.dataset.spalte;
+                const sichtbar = !einstellung.versteckt.includes(schluessel);
+                return `<label><input type="checkbox" ${sichtbar ? 'checked' : ''}
+                    onchange="App.setzeFpSpalteSichtbar('${escapeAttr(schluessel)}', this.checked)">
+                    ${escapeHtml(this.fpSpaltenText(th))}</label>`;
+            });
+
+        liste.innerHTML = zeilen.join('') + `
+            <div class="fp-spalten-fuss">
+                <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck()">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
+            </div>`;
+        liste.hidden = false;
+        document.getElementById('fp-spalten-knopf')?.setAttribute('aria-expanded', 'true');
+
+        // Klick ausserhalb schliesst die Liste
+        this.fpSpaltenAussenKlick = (ev) => {
+            if (!ev.target.closest('.fp-spalten-wahl')) this.schliesseFpSpaltenAuswahl();
+        };
+        setTimeout(() => document.addEventListener('click', this.fpSpaltenAussenKlick), 0);
+    },
+
+    schliesseFpSpaltenAuswahl: function() {
+        const liste = document.getElementById('fp-spalten-auswahl');
+        if (liste) liste.hidden = true;
+        document.getElementById('fp-spalten-knopf')?.setAttribute('aria-expanded', 'false');
+        if (this.fpSpaltenAussenKlick) {
+            document.removeEventListener('click', this.fpSpaltenAussenKlick);
+            this.fpSpaltenAussenKlick = null;
+        }
+    },
+
+    setzeFpSpalteSichtbar: function(schluessel, sichtbar) {
+        const einstellung = this.ladeFpSpalten();
+        const rest = einstellung.versteckt.filter(s => s !== schluessel);
+        einstellung.versteckt = sichtbar ? rest : [...rest, schluessel];
+        this.speichereFpSpalten(einstellung);
+        this.wendeFpSpaltenAn();
+    },
+
+    setzeFpSpaltenZurueck: function() {
+        // Eigene Einstellung entfernen -> Standard (FP_SPALTEN_STANDARD_VERSTECKT)
+        try {
+            localStorage.removeItem(this.fpSpaltenSpeicherSchluessel());
+        } catch (fehler) {
+            // gesperrter Speicher
+        }
+        this.wendeFpSpaltenAn();
+        this.schliesseFpSpaltenAuswahl();
+    },
+
+    // ==========================================
+    // BROWSER-VERLAUF (B10, 16.12.2026)
+    // ==========================================
+    //
+    // Meeting Controlling Update 16.12.2026: Wer im Browser auf Zurueck
+    // klickt (oft versehentlich, z. B. Maustaste), verliess das ganze
+    // Portal. Jetzt traegt das Portal Ansichtswechsel und die
+    // Projektseite in den Verlauf ein:
+    //   - Projekt offen -> Zurueck schliesst das Projekt
+    //   - Ansicht gewechselt -> Zurueck fuehrt zur vorherigen Ansicht
+    //   - offene Popups werden dabei geschlossen
+    // Nur am allerersten Eintrag fuehrt Zurueck weiterhin aus dem Portal.
+    // Eintraege tragen km: true, damit fremde Zustaende ignoriert werden.
+
+    verlaufWirdAngewandt: false,   // popstate wird gerade umgesetzt - nichts eintragen
+    verlaufPopIgnorieren: false,   // naechstes popstate stammt von closeProjectFullpage
+
+    /** Unser Eintrag im Verlauf oder null. */
+    verlaufZustand: function() {
+        const zustand = history.state;
+        return zustand && zustand.km ? zustand : null;
+    },
+
+    /**
+     * Zustand eintragen. Erster Aufruf ersetzt den aktuellen Eintrag,
+     * danach nur bei einer Aenderung ein neuer - ein Neuzeichnen
+     * derselben Ansicht (refreshCurrentView) legt nichts an.
+     */
+    merkeVerlauf: function(zustand) {
+        if (this.verlaufWirdAngewandt) return;
+        try {
+            const neu = { km: true, view: zustand.view || null, projekt: zustand.projekt || null };
+            const jetzt = this.verlaufZustand();
+            if (!jetzt) {
+                history.replaceState(neu, '');
+            } else if (jetzt.view !== neu.view || String(jetzt.projekt || '') !== String(neu.projekt || '')) {
+                history.pushState(neu, '');
+            }
+        } catch (fehler) {
+            // Verlauf nicht verfuegbar - das Portal laeuft ohne weiter
+        }
+    },
+
+    starteVerlauf: function() {
+        window.addEventListener('popstate', (e) => this.wendeVerlaufAn(e.state));
+    },
+
+    /** Zurueck/Vor: Popups zu, Projekt schliessen/oeffnen, Ansicht wechseln. */
+    wendeVerlaufAn: async function(zustand) {
+        if (this.verlaufPopIgnorieren) {
+            this.verlaufPopIgnorieren = false;
+            return;
+        }
+        if (!zustand || !zustand.km) return;
+
+        this.verlaufWirdAngewandt = true;
+        try {
+            document.querySelectorAll('.modal-overlay.show').forEach(modal => {
+                if (modal.id) this.hideModal(modal.id);
+            });
+
+            const zielProjekt = String(zustand.projekt || '');
+            const offenesProjekt = String(this.currentProjectId || '');
+            const projektOffen = document.getElementById('project-fullpage')?.classList.contains('show');
+
+            if (projektOffen && zielProjekt !== offenesProjekt) {
+                this.closeProjectFullpage();
+            }
+            if (zustand.view && zustand.view !== this.currentView && this.hasAccessToView(zustand.view)) {
+                await this.showView(zustand.view);
+            }
+            if (zielProjekt && zielProjekt !== String(this.currentProjectId || '')) {
+                await this.openProjectFullpage(zustand.projekt);
+            }
+        } catch (fehler) {
+            console.warn('Verlauf:', fehler);
+        } finally {
+            this.verlaufWirdAngewandt = false;
+        }
+    },
+
+    /**
+     * Dropdowns "Kategorie" und "Lieferant" in der Projektansicht füllen.
+     *
+     * Bis zum 16.12.2026 wurde diese Funktion nirgends aufgerufen - die
+     * beiden Filter zeigten deshalb nur "Alle ..." und keine Optionen
+     * (Meeting Controlling Update 16.12.2026, Punkt D16).
+     *
+     * Jetzt ruft loadProjectDetails() sie nach jedem Laden auf. Gefüllt
+     * wird nur mit dem, was im Projekt vorkommt (DATEV-Buchungen ohne
+     * Erlöse + manuelle/geplante Kosten), nicht mit allen Kostentypen
+     * und Lieferanten des Hauses. Eine gewählte Option bleibt nach dem
+     * Neuladen stehen, solange es sie im Projekt noch gibt.
+     *
+     * Werte: Kategorie = Kostentyp-Name, Lieferant = Name in
+     * Kleinbuchstaben (manuelle Kosten haben keine Partita IVA, nur den
+     * Namen - siehe gefilterteProjektKosten).
+     */
     populateProjectFilters: function() {
-        const costTypes = DataManager.getActiveCostTypes();
-        const suppliers = DataManager.getActiveSuppliers();
+        const rechnungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
+        const manuelle = this.currentProjectManuelleKosten || [];
 
-        // Kategorie-Filter
-        const categorySelect = document.getElementById('fp-filter-category');
-        categorySelect.innerHTML = '<option value="">Alle Kategorien</option>';
-        costTypes.forEach(ct => {
-            categorySelect.innerHTML += `<option value="${escapeHtml(ct.name)}">${escapeHtml(ct.name)}</option>`;
+        const kategorien = new Set();
+        rechnungen.forEach(r => {
+            const name = this.kostentypName(r.kostentyp);
+            if (name) kategorien.add(name);
+        });
+        manuelle.forEach(k => {
+            const name = this.kostentypName(k.costTypeName || k.category);
+            if (name) kategorien.add(name);
         });
 
-        // Lieferant-Filter
-        const supplierSelect = document.getElementById('fp-filter-supplier');
-        supplierSelect.innerHTML = '<option value="">Alle Lieferanten</option>';
-        suppliers.forEach(s => {
-            supplierSelect.innerHTML += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`;
+        // Schlüssel = Name klein, Wert = Anzeigename (erste Schreibweise)
+        const lieferanten = new Map();
+        const merke = (name) => {
+            const sauber = (name || '').trim();
+            if (!sauber) return;
+            const schluessel = sauber.toLowerCase();
+            if (!lieferanten.has(schluessel)) lieferanten.set(schluessel, sauber);
+        };
+        rechnungen.forEach(r => merke(this.lieferantNameVonBuchung(r)));
+        manuelle.forEach(k => merke(k.supplierName || k.supplier));
+
+        const sortiere = (a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' });
+
+        const fuelle = (id, alleText, optionen) => {
+            const select = document.getElementById(id);
+            if (!select) return;
+            const bisher = select.value;
+            select.innerHTML = `<option value="">${escapeHtml(alleText)}</option>` +
+                optionen.map(o => `<option value="${escapeHtml(o.wert)}">${escapeHtml(o.text)}</option>`).join('');
+            select.value = optionen.some(o => o.wert === bisher) ? bisher : '';
+        };
+
+        fuelle('fp-filter-category', this.plText('forms.allCategories', 'Alle Kategorien'),
+            [...kategorien].sort(sortiere).map(n => ({ wert: n, text: n })));
+
+        fuelle('fp-filter-supplier', this.plText('forms.allSuppliers', 'Alle Lieferanten'),
+            [...lieferanten.entries()]
+                .sort((a, b) => sortiere(a[1], b[1]))
+                .map(([schluessel, text]) => ({ wert: schluessel, text })));
+
+        // PL (D17, 16.12.2026): ein PL wird angeboten, wenn er ein Budget
+        // hat oder Kosten zugeordnet sind. "Ohne PL" nur, wenn es Kosten
+        // ohne Zuordnung gibt.
+        const projekt = this.currentProject || {};
+        const plMitKosten = new Set();
+        let gibtOhnePl = false;
+        [...rechnungen, ...manuelle].forEach(k => {
+            if (this.PL_SCHLUESSEL.includes(k.plCategory)) plMitKosten.add(k.plCategory);
+            else gibtOhnePl = true;
         });
+        const plOptionen = this.PL_SCHLUESSEL
+            .filter(pl => (this.plBudget(projekt, pl) > 0) || plMitKosten.has(pl))
+            .map(pl => ({ wert: pl, text: this.plOptionText(this.currentProject, pl) }));
+        if (gibtOhnePl) {
+            plOptionen.push({ wert: this.PL_OHNE, text: this.plText('projectDetails.noPl', 'Ohne PL') });
+        }
+        fuelle('fp-filter-pl', this.plText('projectDetails.allPl', 'Alle PL'), plOptionen);
+    },
+
+    // Filterwert fuer "keinem PL zugeordnet" (D17). PL_SCHLUESSEL steht
+    // weiter oben bei PL_FARBEN.
+    PL_OHNE: 'ohne',
+
+    /** Budget eines PL aus dem Projekt (budgetPl1..3), sonst 0. */
+    plBudget: function(project, schluessel) {
+        if (!project || !schluessel) return 0;
+        return project['budget' + schluessel.charAt(0) + schluessel.slice(1).toLowerCase()] || 0;
+    },
+
+    /**
+     * Kostentyp (Kostenstelle) einheitlich aufloesen - B6, 16.12.2026.
+     *
+     * DATEV-Buchungen tragen die ID aus cost_types (z. B. "5105"),
+     * manuelle und geplante Kosten den Namen, oft klein geschrieben
+     * ("produktionskosten"). In der Projekttabelle stand deshalb bei
+     * IST der Code, bei Geplant der Name - dieselbe Kostenstelle sah
+     * verschieden aus. Beide Funktionen suchen ueber ID oder Namen in
+     * cost_types.
+     */
+    kostentypEintrag: function(wert) {
+        const text = String(wert || '').trim();
+        if (!text) return null;
+        const typen = (DataManager.getCostTypes && DataManager.getCostTypes()) || [];
+        return typen.find(ct => String(ct.id) === text)
+            || typen.find(ct => String(ct.name || '').trim().toLowerCase() === text.toLowerCase())
+            || null;
+    },
+
+    /** Name des Kostentyps ("Produktionskosten"); unbekannt: der Wert selbst. */
+    kostentypName: function(wert) {
+        const text = String(wert || '').trim();
+        if (!text) return '';
+        const typ = this.kostentypEintrag(text);
+        return typ ? typ.name : (DataManager.getKostentypName(text) || text);
+    },
+
+    /** Anzeige mit Code, wenn es einen gibt: "5105 Produktionskosten". */
+    kostentypAnzeige: function(wert) {
+        const typ = this.kostentypEintrag(wert);
+        if (!typ) return this.kostentypName(wert);
+        const code = String(typ.id || '');
+        return code && code !== typ.name && /\d/.test(code) ? `${code} ${typ.name}` : typ.name;
+    },
+
+    /**
+     * Lieferantenname einer DATEV-Buchung. fornitoreName steht fast
+     * immer drin; fehlt er, über die Partita IVA im Lieferanten-Cache.
+     */
+    lieferantNameVonBuchung: function(r) {
+        if (r.fornitoreName) return r.fornitoreName;
+        if (r.partitaIva) return DataManager.getSupplierById(r.partitaIva)?.name || '';
+        return '';
     },
 
     /**
@@ -3635,7 +4753,35 @@ const App = {
         this.aktualisierePlBudgetBeschriftung();
         await this.setzeProjektSichtbarkeit(null);
 
+        this.sperreBudgetFelderOhneRecht();
         this.showModal('project-form-modal');
+    },
+
+    /**
+     * Budgetfelder im Projektformular nur mit Recht "Projektbudget
+     * ändern" bearbeitbar (A1, 16.12.2026). Die API prüft unabhängig
+     * davon (api/routes/projects.js, pruefeBudgetRecht).
+     */
+    sperreBudgetFelderOhneRecht: function(anzahlPositionen = 0) {
+        const recht = DataManager.darfProjektbudgetAendern ? DataManager.darfProjektbudgetAendern() : true;
+        // Mit Budgetpositionen (A2) ergibt sich das Budget aus ihnen -
+        // die vier Felder sind dann nur Anzeige
+        const ausPositionen = anzahlPositionen > 0;
+        const darf = recht && !ausPositionen;
+        const hinweis = ausPositionen
+            ? this.plText('budgetPositions.fromPositions', 'Ergibt sich aus den Budgetpositionen – bearbeiten über „Budget bearbeiten“ in der Projektansicht.')
+            : this.plText('modals.budgetNoRight', 'Das Budget ändert nur, wer das Recht „Projektbudget ändern“ hat.');
+        ['project-budget', 'project-budget-pl1', 'project-budget-pl2', 'project-budget-pl3'].forEach(id => {
+            const feld = document.getElementById(id);
+            if (!feld) return;
+            feld.readOnly = !darf;
+            feld.classList.toggle('feld-gesperrt', !darf);
+            feld.title = darf ? '' : hinweis;
+        });
+        const info = document.getElementById('project-budget-kein-recht');
+        if (info) info.hidden = recht || ausPositionen;
+        const infoPositionen = document.getElementById('project-budget-aus-positionen');
+        if (infoPositionen) infoPositionen.hidden = !ausPositionen;
     },
 
     /** Leert das Grund-Feld und blendet den Hinweisblock aus. */
@@ -3703,6 +4849,7 @@ const App = {
 
         document.getElementById('project-modal-title').textContent = 'Projekt bearbeiten';
         await this.setzeProjektSichtbarkeit(project);
+        this.sperreBudgetFelderOhneRecht((await this.ladeBudgetPositionen(projectId)).length);
         this.showModal('project-form-modal');
 
         // Restbudget berechnen
@@ -5371,6 +6518,52 @@ const App = {
         return rest > this.COST_LINK_CENT ? this.costLinkRunde(vorzeichen * rest) : 0;
     },
 
+    /** Knopf "Verknuepfen" fuer eine Zeile - geplante Position oder DATEV-Rechnung (C11). */
+    verknuepfenKnopf: function(k) {
+        if (DataManager.hasWriteAccess && !DataManager.hasWriteAccess('access_projekte')) return '';
+        let art = null;
+        let id = null;
+        if (k.typ === 'Geplant' && k.costId) { art = 'planned'; id = k.costId; }
+        else if (k.isDatev && k.rechnungId) { art = 'ist'; id = k.rechnungId; }
+        if (!art) return '';
+        const titel = this.plText('costLinks.linkThisRow', 'Mit dieser Zeile verknüpfen');
+        return `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.45rem;"
+                    onclick="App.verknuepfeAusZeile('${art}', '${escapeAttr(String(id))}')" title="${escapeAttr(titel)}" aria-label="${escapeAttr(titel)}">${Icons.link}</button>`;
+    },
+
+    /**
+     * Verknuepfen-Dialog oeffnen, die Zeile ist schon gewaehlt (C11).
+     * Filter auf "alle", damit auch eine teilweise verknuepfte Position
+     * zu sehen ist.
+     */
+    verknuepfeAusZeile: async function(art, id) {
+        await this.openCostLinkModal(this.currentProjectId);
+        const filter = document.getElementById('cost-link-filter');
+        if (filter && filter.querySelector('option[value="all"]')) {
+            filter.value = 'all';
+            this.filterCostLinkLists();
+        }
+        const liste = art === 'planned' ? this.costLinkState.selectedPlannedIds : this.costLinkState.selectedIstIds;
+        const wert = art === 'planned' ? id : String(id);
+        if (!liste.includes(wert)) liste.push(wert);
+        this.renderCostLinkLists();
+        this.updateCostLinkPreview();
+    },
+
+    /**
+     * Aus den Verknuepfungsdetails zur Rechnung (C12): Details schliessen
+     * und die Tabelle per Suche auf diese Rechnung eingrenzen.
+     */
+    zeigeVerknuepfteRechnung: function(bookingId) {
+        const zeile = (this.allProjectCosts || []).find(k => k.isDatev && String(k.rechnungId) === String(bookingId));
+        this.closeCostLinkDetailsModal();
+        const suche = document.getElementById('fp-search');
+        if (!zeile || !suche) return;
+        suche.value = zeile.dokumentNr || zeile.beschreibung || '';
+        this.wendeProjektKostenFilterAn();
+        document.getElementById('fp-costs-tabelle')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    },
+
     openCostLinkModal: async function(projectId) {
         // Projektid übernehmen
         this.costLinkState.projectId = projectId || this.currentProjectId;
@@ -5995,6 +7188,19 @@ const App = {
     /**
      * Zeigt die Verknüpfungsdetails für eine Kosten-Position in einem Popup
      */
+    /** "PDF" und "Zur Zeile" fuer die Rechnung einer Verknuepfung (C12). */
+    verknuepfteRechnungKnoepfe: function(link) {
+        if (!link.datev_booking_id) return '';
+        const zeile = (this.allProjectCosts || []).find(k => k.isDatev && String(k.rechnungId) === String(link.datev_booking_id));
+        let html = `<button type="button" class="btn btn-sm btn-outline" style="margin-top: 0.4rem; margin-right: 0.3rem;"
+                        onclick="App.zeigeVerknuepfteRechnung('${escapeAttr(String(link.datev_booking_id))}')">${escapeHtml(this.plText('costLinks.showRow', 'Zur Zeile'))}</button>`;
+        if (zeile && zeile.filePath) {
+            html += `<button type="button" class="btn btn-sm btn-outline" style="margin-top: 0.4rem;"
+                        onclick="App.openPdf('${escapeAttr(zeile.filePath)}')">PDF</button>`;
+        }
+        return `<div>${html}</div>`;
+    },
+
     showCostLinkDetails: function(costId, costType) {
         const links = this.currentProjectCostLinks || [];
 
@@ -6044,6 +7250,7 @@ const App = {
                                 <span style="color: #666; margin-left: 0.5rem;">(${istAmountStr})</span>
                                 ${istDate ? `<span style="color: #999; margin-left: 0.5rem; font-size: 0.85rem;">${istDate}</span>` : ''}
                             </div>
+                            ${this.verknuepfteRechnungKnoepfe(link)}
                             <div style="margin-top: 0.5rem; font-weight: 600; color: ${nurTeil ? '#e65100' : '#2e7d32'};">
                                 ${text('linkedAmount', 'Verknüpfter Betrag')}: ${this.formatCurrency(zugeordnet)}${nurTeil
                                     ? ` <span style="font-weight: normal; color: #666;">${text('of', 'von')} ${istAmountStr}</span>` : ''}
@@ -7803,6 +9010,9 @@ const App = {
         // Heutiges Datum als Standard
         document.getElementById('time-date').value = new Date().toISOString().split('T')[0];
 
+        // Wiederkehrende Stunden: Haekchen zuruecksetzen (E23)
+        this.zeitVorlageZuruecksetzen();
+        document.getElementById('zeit-vorlage-gruppe').hidden = false;
         this.showModal('time-form-modal');
     },
 
@@ -7911,6 +9121,9 @@ const App = {
         document.getElementById('time-description').value = entry.description;
 
         document.getElementById('time-modal-title').textContent = 'Zeiteintrag bearbeiten';
+        // Beim Bearbeiten keine Vorlage (E23)
+        this.zeitVorlageZuruecksetzen();
+        document.getElementById('zeit-vorlage-gruppe').hidden = true;
         this.showModal('time-form-modal');
     },
 
@@ -7942,6 +9155,8 @@ const App = {
                 await DataManager.updateTimeEntry(id, entryData);
             } else {
                 await DataManager.addTimeEntry(entryData);
+                // Wiederkehrende Stunden (E23) - nur bei neuen Eintraegen
+                if (!isSupplierEntry) await this.merkeZeitVorlage(entryData);
             }
 
             this.hideModal('time-form-modal');
@@ -22952,6 +24167,7 @@ const App = {
                         <div style="font-size: 0.75rem; color: #888;">
                             Zugriff: ${accessText}
                             ${ws.rechnungen_nur_zugewiesene ? ' | Nur zugewiesene Rechnungen' : ''}
+                            ${ws.projekt_budget_aendern ? ' | ' + escapeHtml(this.plText('modals.workspaceBudgetRight', 'Projektbudget ändern')) : ''}
                         </div>
                         <div style="font-size: 0.7rem; color: #aaa; margin-top: 0.25rem;">
                             Geändert: ${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
@@ -23008,6 +24224,7 @@ const App = {
         });
 
         document.getElementById('workspace-rechnungen-nur-zugewiesene').checked = false;
+        document.getElementById('workspace-projekt-budget-aendern').checked = false;
         this.ZAHLUNGSART_SCHLUESSEL.forEach(z => {
             const el = document.getElementById(`workspace-zahlungsart-${z}`);
             if (el) el.checked = false;
@@ -23029,6 +24246,7 @@ const App = {
                 });
 
                 document.getElementById('workspace-rechnungen-nur-zugewiesene').checked = ws.rechnungen_nur_zugewiesene;
+                document.getElementById('workspace-projekt-budget-aendern').checked = Boolean(ws.projekt_budget_aendern);
                 const arten = ws.zahlungsarten || [];
                 this.ZAHLUNGSART_SCHLUESSEL.forEach(z => {
                     const el = document.getElementById(`workspace-zahlungsart-${z}`);
@@ -23074,6 +24292,7 @@ const App = {
             access_inventar: getRadioValue('workspace-access-inventar'),
             access_reporting: getRadioValue('workspace-access-reporting'),
             rechnungen_nur_zugewiesene: document.getElementById('workspace-rechnungen-nur-zugewiesene').checked,
+            projekt_budget_aendern: document.getElementById('workspace-projekt-budget-aendern').checked,
             // Zahlungsarten: wer mindestens eine hat, darf Rechnungen
             // als bezahlt markieren - und nur mit diesen Arten.
             zahlungsarten: this.ZAHLUNGSART_SCHLUESSEL.filter(z => document.getElementById(`workspace-zahlungsart-${z}`)?.checked),

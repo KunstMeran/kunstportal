@@ -33,6 +33,104 @@ const NUR_EIGENE_ZEITEN = 'Du kannst nur eigene Zeiten erfassen.';
 
 // GET Auswahllisten fuer das Popup "Zeit erfassen"
 // Muss vor "/:id" stehen, sonst wird "auswahl" als Id gelesen.
+// =====================================================================
+// Wiederkehrende Stunden - Vorlagen (16.12.2026, To-do E23)
+//
+// Eigene Vorlagen einer Person: Projekt, Stunden, Beschreibung,
+// Wochentage. "Eintragen" legt fuer ein Datum die passenden Eintraege
+// an und ueberspringt, was schon eingetragen ist. Immer nur die eigenen
+// Vorlagen (req.user.id) - auch fuer Admins.
+// Tabelle: database/migrations/20261216d_zeiterfassung-vorlagen.sql
+// Diese Routen stehen vor GET /:id, sonst finge der "/vorlagen" ab.
+// =====================================================================
+const VORLAGE_SPALTEN = 'id, user_id, project_id, hours, description, wochentage, aktiv, created_at, updated_at';
+const DATUM = /^\d{4}-\d{2}-\d{2}$/;
+
+function vorlageAusBody(body = {}) {
+    const fehler = (text) => { const e = new Error(text); e.status = 400; return e; };
+    const stunden = Number(body.hours);
+    if (!Number.isFinite(stunden) || stunden <= 0 || stunden > 24) throw fehler('Stunden muessen zwischen 0 und 24 liegen');
+    const beschreibung = String(body.description || '').trim();
+    if (!beschreibung) throw fehler('Beschreibung fehlt');
+    if (beschreibung.length > 1000) throw fehler('Beschreibung ist zu lang');
+    const tage = Array.isArray(body.wochentage) ? [...new Set(body.wochentage.map(Number))] : [];
+    if (tage.length === 0 || tage.some((t) => !Number.isInteger(t) || t < 1 || t > 7)) {
+        throw fehler('Wochentage: mindestens einer, 1 = Montag ... 7 = Sonntag');
+    }
+    return {
+        project_id: body.project_id || null,
+        hours: Math.round(stunden * 100) / 100,
+        description: beschreibung,
+        wochentage: tage.sort((a, b) => a - b)
+    };
+}
+
+router.get("/vorlagen", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const result = await pool.query(
+            `SELECT ${VORLAGE_SPALTEN} FROM zeiterfassung_vorlagen
+              WHERE user_id = $1 AND deleted_at IS NULL ORDER BY created_at`,
+            [req.user.id]);
+        res.json(result.rows);
+    } catch (err) {
+        antworteFehler(res, err, 'GET zeiterfassung/vorlagen');
+    }
+});
+
+router.post("/vorlagen", requireAuth, requirePermission("projekte", "write"), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const v = vorlageAusBody(req.body);
+        const result = await pool.query(
+            `INSERT INTO zeiterfassung_vorlagen (user_id, project_id, hours, description, wochentage)
+             VALUES ($1, $2, $3, $4, $5::smallint[]) RETURNING ${VORLAGE_SPALTEN}`,
+            [req.user.id, v.project_id, v.hours, v.description, v.wochentage]);
+        res.status(201).json(result.rows[0]);
+    } catch (err) {
+        antworteFehler(res, err, 'POST zeiterfassung/vorlagen');
+    }
+});
+
+router.delete("/vorlagen/:id", requireAuth, requirePermission("projekte", "write"), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const result = await pool.query(
+            `UPDATE zeiterfassung_vorlagen SET deleted_at = now()
+              WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL RETURNING id`,
+            [req.params.id, req.user.id]);
+        if (result.rows.length === 0) return res.status(404).json({ error: 'Vorlage nicht gefunden' });
+        res.json({ success: true });
+    } catch (err) {
+        antworteFehler(res, err, 'DELETE zeiterfassung/vorlagen');
+    }
+});
+
+// Fuer ein Datum eintragen: { datum: 'YYYY-MM-DD' }
+router.post("/vorlagen/eintragen", requireAuth, requirePermission("projekte", "write"), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const datum = String((req.body || {}).datum || '');
+    if (!DATUM.test(datum)) return res.status(400).json({ error: 'Datum fehlt (JJJJ-MM-TT)' });
+    try {
+        const result = await pool.query(
+            `INSERT INTO time_entries (project_id, user_id, date, hours, description, created_by)
+             SELECT v.project_id, v.user_id, $2::date, v.hours, v.description, v.user_id
+               FROM zeiterfassung_vorlagen v
+              WHERE v.user_id = $1 AND v.deleted_at IS NULL AND v.aktiv
+                AND EXTRACT(ISODOW FROM $2::date)::smallint = ANY (v.wochentage)
+                AND NOT EXISTS (
+                    SELECT 1 FROM time_entries t
+                     WHERE t.user_id = v.user_id AND t.date = $2::date AND t.deleted_at IS NULL
+                       AND t.project_id IS NOT DISTINCT FROM v.project_id
+                       AND t.description IS NOT DISTINCT FROM v.description)
+             RETURNING id`,
+            [req.user.id, datum]);
+        res.status(201).json({ eingetragen: result.rowCount });
+    } catch (err) {
+        antworteFehler(res, err, 'POST zeiterfassung/vorlagen/eintragen');
+    }
+});
+
 router.get("/auswahl", requireAuth, requirePermission("projekte", "read"), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
@@ -256,3 +354,4 @@ router.delete("/:id", requireAuth, requirePermission("projekte", "delete"), asyn
 
 module.exports = router;
 module.exports.darfFuerBenutzerBuchen = darfFuerBenutzerBuchen;
+module.exports.vorlageAusBody = vorlageAusBody;

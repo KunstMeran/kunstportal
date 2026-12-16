@@ -433,9 +433,21 @@ const rechnungZugewiesenSql = (prefix = '') => `(
         )
     )`;
 
+/**
+ * Darf diese Anfrage das Projektbudget aendern? (16.12.2026, To-do A1)
+ * Admin oder Workspace mit projekt_budget_aendern
+ * (database/migrations/20261216_projekt-budget-recht.sql). Setzt
+ * req.permissions voraus, also requirePermission davor.
+ */
+function darfProjektbudgetAendern(req) {
+    const p = (req && req.permissions) || {};
+    return Boolean(p.is_admin || p.projekt_budget_aendern);
+}
+
 module.exports = {
     requireAuth,
     requirePermission,
+    darfProjektbudgetAendern,
     PROJEKT_SICHTBARKEIT,
     normalisiereSichtbarkeit,
     workspaceIds,

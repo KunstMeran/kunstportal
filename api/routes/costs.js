@@ -1,7 +1,60 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
-const { quoteIdent, pruefeSpalten, antworteFehler } = require('../middleware/spalten');
+const { requireAuth, requirePermission, projektZeileSichtbarSql, projektSichtbar } = require('../middleware/auth');
+const { quoteIdent, pruefeSpalten, antworteFehler, spaltenDerTabelle } = require('../middleware/spalten');
+
+// ---------------------------------------------------------------------
+// Geplante Positionen kopieren (16.12.2026, To-do E21)
+//
+// Gemeinsam fuer "Projekt duplizieren" (routes/projects.js) und
+// "ausgewaehlte geplante Positionen in ein anderes Projekt kopieren"
+// (POST /costs/kopieren). Kopiert werden nur geplante Positionen
+// (cost_type 'Provisorisch'), ohne Anhang, Angebotsnummer und
+// Budget-Item - eine Kopie ist ein neuer Plan, keine Rechnung.
+// Preventivi werden nicht mitkopiert.
+// ---------------------------------------------------------------------
+const GEPLANT = 'Provisorisch';
+const NICHT_KOPIEREN = new Set([
+    'id', 'project_id', 'created_at', 'created_by', 'updated_at', 'updated_by',
+    'deleted_at', 'deleted_by', 'file_path', 'invoice_number', 'budget_item_id'
+]);
+
+/**
+ * @param {object} client - in einer laufenden Transaktion
+ * @param {object} optionen
+ * @param {string} [optionen.quellProjekt] - alle geplanten Positionen dieses Projekts
+ * @param {string[]} [optionen.costIds] - oder genau diese (nur geplante werden kopiert)
+ * @param {string} optionen.zielProjekt
+ * @param {string} optionen.userId
+ * @returns {Promise<number>} Anzahl kopierter Positionen
+ */
+async function kopiereGeplanteKosten(client, { quellProjekt, costIds, zielProjekt, userId }) {
+    const schema = await spaltenDerTabelle(client, 'costs');
+    // Spalten kommen aus dem Schema, nicht aus dem Request
+    const spalten = [...schema.map.values()]
+        .filter((sp) => !NICHT_KOPIEREN.has(sp.toLowerCase()) && !schema.generiert.has(sp.toLowerCase()));
+    const liste = spalten.map(quoteIdent).join(', ');
+
+    const werte = [zielProjekt, userId, GEPLANT];
+    let bedingung;
+    if (quellProjekt) {
+        werte.push(quellProjekt);
+        bedingung = 'project_id = $4';
+    } else {
+        werte.push(costIds);
+        bedingung = 'id = ANY($4::uuid[])';
+    }
+
+    const ergebnis = await client.query(
+        `INSERT INTO costs (project_id, created_by, ${liste})
+         SELECT $1, $2, ${liste} FROM costs
+          WHERE ${bedingung} AND cost_type = $3 AND deleted_at IS NULL
+          ORDER BY created_at`,
+        werte);
+    return ergebnis.rowCount;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // GET all costs
 router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
@@ -35,6 +88,46 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
         res.json(result.rows);
     } catch (err) {
         antworteFehler(res, err, 'GET costs/');
+    }
+});
+
+// POST /kopieren - ausgewaehlte geplante Positionen in ein anderes
+// Projekt kopieren (E21). Body: { cost_ids: [uuid], ziel_project_id }
+// Quelle und Ziel muessen fuer den Benutzer sichtbar sein.
+router.post('/kopieren', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    const { cost_ids: costIds, ziel_project_id: ziel } = req.body || {};
+
+    if (!Array.isArray(costIds) || costIds.length === 0 || costIds.length > 500
+        || !costIds.every((id) => UUID.test(String(id)))) {
+        return res.status(400).json({ error: 'cost_ids: Liste von Positionen fehlt oder ist ungueltig' });
+    }
+    if (!ziel || !UUID.test(String(ziel))) {
+        return res.status(400).json({ error: 'Zielprojekt fehlt' });
+    }
+
+    const client = await pool.connect();
+    try {
+        if (!(await projektSichtbar(req, ziel))) {
+            return res.status(404).json({ error: 'Projekt nicht gefunden' });
+        }
+        const quellen = await client.query(
+            'SELECT DISTINCT project_id FROM costs WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL', [costIds]);
+        for (const zeile of quellen.rows) {
+            if (zeile.project_id && !(await projektSichtbar(req, zeile.project_id))) {
+                return res.status(404).json({ error: 'Position nicht gefunden' });
+            }
+        }
+
+        await client.query('BEGIN');
+        const anzahl = await kopiereGeplanteKosten(client, { costIds, zielProjekt: ziel, userId: req.user.id });
+        await client.query('COMMIT');
+        res.status(201).json({ kopiert: anzahl });
+    } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        antworteFehler(res, err, 'POST costs/kopieren');
+    } finally {
+        client.release();
     }
 });
 
@@ -133,3 +226,4 @@ router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), asyn
 });
 
 module.exports = router;
+module.exports.kopiereGeplanteKosten = kopiereGeplanteKosten;

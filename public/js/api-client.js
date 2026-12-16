@@ -103,6 +103,11 @@ const ApiClient = {
         return await this.request('/users');
     },
 
+    // Nur ID + Anzeigename, ohne Recht auf "Konfiguration" (E19, 16.12.2026)
+    async getUserNamen() {
+        return await this.request('/users/namen');
+    },
+
     async getUserById(id) {
         return await this.request(`/users/${id}`);
     },
@@ -1156,6 +1161,60 @@ const ApiClient = {
 
     async deleteCostLink(linkId) {
         return await this.request(`/cost-links/${linkId}`, { method: 'DELETE' });
+    },
+
+    // ========== WIEDERKEHRENDE STUNDEN (E23, 16.12.2026) ==========
+
+    async getZeitVorlagen() {
+        return await this.request('/zeiterfassung/vorlagen');
+    },
+
+    async speichereZeitVorlage(vorlage) {
+        return await this.request('/zeiterfassung/vorlagen', {
+            method: 'POST',
+            body: JSON.stringify(vorlage),
+        });
+    },
+
+    async loescheZeitVorlage(id) {
+        return await this.request(`/zeiterfassung/vorlagen/${id}`, { method: 'DELETE' });
+    },
+
+    async trageZeitVorlagenEin(datum) {
+        return await this.request('/zeiterfassung/vorlagen/eintragen', {
+            method: 'POST',
+            body: JSON.stringify({ datum }),
+        });
+    },
+
+    // ========== PROJEKT ALS VORLAGE (E21, 16.12.2026) ==========
+
+    async dupliziereProjekt(projectId, daten) {
+        return await this.request(`/projects/${projectId}/duplizieren`, {
+            method: 'POST',
+            body: JSON.stringify(daten),
+        });
+    },
+
+    async kopiereGeplanteKosten(costIds, zielProjectId) {
+        return await this.request('/costs/kopieren', {
+            method: 'POST',
+            body: JSON.stringify({ cost_ids: costIds, ziel_project_id: zielProjectId }),
+        });
+    },
+
+    // ========== BUDGETPOSITIONEN (A2/A3, 16.12.2026) ==========
+
+    async getBudgetPositionen(projectId) {
+        return await this.request(`/budget-positionen/project/${projectId}`);
+    },
+
+    /** Ersetzt alle Positionen; setzt Budget und PL-Budgets aus den Summen. */
+    async speichereBudgetPositionen(projectId, positionen, grund) {
+        return await this.request(`/budget-positionen/project/${projectId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ positionen, grund }),
+        });
     },
 
     // ========== PREVENTIVI (Angebote zu geplanten Kosten) ==========
