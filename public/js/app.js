@@ -4226,12 +4226,21 @@ const App = {
     // Position: kommt eine Spalte dazu, bleiben die Einstellungen gueltig.
     // Ausgeblendet wird ueber eine CSS-Regel (nth-child), damit auch neu
     // gezeichnete Zeilen sofort passen.
+    //
+    // Reihenfolge (16.12.2026, Wunsch Sophie): In der Liste "Spalten"
+    // laesst sich jede Spalte mit den Pfeilen oder per Ziehen verschieben.
+    // Gespeichert wird die Reihenfolge der Schluessel (einstellung.reihenfolge).
+    // Umgestellt werden die Zellen im DOM: Kopf und jede Zeile, deren
+    // Zellenzahl zum Kopf passt (Blocküberschriften mit colspan bleiben).
+    // Ein MutationObserver auf dem tbody ordnet neu gezeichnete Zeilen
+    // sofort um. Auswahl (vorne) und Aktionen (hinten) bleiben fest.
 
     FP_SPALTEN_FEST: ['auswahl', 'aktionen'],   // immer sichtbar, nicht ziehbar
     // Ohne eigene Einstellung ausgeblendet. "Quelle" (DATEV/Manuell) sagt
     // in der getrennten Ansicht kaum noch etwas (B5, 16.12.2026).
     FP_SPALTEN_STANDARD_VERSTECKT: ['quelle'],
     fpSpaltenEingerichtet: false,
+    fpSpaltenOriginal: null,       // Schluessel in der Reihenfolge aus app.html
 
     fpSpaltenSpeicherSchluessel: function() {
         let benutzer = 'anon';
@@ -4247,14 +4256,15 @@ const App = {
     ladeFpSpalten: function() {
         try {
             const roh = localStorage.getItem(this.fpSpaltenSpeicherSchluessel());
-            if (roh === null) return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT] };
+            if (roh === null) return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
             const daten = JSON.parse(roh) || {};
             return {
                 breiten: (daten && typeof daten.breiten === 'object' && daten.breiten) || {},
-                versteckt: Array.isArray(daten && daten.versteckt) ? daten.versteckt : []
+                versteckt: Array.isArray(daten && daten.versteckt) ? daten.versteckt : [],
+                reihenfolge: Array.isArray(daten && daten.reihenfolge) ? daten.reihenfolge : []
             };
         } catch (fehler) {
-            return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT] };
+            return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
         }
     },
 
@@ -4281,6 +4291,9 @@ const App = {
     /** Griffe einmal anlegen, dann Einstellung anwenden. */
     richteFpSpaltenEin: function() {
         if (!this.fpSpaltenEingerichtet) {
+            // Urspruengliche Reihenfolge merken, bevor etwas umgestellt wird
+            this.fpSpaltenOriginal = this.fpSpaltenKoepfe().map(th => th.dataset.spalte || '');
+            this.beobachteFpSpaltenZeilen();
             this.fpSpaltenKoepfe().forEach(th => {
                 // Breite aus app.html merken, fuer "Standard wiederherstellen"
                 th.dataset.standardBreite = th.style.width || '';
@@ -4297,10 +4310,88 @@ const App = {
         this.wendeFpSpaltenAn();
     },
 
+    /**
+     * Ziel-Reihenfolge aller Spalten: feste Spalten an ihrem Platz, die
+     * uebrigen wie gespeichert. Unbekannte Schluessel fallen weg, neue
+     * Spalten (noch nicht gespeichert) kommen an ihrer Stelle aus app.html dazu.
+     */
+    fpSpaltenZielReihenfolge: function(einstellung) {
+        const original = this.fpSpaltenOriginal || [];
+        const beweglich = original.filter(s => s && !this.FP_SPALTEN_FEST.includes(s));
+        const gespeichert = (einstellung.reihenfolge || []).filter(s => beweglich.includes(s));
+        const fehlend = beweglich.filter(s => !gespeichert.includes(s));
+        // fehlende Spalten nach ihrem Vorgaenger aus app.html einordnen
+        const geordnet = [...gespeichert];
+        fehlend.forEach(s => {
+            const vorher = beweglich.slice(0, beweglich.indexOf(s)).reverse().find(v => geordnet.includes(v));
+            const stelle = vorher ? geordnet.indexOf(vorher) + 1 : 0;
+            geordnet.splice(stelle, 0, s);
+        });
+        let i = 0;
+        return original.map(s => (s && !this.FP_SPALTEN_FEST.includes(s)) ? geordnet[i++] : s);
+    },
+
+    /** Beweglichen Spalten in der aktuellen Reihenfolge (fuer die Liste). */
+    fpSpaltenBeweglich: function(einstellung) {
+        return this.fpSpaltenZielReihenfolge(einstellung).filter(s => s && !this.FP_SPALTEN_FEST.includes(s));
+    },
+
+    /** Zellen einer Zeile in die Ziel-Reihenfolge bringen (Kopf oder Daten). */
+    ordneFpSpaltenZeile: function(tr, ziel) {
+        const original = this.fpSpaltenOriginal || [];
+        const zellen = [...tr.children];
+        if (zellen.length !== original.length) return;   // Blockzeile mit colspan
+        if (zellen.some(z => z.colSpan > 1)) return;
+        const markiert = zellen.filter(z => z.dataset.sp).length;
+        if (markiert === 0) {
+            // frisch gezeichnet: Zellen stehen in der Reihenfolge aus app.html
+            zellen.forEach((z, i) => { z.dataset.sp = z.dataset.spalte || original[i]; });
+        } else if (markiert !== zellen.length) {
+            return;
+        }
+        const aktuell = zellen.map(z => z.dataset.sp);
+        if (aktuell.join('|') === ziel.join('|')) return;
+        const nachSchluessel = {};
+        zellen.forEach(z => { nachSchluessel[z.dataset.sp] = z; });
+        if (ziel.some(s => !nachSchluessel[s])) return;
+        ziel.forEach(s => tr.appendChild(nachSchluessel[s]));
+    },
+
+    /** Kopf und alle Zeilen der Kostentabelle umstellen. */
+    ordneFpSpalten: function(einstellung) {
+        if (!this.fpSpaltenOriginal) return;
+        const ziel = this.fpSpaltenZielReihenfolge(einstellung || this.ladeFpSpalten());
+        document.querySelectorAll('#fp-costs-tabelle tr').forEach(tr => this.ordneFpSpaltenZeile(tr, ziel));
+    },
+
+    /**
+     * Neu gezeichnete Zeilen sofort umstellen. Das Umstellen selbst loest
+     * wieder Aenderungen aus - beim zweiten Durchlauf steht dann alles
+     * richtig und es wird nichts mehr bewegt.
+     */
+    beobachteFpSpaltenZeilen: function() {
+        // nur beobachten, nicht zeichnen - gezeichnet wird weiter nur in
+        // displayProjectCosts/renderProjectCostsPage (kostentyp-filter.test.js)
+        const tbody = document.querySelector('#fp-costs-tabelle tbody');
+        if (!tbody || typeof MutationObserver === 'undefined') return;
+        let geplant = false;
+        new MutationObserver(() => {
+            if (geplant) return;
+            geplant = true;
+            Promise.resolve().then(() => {
+                geplant = false;
+                this.ordneFpSpalten();
+            });
+        }).observe(tbody, { childList: true, subtree: true });
+    },
+
     /** Breiten setzen und ausgeblendete Spalten per CSS-Regel verbergen. */
     wendeFpSpaltenAn: function() {
         const einstellung = this.ladeFpSpalten();
         const regeln = [];
+
+        // zuerst umstellen - nth-child unten zaehlt nach der neuen Reihenfolge
+        this.ordneFpSpalten(einstellung);
 
         this.fpSpaltenKoepfe().forEach((th, i) => {
             const schluessel = th.dataset.spalte;
@@ -4335,29 +4426,111 @@ const App = {
             return;
         }
 
-        const einstellung = this.ladeFpSpalten();
-        const zeilen = this.fpSpaltenKoepfe()
-            .filter(th => th.dataset.spalte && !this.FP_SPALTEN_FEST.includes(th.dataset.spalte))
-            .map(th => {
-                const schluessel = th.dataset.spalte;
-                const sichtbar = !einstellung.versteckt.includes(schluessel);
-                return `<label><input type="checkbox" ${sichtbar ? 'checked' : ''}
-                    onchange="App.setzeFpSpalteSichtbar('${escapeAttr(schluessel)}', this.checked)">
-                    ${escapeHtml(this.fpSpaltenText(th))}</label>`;
-            });
-
-        liste.innerHTML = zeilen.join('') + `
-            <div class="fp-spalten-fuss">
-                <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck()">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
-            </div>`;
+        this.zeichneFpSpaltenListe();
         liste.hidden = false;
         document.getElementById('fp-spalten-knopf')?.setAttribute('aria-expanded', 'true');
 
         // Klick ausserhalb schliesst die Liste
         this.fpSpaltenAussenKlick = (ev) => {
+            // Pfeile zeichnen die Liste neu - der geklickte Knopf ist dann
+            // nicht mehr im Dokument und zaehlt nicht als Klick ausserhalb
+            if (!ev.target.isConnected) return;
             if (!ev.target.closest('.fp-spalten-wahl')) this.schliesseFpSpaltenAuswahl();
         };
         setTimeout(() => document.addEventListener('click', this.fpSpaltenAussenKlick), 0);
+    },
+
+    /** Inhalt der Liste "Spalten": Haekchen, Pfeile, Ziehgriff. */
+    zeichneFpSpaltenListe: function() {
+        const liste = document.getElementById('fp-spalten-auswahl');
+        if (!liste) return;
+        const einstellung = this.ladeFpSpalten();
+        const koepfe = {};
+        this.fpSpaltenKoepfe().forEach(th => { if (th.dataset.spalte) koepfe[th.dataset.spalte] = th; });
+        const reihe = this.fpSpaltenBeweglich(einstellung).filter(s => koepfe[s]);
+        const hoch = escapeAttr(this.plText('projectDetails.columnUp', 'Nach vorne'));
+        const runter = escapeAttr(this.plText('projectDetails.columnDown', 'Nach hinten'));
+        const ziehen = escapeAttr(this.plText('projectDetails.columnDrag', 'Ziehen zum Verschieben'));
+        const pfeil = (d) => `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d}"/></svg>`;
+        const griff = '<svg width="12" height="14" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="3" r="1.5"/><circle cx="9" cy="3" r="1.5"/><circle cx="3" cy="9" r="1.5"/><circle cx="9" cy="9" r="1.5"/><circle cx="3" cy="15" r="1.5"/><circle cx="9" cy="15" r="1.5"/></svg>';
+
+        const zeilen = reihe.map((schluessel, i) => {
+            const sichtbar = !einstellung.versteckt.includes(schluessel);
+            const s = escapeAttr(schluessel);
+            return `<div class="fp-spalten-zeile" draggable="true" data-spalte="${s}"
+                    ondragstart="App.fpSpalteZiehStart(event, '${s}')" ondragover="App.fpSpalteZiehUeber(event)"
+                    ondragleave="this.classList.remove('ziel')" ondrop="App.fpSpalteAblegen(event, '${s}')" ondragend="App.fpSpalteZiehEnde()">
+                <span class="fp-spalten-griff" title="${ziehen}">${griff}</span>
+                <label><input type="checkbox" ${sichtbar ? 'checked' : ''}
+                    onchange="App.setzeFpSpalteSichtbar('${s}', this.checked)">
+                    ${escapeHtml(this.fpSpaltenText(koepfe[schluessel]))}</label>
+                <button type="button" class="fp-spalten-pfeil" title="${hoch}" aria-label="${hoch}" ${i === 0 ? 'disabled' : ''}
+                    onclick="App.verschiebeFpSpalte('${s}', -1)">${pfeil('M18 15l-6-6-6 6')}</button>
+                <button type="button" class="fp-spalten-pfeil" title="${runter}" aria-label="${runter}" ${i === reihe.length - 1 ? 'disabled' : ''}
+                    onclick="App.verschiebeFpSpalte('${s}', 1)">${pfeil('M6 9l6 6 6-6')}</button>
+            </div>`;
+        });
+
+        liste.innerHTML = zeilen.join('') + `
+            <div class="fp-spalten-fuss">
+                <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck()">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
+            </div>`;
+    },
+
+    /** Reihenfolge der beweglichen Spalten speichern und anwenden. */
+    speichereFpSpaltenReihenfolge: function(reihe) {
+        const einstellung = this.ladeFpSpalten();
+        einstellung.reihenfolge = reihe;
+        this.speichereFpSpalten(einstellung);
+        this.wendeFpSpaltenAn();
+        this.zeichneFpSpaltenListe();
+    },
+
+    /** Spalte um eine Stelle nach vorne (-1) oder hinten (+1). */
+    verschiebeFpSpalte: function(schluessel, richtung) {
+        const reihe = this.fpSpaltenBeweglich(this.ladeFpSpalten());
+        const von = reihe.indexOf(schluessel);
+        const nach = von + richtung;
+        if (von < 0 || nach < 0 || nach >= reihe.length) return;
+        [reihe[von], reihe[nach]] = [reihe[nach], reihe[von]];
+        this.speichereFpSpaltenReihenfolge(reihe);
+    },
+
+    fpSpalteZiehStart: function(e, schluessel) {
+        this.fpSpalteGezogen = schluessel;
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', schluessel); } catch (fehler) { /* aeltere Browser */ }
+        }
+        e.currentTarget.classList.add('gezogen');
+    },
+
+    fpSpalteZiehUeber: function(e) {
+        if (!this.fpSpalteGezogen) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+        e.currentTarget.classList.add('ziel');
+    },
+
+    /** Gezogene Spalte an die Stelle der Zielzeile setzen. */
+    fpSpalteAblegen: function(e, ziel) {
+        e.preventDefault();
+        e.stopPropagation();
+        const gezogen = this.fpSpalteGezogen;
+        this.fpSpalteGezogen = null;
+        if (!gezogen || gezogen === ziel) { this.zeichneFpSpaltenListe(); return; }
+        const reihe = this.fpSpaltenBeweglich(this.ladeFpSpalten());
+        const von = reihe.indexOf(gezogen);
+        const nach = reihe.indexOf(ziel);
+        if (von < 0 || nach < 0) return;
+        reihe.splice(von, 1);
+        reihe.splice(nach, 0, gezogen);
+        this.speichereFpSpaltenReihenfolge(reihe);
+    },
+
+    fpSpalteZiehEnde: function() {
+        this.fpSpalteGezogen = null;
+        document.querySelectorAll('.fp-spalten-zeile').forEach(z => z.classList.remove('gezogen', 'ziel'));
     },
 
     schliesseFpSpaltenAuswahl: function() {

@@ -120,3 +120,11 @@ dann API neu starten, dann Frontend.
 - Nicht angefasst: Vergleichswerte und Codes (z. B. `'ist'`, `'bezahlt'`), CSS, IDs, CSV-Exporte, Formeln und Konstanten direkt im App-Objekt (z. B. `BES_ART`).
 - `showToast` sortiert jetzt die Argumente, wenn der Typ zuletzt übergeben wird (`showToast('Gespeichert', 'success')`). Vorher erschien in rund 190 Meldungen „success“/„error“ als Titel.
 - `uebersetzungen-vollstaendig.test.js` prüft jetzt auch alle `App.tx`-Schlüssel.
+
+## Spalten der Kostentabelle: Reihenfolge (Version 20261216d)
+
+- In der Liste „Spalten“ (Projektseite, Kostentabelle) hat jede Spalte jetzt Pfeile nach vorne/hinten und einen Ziehgriff; die Reihenfolge lässt sich auch per Ziehen ändern.
+- Gespeichert pro Benutzer im Browser zusammen mit Breiten und ausgeblendeten Spalten (`fpKostenSpalten_<Benutzer>`, neues Feld `reihenfolge`). „Standard wiederherstellen“ setzt auch die Reihenfolge zurück.
+- Umgestellt werden die Zellen im DOM (Kopf und alle Zeilen mit voller Zellenzahl); ein MutationObserver auf dem tbody ordnet neu gezeichnete Zeilen sofort um. Auswahl (vorne) und Aktionen (hinten) bleiben fest. Kommt eine neue Spalte dazu, erscheint sie an ihrer Stelle aus app.html.
+- `style.css` wird jetzt mit Versionsparameter geladen, damit neue Styles nicht aus dem Browser-Cache kommen.
+- Münter: Budgetposten laut Projektbeschreibung eingetragen (10 Posten, 61.700 €; PL1 43.900, PL2 14.000, PL3 2.800, Dokumentation 5110 ohne PL).

@@ -3535,3 +3535,11 @@ translations_de.txt = Object.assign({}, translations_de.txt || {}, {
     "bueroEssen": "Büro + Essen",
     "buero": "Büro"
 });
+
+// Spalten-Reihenfolge der Projekt-Kostentabelle, 16.12.2026
+Object.assign(translations_de.projectDetails, {
+    "columnsHint": "Spalten ein- oder ausblenden und Reihenfolge ändern (Pfeile oder ziehen); Breite am Rand der Überschrift ziehen",
+    "columnUp": "Nach vorne",
+    "columnDown": "Nach hinten",
+    "columnDrag": "Ziehen zum Verschieben"
+});

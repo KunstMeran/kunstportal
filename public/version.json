@@ -1,6 +1,26 @@
 {
-  "version": "20261216c",
+  "version": "20261216d",
   "neu": [
+    {
+      "version": "20261216d",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Kostentabelle im Projekt: Unter „Spalten“ lässt sich jetzt auch die Reihenfolge der Spalten ändern – mit den Pfeilen oder durch Ziehen. Die Einstellung gilt nur für dich.",
+              "it": "Tabella dei costi nel progetto: in «Colonne» ora si può cambiare anche l'ordine delle colonne – con le frecce o trascinandole. L'impostazione vale solo per te.",
+              "en": "Project cost table: under “Columns” you can now also change the order of the columns – with the arrows or by dragging. The setting applies only to you."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216c",
       "datum": "2026-12-16",
