@@ -1,6 +1,31 @@
 {
-  "version": "20261216b",
+  "version": "20261216c",
   "neu": [
+    {
+      "version": "20261216c",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Allgemein",
+            "it": "Generale",
+            "en": "General"
+          },
+          "punkte": [
+            {
+              "de": "Übersetzung vervollständigt: Auch Reporting, Liquiditätsplan, Budgetplanung, Shop, Inventar, Konfiguration und Import erscheinen jetzt vollständig auf Italienisch und Englisch (z. B. „Gesamtbudget“).",
+              "it": "Traduzione completata: anche reporting, piano di liquidità, pianificazione budget, shop, inventario, configurazione e importazione sono ora completamente in italiano e inglese (es. «Budget totale»).",
+              "en": "Translation completed: reporting, cash flow plan, budget planning, shop, inventory, configuration and import now appear fully in Italian and English (e.g. “Total budget”)."
+            },
+            {
+              "de": "Auch Meldungen, Rückfragen und Hinweise (z. B. „Gespeichert“, „Wirklich löschen?“) erscheinen jetzt in der gewählten Sprache. Bei manchen Meldungen stand bisher „success“ oder „error“ als Überschrift – das ist behoben.",
+              "it": "Anche messaggi, richieste di conferma e avvisi (es. «Salvato», «Eliminare davvero?») appaiono ora nella lingua scelta. In alcuni messaggi compariva «success» o «error» come titolo – è stato corretto.",
+              "en": "Messages, confirmations and notes (e.g. “Saved”, “Really delete?”) now also appear in the selected language. Some messages used to show “success” or “error” as their title – this is fixed."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216b",
       "datum": "2026-12-16",

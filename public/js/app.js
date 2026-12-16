@@ -440,7 +440,7 @@ const App = {
         // Read-Only Banner am Anfang der View einfügen
         const banner = document.createElement('div');
         banner.className = 'read-only-banner';
-        banner.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg> Nur Lesezugriff - Bearbeiten nicht möglich';
+        banner.innerHTML = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg> ${App.tx('txt.nurLesezugriffBearbeitenNichtMoeglich', "Nur Lesezugriff - Bearbeiten nicht möglich")}`;
 
         // Nach dem Header einfügen (falls vorhanden)
         const header = viewElement.querySelector('.view-header');
@@ -467,7 +467,7 @@ const App = {
             if (!btn.classList.contains('btn-outline')) {
                 btn.disabled = true;
                 btn.classList.add('read-only-disabled');
-                btn.title = 'Keine Berechtigung zum Bearbeiten';
+                btn.title = App.tx('txt.keineBerechtigungZumBearbeiten', "Keine Berechtigung zum Bearbeiten");
             }
         });
 
@@ -504,7 +504,7 @@ const App = {
         viewElement.querySelectorAll(deleteSelectors.join(', ')).forEach(btn => {
             btn.disabled = true;
             btn.classList.add('delete-disabled');
-            btn.title = 'Keine Berechtigung zum Löschen';
+            btn.title = App.tx('txt.keineBerechtigungZumLoeschen', "Keine Berechtigung zum Löschen");
         });
     },
 
@@ -727,7 +727,7 @@ const App = {
             const archiveNotice = document.getElementById('archive-notice');
             if (archiveNotice) {
                 if (year !== null) {
-                    archiveNotice.textContent = 'Archiv ' + year + ' wird angezeigt (nur Ansicht, keine Bearbeitung)';
+                    archiveNotice.textContent = App.tx('txt.archiv', "Archiv ") + year + App.tx('txt.wirdAngezeigtNurAnsichtKeineBearbeitung', " wird angezeigt (nur Ansicht, keine Bearbeitung)");
                     archiveNotice.style.display = 'block';
                 } else {
                     archiveNotice.style.display = 'none';
@@ -735,7 +735,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Jahr-Wechsel:', error);
-            alert('Fehler beim Laden des Jahres: ' + error.message);
+            alert(App.tx('txt.fehlerBeimLadenDesJahres', "Fehler beim Laden des Jahres: ") + error.message);
         } finally {
             if (loadingIndicator) loadingIndicator.style.display = 'none';
         }
@@ -747,7 +747,7 @@ const App = {
     loadUserInfo: async function() {
         const user = await Auth.getCurrentUser();
         if (user) {
-            const userName = user.name || user.username || user.email?.split('@')[0] || 'User';
+            const userName = user.name || user.username || user.email?.split('@')[0] || App.tx('txt.user', "User");
             const userRole = user.role || 'Admin';
 
             // Initialen erstellen (z.B. "Martina Oberprantacher" -> "MO")
@@ -757,7 +757,7 @@ const App = {
                 .substring(0, 2); // Max 2 Buchstaben
 
             document.getElementById('user-name').textContent = userName;
-            document.getElementById('user-role').textContent = this.istAdminRolle(userRole) ? 'Administrator' : 'Mitarbeiter';
+            document.getElementById('user-role').textContent = this.istAdminRolle(userRole) ? 'Administrator' : App.tx('txt.mitarbeiter', "Mitarbeiter");
             document.getElementById('user-avatar').textContent = initials || userName.charAt(0).toUpperCase();
             document.getElementById('logout-initials').textContent = initials || userName.charAt(0).toUpperCase();
 
@@ -1019,7 +1019,7 @@ const App = {
             .sort((a, b) => b.ist - a.ist);
 
         if (activeProjects.length === 0) {
-            container.innerHTML = '<p style="color: #666; padding: 1rem;">Keine Projekte mit Buchungen gefunden</p>';
+            container.innerHTML = `<p style="color: #666; padding: 1rem;">${App.tx('txt.keineProjekteMitBuchungenGefunden', "Keine Projekte mit Buchungen gefunden")}</p>`;
             return;
         }
 
@@ -1282,7 +1282,7 @@ const App = {
                 <td>
                     <strong>${escapeHtml(project.name)}</strong>
                     ${project.istAusstellung === false
-                        ? '<div style="font-size: 0.7rem; color: #666;">Intern</div>'
+                        ? `<div style="font-size: 0.7rem; color: #666;">${App.tx('txt.intern', "Intern")}</div>`
                         : ''}
                 </td>
                 <td>${escapeHtml(project.location || '-')}</td>
@@ -1296,12 +1296,12 @@ const App = {
                     ${updatedAtFormatted !== '-' ? `<div>${updatedAtFormatted}</div><div style="font-size: 0.65rem; color: #999;">${updatedByName || ''}</div>` : '-'}
                 </td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.openProjectFullpage('${project.id}')">Details</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.openProjectFullpage('${project.id}')">${App.tx('txt.details', "Details")}</button>
                     ${DataManager.hasWriteAccess('access_projekte') ? `
-                        <button class="btn btn-sm btn-primary" onclick="App.editProject('${project.id}')">Bearbeiten</button>
+                        <button class="btn btn-sm btn-primary" onclick="App.editProject('${project.id}')">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
                     ` : ''}
                     ${DataManager.hasDeleteAccess('access_projekte') ? `
-                        <button class="btn btn-sm btn-danger" onclick="App.deleteProject('${project.id}')">Löschen</button>
+                        <button class="btn btn-sm btn-danger" onclick="App.deleteProject('${project.id}')">${App.tx('txt.loeschen', "Löschen")}</button>
                     ` : ''}
                 </td>
             `;
@@ -1312,7 +1312,7 @@ const App = {
         const infoEl = document.getElementById('projects-pagination-info');
         if (infoEl) {
             if (totalProjects === 0) {
-                infoEl.textContent = 'Keine Projekte vorhanden';
+                infoEl.textContent = App.tx('txt.keineProjekteVorhanden', "Keine Projekte vorhanden");
             } else {
                 infoEl.textContent = this.plText('projectView.showingProjects', 'Zeige {von}–{bis} von {n} Projekten')
                     .replace('{von}', startIndex + 1).replace('{bis}', endIndex).replace('{n}', totalProjects);
@@ -1381,7 +1381,7 @@ const App = {
         const container = document.getElementById('fp-hours-overview-body');
         if (!container) return;
 
-        container.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666;">Lade Stunden...</td></tr>';
+        container.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #666;">${App.tx('txt.ladeStunden', "Lade Stunden...")}</td></tr>`;
 
         try {
             // Zeiteinträge für dieses Projekt laden
@@ -1391,7 +1391,7 @@ const App = {
             const users = await ApiClient.getUsers();
 
             if (timeEntries.length === 0) {
-                container.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666;">Keine Zeiteinträge für dieses Projekt</td></tr>';
+                container.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #666;">${App.tx('txt.keineZeiteintraegeFuerDiesesProjekt', "Keine Zeiteinträge für dieses Projekt")}</td></tr>`;
                 document.getElementById('fp-hours-total').textContent = this.stundenText(0);
                 document.getElementById('fp-hours-cost-total').textContent = this.formatCurrency(0);
                 return;
@@ -1417,7 +1417,7 @@ const App = {
 
                 const row = document.createElement('tr');
                 row.innerHTML = `
-                    <td>${escapeHtml(user ? user.username : 'Unbekannt')}</td>
+                    <td>${escapeHtml(user ? user.username : App.tx('txt.unbekannt', "Unbekannt"))}</td>
                     <td>${this.formatDate(entry.date)}</td>
                     <td>${escapeHtml(entry.description || '-')}</td>
                     <td style="text-align: right;">${escapeHtml(this.stundenText(entry.hours || 0))}</td>
@@ -1432,7 +1432,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Stunden-Übersicht:', error);
-            container.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #e74c3c;">Fehler beim Laden</td></tr>';
+            container.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #e74c3c;">${App.tx('txt.fehlerBeimLaden', "Fehler beim Laden")}</td></tr>`;
         }
     },
 
@@ -1446,7 +1446,7 @@ const App = {
         // Projekt direkt laden
         const project = await DataManager.getProjectById(projectId);
         if (!project) {
-            alert('Projekt nicht gefunden');
+            alert(App.tx('txt.projektNichtGefunden', "Projekt nicht gefunden"));
             return;
         }
 
@@ -1670,14 +1670,14 @@ const App = {
             einnahmen = await DataManager.getFundingSourcesForProject(projectId);
         } catch (error) {
             console.error('Projekt-Einnahmen nicht ladbar:', error);
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #e74c3c; padding: 1rem;">Einnahmen konnten nicht geladen werden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #e74c3c; padding: 1rem;">${App.tx('txt.einnahmenKonntenNichtGeladenWerden', "Einnahmen konnten nicht geladen werden")}</td></tr>`;
             return;
         }
 
         this.renderProjektFinanzierung(einnahmen, gebucht, kennzahlen || {});
 
         if (einnahmen.length === 0 && gebucht.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">Keine Einnahmen zugeordnet. Die Zuordnung lässt sich hier oder in der Einnahmenplanung setzen.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #666; padding: 1rem;">${App.tx('txt.keineEinnahmenZugeordnetDieZuordnungLaes', "Keine Einnahmen zugeordnet. Die Zuordnung lässt sich hier oder in der Einnahmenplanung setzen.")}</td></tr>`;
             return;
         }
 
@@ -1686,8 +1686,8 @@ const App = {
             offen: '#95a5a6', abgelehnt: '#e74c3c'
         };
         const statusTexte = {
-            zugesagt: 'Zugesagt', eingegangen: 'Eingegangen', beantragt: 'Beantragt',
-            offen: 'Offen', abgelehnt: 'Abgelehnt'
+            zugesagt: App.tx('txt.zugesagt', "Zugesagt"), eingegangen: App.tx('txt.eingegangen', "Eingegangen"), beantragt: App.tx('txt.beantragt', "Beantragt"),
+            offen: App.tx('txt.offen', "Offen"), abgelehnt: App.tx('txt.abgelehnt', "Abgelehnt")
         };
 
         let summe = 0;
@@ -1711,7 +1711,7 @@ const App = {
                         </span>
                     </td>
                     <td style="text-align: right;">${this.formatCurrency(e.amount || 0)}</td>
-                    <td><button class="btn btn-sm btn-outline" onclick="App.editEinnahme('${e.id}', true)">Bearbeiten</button></td>
+                    <td><button class="btn btn-sm btn-outline" onclick="App.editEinnahme('${e.id}', true)">${App.tx('txt.bearbeiten', "Bearbeiten")}</button></td>
                 `;
                 tbody.appendChild(zeile);
             });
@@ -1727,8 +1727,8 @@ const App = {
             const trenner = document.createElement('tr');
             trenner.innerHTML = `
                 <td colspan="6" style="padding-top: 1rem; color: #555; font-size: 0.85rem;">
-                    <strong>Gebuchte Einnahmen (DATEV)</strong>
-                    - Buchungen dieses Projekts auf Ertragskonten
+                    <strong>${App.tx('txt.gebuchteEinnahmenDatev', "Gebuchte Einnahmen (DATEV)")}</strong>
+                    ${App.tx('txt.buchungenDiesesProjektsAufErtragskonten', "- Buchungen dieses Projekts auf Ertragskonten")}
                 </td>`;
             tbody.appendChild(trenner);
 
@@ -1748,11 +1748,11 @@ const App = {
                     <td>${escapeHtml(jahr)}</td>
                     <td>
                         <span style="background: #2e7d32; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">
-                            Gebucht
+                            ${App.tx('txt.gebucht', "Gebucht")}
                         </span>
                     </td>
                     <td style="text-align: right;">${this.formatCurrency(betrag)}</td>
-                    <td style="color: #999; font-size: 0.8rem;">aus DATEV</td>
+                    <td style="color: #999; font-size: 0.8rem;">${App.tx('txt.ausDatev', "aus DATEV")}</td>
                 `;
                 tbody.appendChild(zeile);
             });
@@ -1833,7 +1833,7 @@ const App = {
         // Nach Geldgeber - "wie viel Geld vom Geldgeber geplant ist".
         const nachGeldgeber = new Map();
         liste.filter(e => e.status !== 'abgelehnt').forEach(e => {
-            const geldgeber = (e.source || '').trim() || (e.name || '').trim() || 'Ohne Angabe';
+            const geldgeber = (e.source || '').trim() || (e.name || '').trim() || App.tx('txt.ohneAngabe', "Ohne Angabe");
             nachGeldgeber.set(geldgeber, (nachGeldgeber.get(geldgeber) || 0) + (e.amount || 0));
         });
 
@@ -1889,7 +1889,7 @@ const App = {
             eintraege = await ApiClient.getBudgetHistorie(projectId);
         } catch (error) {
             console.error('Budget-Protokoll nicht ladbar:', error);
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #e74c3c; padding: 1rem;">Protokoll konnte nicht geladen werden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #e74c3c; padding: 1rem;">${App.tx('txt.protokollKonnteNichtGeladenWerden', "Protokoll konnte nicht geladen werden")}</td></tr>`;
             return;
         }
 
@@ -1899,7 +1899,7 @@ const App = {
         }
 
         const bezeichnung = {
-            budget: 'Gesamtbudget', budget_pl1: 'PL1',
+            budget: this.plText('ui.gesamtbudget', 'Gesamtbudget'), budget_pl1: 'PL1',
             budget_pl2: 'PL2', budget_pl3: 'PL3'
         };
 
@@ -1919,7 +1919,7 @@ const App = {
                 <td style="text-align: right; color: ${farbe};">${vorzeichen}${this.formatCurrency(differenz)}</td>
                 <td>${e.grund
                         ? escapeHtml(e.grund)
-                        : '<span style="color: #999; font-style: italic;">ohne Angabe</span>'}</td>
+                        : `<span style="color: #999; font-style: italic;">${App.tx('txt.ohneAngabe2', "ohne Angabe")}</span>`}</td>
                 <td>${escapeHtml(e.benutzer || '-')}</td>
             `;
             tbody.appendChild(zeile);
@@ -1967,10 +1967,10 @@ const App = {
                 rechnung.notizen = notizText;
             }
 
-            this.showToast('success', 'Gespeichert', 'Notiz wurde gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.notizWurdeGespeichert', "Notiz wurde gespeichert"));
         } catch (error) {
             console.error('Fehler beim Speichern der Notiz:', error);
-            this.showToast('error', 'Fehler', 'Notiz konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.notizKonnteNichtGespeichertWerden', "Notiz konnte nicht gespeichert werden"));
         }
     },
 
@@ -1995,24 +1995,24 @@ const App = {
             <div id="move-rechnung-modal" class="modal-backdrop" style="display: flex;">
                 <div class="modal" style="max-width: 400px;">
                     <div class="modal-header">
-                        <h2 class="modal-title">Rechnung verschieben</h2>
+                        <h2 class="modal-title">${App.tx('txt.rechnungVerschieben', "Rechnung verschieben")}</h2>
                         <button class="modal-close" onclick="App.closeMoveRechnungDialog()">&times;</button>
                     </div>
                     <div class="modal-body">
                         <p style="margin-bottom: 1rem; color: #666;">
-                            Aktuelles Projekt: <strong>${currentName}</strong>
+                            ${App.tx('txt.aktuellesProjekt', "Aktuelles Projekt:")} <strong>${currentName}</strong>
                         </p>
                         <div class="form-group">
-                            <label class="form-label">Neues Projekt:</label>
+                            <label class="form-label">${App.tx('txt.neuesProjekt', "Neues Projekt:")}</label>
                             <select id="move-rechnung-projekt" class="form-control">
-                                <option value="">-- Projekt wählen --</option>
+                                <option value="">${App.tx('txt.projektWaehlen', "-- Projekt wählen --")}</option>
                                 ${optionen}
                             </select>
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button class="btn btn-outline" onclick="App.closeMoveRechnungDialog()">Abbrechen</button>
-                        <button class="btn btn-primary" onclick="App.moveRechnung('${rechnungId}', '${currentProjektId}')">Verschieben</button>
+                        <button class="btn btn-outline" onclick="App.closeMoveRechnungDialog()">${App.tx('txt.abbrechen', "Abbrechen")}</button>
+                        <button class="btn btn-primary" onclick="App.moveRechnung('${rechnungId}', '${currentProjektId}')">${App.tx('txt.verschieben', "Verschieben")}</button>
                     </div>
                 </div>
             </div>
@@ -2039,7 +2039,7 @@ const App = {
         const neuesProjektId = select?.value;
 
         if (!neuesProjektId) {
-            this.showToast('Fehler', 'Bitte wählen Sie ein Projekt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEinProjekt', "Bitte wählen Sie ein Projekt"), 'error');
             return;
         }
 
@@ -2051,7 +2051,7 @@ const App = {
             const projektName = neuesProjekt ? neuesProjekt.name : neuesProjektId;
 
             this.closeMoveRechnungDialog();
-            this.showToast('Erfolg', `Rechnung nach "${projektName}" verschoben`, 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), `${App.tx('txt.rechnungNachVerschoben', "Rechnung nach \"{0}\" verschoben", [projektName])}`, 'success');
 
             // Ansicht aktualisieren - die Rechnung ist jetzt in einem
             // anderen Projekt und faellt aus der Kostentabelle heraus.
@@ -2059,7 +2059,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Verschieben:', error);
-            this.showToast('Fehler', 'Rechnung konnte nicht verschoben werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.rechnungKonnteNichtVerschobenWerden', "Rechnung konnte nicht verschoben werden"), 'error');
         }
     },
 
@@ -2105,6 +2105,18 @@ const App = {
             console.warn('Benutzernamen nicht geladen:', e);
             this.benutzerNamen = [];
         }
+    },
+
+    /**
+     * Uebersetzter Text mit Platzhaltern {0}, {1}, ... (Meldungen in app.js).
+     * Fehlt die Uebersetzung, gilt der deutsche Text aus dem Aufruf.
+     */
+    tx: function(schluessel, rueckfall, werte) {
+        let text = this.plText(schluessel, rueckfall);
+        if (werte && werte.length) {
+            text = String(text).replace(/\{(\d+)\}/g, (m, i) => (werte[i] === undefined ? m : String(werte[i])));
+        }
+        return text;
     },
 
     plText: function(schluessel, rueckfall) {
@@ -2258,7 +2270,7 @@ const App = {
                     <span style="font-weight: 600; color: ${summeColor};">${escapeHtml(this.plText('projectView.plBudgetSum', 'Summe PL-Budgets (brutto)'))}</span>
                     <span style="font-weight: 700; color: ${summeColor};">${this.formatCurrency(totalPlBudget)}</span>
                 </div>
-                ${isPlBudgetOverTotal ? `<div style="color: #e74c3c; font-size: 0.75rem; margin-top: 0.25rem;">⚠ Überschreitet Gesamtbudget (${this.formatCurrency(gesamtBudget)})</div>` : ''}
+                ${isPlBudgetOverTotal ? `<div style="color: #e74c3c; font-size: 0.75rem; margin-top: 0.25rem;">⚠ ${escapeHtml(this.plText('projectView.plOverTotal', 'Überschreitet Gesamtbudget ({betrag})').replace('{betrag}', this.formatCurrency(gesamtBudget)))}</div>` : ''}
             </div>
         `;
 
@@ -2731,7 +2743,7 @@ const App = {
                 return {
                     id: k.id,
                     datum: k.date || k.created_at,
-                    quelle: 'Manuell',
+                    quelle: App.tx('txt.manuell', "Manuell"),
                     lieferant: k.supplierName || k.supplier || '-',
                     beschreibung: k.description || '-',
                     notiz: k.notiz || '',
@@ -2761,7 +2773,7 @@ const App = {
                 return {
                     id: k.id,
                     datum: k.date || k.created_at,
-                    quelle: 'Manuell',
+                    quelle: App.tx('txt.manuell', "Manuell"),
                     lieferant: k.supplierName || k.supplier || '-',
                     beschreibung: k.description || '-',
                     // Ohne eigenen Lieferanten: der der verknuepften
@@ -2914,23 +2926,23 @@ const App = {
         // Bewegungsliste: ein Haken fuer kontrolliert, ein Euro fuer
         // bezahlt. Der Stand steht als Plakette davor.
         const plaketten = {
-            neu: '<span class="badge" style="background: #f5f5f5; color: #616161;">Neu</span>',
-            kontrolliert: '<span class="badge" style="background: #fff3e0; color: #e65100;">Kontrolliert</span>',
-            bezahlt: '<span class="badge" style="background: #e8f5e9; color: #2e7d32;">Bezahlt</span>'
+            neu: `<span class="badge" style="background: #f5f5f5; color: #616161;">${App.tx('txt.neu', "Neu")}</span>`,
+            kontrolliert: `<span class="badge" style="background: #fff3e0; color: #e65100;">${App.tx('txt.kontrolliert', "Kontrolliert")}</span>`,
+            bezahlt: `<span class="badge" style="background: #e8f5e9; color: #2e7d32;">${App.tx('txt.bezahlt', "Bezahlt")}</span>`
         };
 
         let knoepfe = '';
         if (darfSchreiben) {
             if (stand === 'neu') {
-                knoepfe += `<button class="btn btn-sm btn-primary" style="padding: 0.1rem 0.35rem;" title="Als kontrolliert markieren"
+                knoepfe += `<button class="btn btn-sm btn-primary" style="padding: 0.1rem 0.35rem;" title="${App.tx('txt.alsKontrolliertMarkieren', "Als kontrolliert markieren")}"
                         onclick="App.setzeKontrollstand('${k.invoiceId}', 'kontrolliert')">${Icons.check}</button>`;
             }
             if (stand !== 'bezahlt' && darfBezahlen) {
-                knoepfe += `<button class="btn btn-sm btn-success" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="Als bezahlt markieren"
+                knoepfe += `<button class="btn btn-sm btn-success" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="${App.tx('txt.alsBezahltMarkieren', "Als bezahlt markieren")}"
                         onclick="App.zeigeBezahltDialog('${k.invoiceId}')">&euro;</button>`;
             }
             if (stand === 'kontrolliert') {
-                knoepfe += `<button class="btn btn-sm btn-outline" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="Zurueck auf neu"
+                knoepfe += `<button class="btn btn-sm btn-outline" style="padding: 0.1rem 0.35rem; margin-left: 0.15rem;" title="${App.tx('txt.zurueckAufNeu', "Zurueck auf neu")}"
                         onclick="App.setzeKontrollstand('${k.invoiceId}', 'neu')">&#8630;</button>`;
             }
         }
@@ -2943,10 +2955,10 @@ const App = {
         // aenderbare Zahldatum darunter - nebeneinander wird es in der
         // schmalen Spalte zusammengequetscht.
         const art = k.zahlungsart
-            ? `<span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.65rem;" title="Zahlungsart">${escapeHtml(this.zahlungsartText(k.zahlungsart))}</span>`
-            : '<span class="shop-leise" style="font-size: 0.7rem;">ohne Zahlungsart</span>';
+            ? `<span class="badge" style="background: #e8f5e9; color: #2e7d32; font-size: 0.65rem;" title="${App.tx('txt.zahlungsart', "Zahlungsart")}">${escapeHtml(this.zahlungsartText(k.zahlungsart))}</span>`
+            : `<span class="shop-leise" style="font-size: 0.7rem;">${App.tx('txt.ohneZahlungsart', "ohne Zahlungsart")}</span>`;
         const datum = k.bezahltAm
-            ? `<input type="date" value="${k.bezahltAm}" class="kontroll-datum" title="Zahldatum"
+            ? `<input type="date" value="${k.bezahltAm}" class="kontroll-datum" title="${App.tx('txt.zahldatum', "Zahldatum")}"
                       ${darfBezahlen ? '' : 'disabled'} onchange="App.updateBezahltDatumProjekt('${k.invoiceId}', this.value)">`
             : '';
         return `<div class="kontroll-zelle">${plaketten.bezahlt}${art}</div>`
@@ -3011,10 +3023,10 @@ const App = {
         try {
             await ApiClient.updateInvoice(invoiceId, { status: neuerStand });
             this.aktualisiereKostenZeile(invoiceId, { workflowStatus: neuerStand });
-            this.showToast('success', 'Gespeichert',
-                neuerStand === 'kontrolliert' ? 'Als kontrolliert markiert' : 'Auf "neu" zurückgesetzt');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"),
+                neuerStand === 'kontrolliert' ? App.tx('txt.alsKontrolliertMarkiert', "Als kontrolliert markiert") : App.tx('txt.aufNeuZurueckgesetzt', "Auf \"neu\" zurückgesetzt"));
         } catch (error) {
-            this.showToast('error', 'Fehler', error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), error.message);
             await this.loadProjectDetails(this.currentProjectId);
         }
     },
@@ -3022,19 +3034,19 @@ const App = {
     zeigeBezahltDialog: function(invoiceId) {
         const erlaubt = this.erlaubteZahlungsarten();
         if (!erlaubt.length) {
-            this.showToast('error', 'Keine Berechtigung', 'Für dich ist keine Zahlungsart freigegeben - bitte beim Admin melden.');
+            this.showToast('error', App.tx('txt.keineBerechtigung', "Keine Berechtigung"), App.tx('txt.fuerDichIstKeineZahlungsartFreigegeben', "Für dich ist keine Zahlungsart freigegeben - bitte beim Admin melden."));
             return;
         }
         this.bezahltDialogId = invoiceId;
         const k = (this.allProjectCosts || []).find(x => x.invoiceId === invoiceId);
-        document.getElementById('bezahlt-dialog-titel').textContent = k ? (k.beschreibung || 'Rechnung') : 'Rechnung';
+        document.getElementById('bezahlt-dialog-titel').textContent = k ? (k.beschreibung || App.tx('txt.rechnung', "Rechnung")) : App.tx('txt.rechnung', "Rechnung");
         document.getElementById('bezahlt-dialog-betrag').textContent = k ? this.formatCurrency(k.betrag || 0) : '';
         document.getElementById('bezahlt-dialog-datum').value = new Date().toISOString().split('T')[0];
         const art = document.getElementById('bezahlt-dialog-art');
         art.innerHTML = erlaubt.map(z => `<option value="${z}">${escapeHtml(this.ZAHLUNGSARTEN[z])}</option>`).join('');
         art.value = this.standardZahlungsart();
         document.getElementById('bezahlt-dialog-hinweis').textContent = erlaubt.length === 1
-            ? 'Für dich ist nur diese Zahlungsart freigegeben.' : '';
+            ? App.tx('txt.fuerDichIstNurDieseZahlungsart', "Für dich ist nur diese Zahlungsart freigegeben.") : '';
         this.showModal('bezahlt-dialog');
     },
 
@@ -3042,14 +3054,14 @@ const App = {
         const invoiceId = this.bezahltDialogId;
         const datum = document.getElementById('bezahlt-dialog-datum').value;
         const zahlungsart = document.getElementById('bezahlt-dialog-art').value;
-        if (!datum) { this.showToast('warning', 'Datum', 'Bitte ein Zahldatum angeben'); return; }
+        if (!datum) { this.showToast('warning', App.tx('txt.datum', "Datum"), App.tx('txt.bitteEinZahldatumAngeben', "Bitte ein Zahldatum angeben")); return; }
         try {
             await ApiClient.updateInvoice(invoiceId, { status: 'bezahlt', paid_at: datum, zahlungsart });
             this.hideModal('bezahlt-dialog');
             this.aktualisiereKostenZeile(invoiceId, { workflowStatus: 'bezahlt', bezahltAm: datum, zahlungsart });
-            this.showToast('success', 'Bezahlt', `Als bezahlt markiert (${this.zahlungsartText(zahlungsart)})`);
+            this.showToast('success', App.tx('txt.bezahlt', "Bezahlt"), `${App.tx('txt.alsBezahltMarkiert', "Als bezahlt markiert ({0})", [this.zahlungsartText(zahlungsart)])}`);
         } catch (error) {
-            this.showToast('error', 'Fehler', error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), error.message);
         }
     },
 
@@ -3227,8 +3239,8 @@ const App = {
             // Tabelle "Rechnungskontrolle".
             if (k.isDatev && k.rechnungId) {
                 aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.15rem 0.35rem;"
-                        onclick="App.showMoveRechnungDialog('${k.rechnungId}', '${this.currentProjectId}')" title="In anderes Projekt verschieben">
-                        <img src="assets/icons/05-move.svg" alt="Verschieben" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
+                        onclick="App.showMoveRechnungDialog('${k.rechnungId}', '${this.currentProjectId}')" title="${App.tx('txt.inAnderesProjektVerschieben', "In anderes Projekt verschieben")}">
+                        <img src="assets/icons/05-move.svg" alt="${App.tx('txt.verschieben', "Verschieben")}" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
             }
 
             // Preventivi (Angebote) - nur bei geplanten Positionen
@@ -3241,10 +3253,10 @@ const App = {
             // Edit/Delete Buttons für manuelle Kosten (nicht DATEV)
             if (!k.isDatev && k.costId) {
                 if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
-                    aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="Bearbeiten">${Icons.edit}</button>`;
+                    aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>`;
                 }
                 if (DataManager.hasDeleteAccess && DataManager.hasDeleteAccess('access_projekte')) {
-                    aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="Löschen">${Icons.delete}</button>`;
+                    aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>`;
                 }
             }
 
@@ -3268,7 +3280,7 @@ const App = {
             if (k.updated_by || k.created_by) {
                 const userId = k.updated_by || k.created_by;
                 const date = k.updated_at || k.created_at;
-                const userName = resolveUserName(userId) || 'System';
+                const userName = resolveUserName(userId) || App.tx('txt.system', "System");
                 const shortDate = date ? new Date(date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
                 bearbeiterInfo = `<span style="font-size: 0.7rem; color: #888;">${userName}<br>${shortDate}</span>`;
             }
@@ -3475,7 +3487,7 @@ const App = {
             const selectedCount = this.selectedCostIds.size;
             if (selectedCount > 0) {
                 bar.style.display = 'block';
-                count.textContent = `${selectedCount} ausgewählt`;
+                count.textContent = `${selectedCount}${App.tx('txt.ausgewaehlt', " ausgewählt")}`;
             } else {
                 bar.style.display = 'none';
             }
@@ -3495,12 +3507,12 @@ const App = {
         const kostentypValue = select ? select.value : '';
 
         if (!kostentypValue) {
-            alert('Bitte wählen Sie einen Kostentyp aus.');
+            alert(App.tx('txt.bitteWaehlenSieEinenKostentypAus', "Bitte wählen Sie einen Kostentyp aus."));
             return;
         }
 
         if (this.selectedCostIds.size === 0) {
-            alert('Keine Einträge ausgewählt.');
+            alert(App.tx('txt.keineEintraegeAusgewaehlt', "Keine Einträge ausgewählt."));
             return;
         }
 
@@ -3547,10 +3559,10 @@ const App = {
             this.clearCostSelection();
             this.renderProjectCostsPage();
 
-            alert(`Kostentyp "${kostentypName}" wurde ${updatedCount} Einträgen zugewiesen.`);
+            alert(`${App.tx('txt.kostentypWurdeEintraegenZugewiesen', "Kostentyp \"{0}\" wurde {1} Einträgen zugewiesen.", [kostentypName, updatedCount])}`);
         } catch (error) {
             console.error('Fehler beim Zuweisen des Kostentyps:', error);
-            alert('Fehler beim Zuweisen: ' + error.message);
+            alert(App.tx('txt.fehlerBeimZuweisen', "Fehler beim Zuweisen: ") + error.message);
         }
     },
 
@@ -3574,7 +3586,7 @@ const App = {
                 paid_at: datum || null
             });
 
-            this.showToast('success', 'Gespeichert', 'Bezahlt-Datum aktualisiert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.bezahltDatumAktualisiert', "Bezahlt-Datum aktualisiert"));
 
             // Nur die Zeile nachziehen, nicht die ganze Ansicht - sonst
             // springt die Seite beim Tippen im Datumsfeld nach oben.
@@ -3582,7 +3594,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Aktualisieren:', error);
-            this.showToast('error', 'Fehler', error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), error.message);
         }
     },
 
@@ -4632,7 +4644,7 @@ const App = {
             this.aktualisierePlBudgetNachWechsel();
         } catch (error) {
             console.error('Fehler beim Aktualisieren des PL:', error);
-            this.showToast('Fehler beim Speichern', 'error');
+            this.showToast(App.tx('txt.fehlerBeimSpeichern', "Fehler beim Speichern"), 'error');
         }
     },
 
@@ -4651,7 +4663,7 @@ const App = {
             this.aktualisierePlBudgetNachWechsel();
         } catch (error) {
             console.error('Fehler beim Aktualisieren des PL:', error);
-            this.showToast('Fehler beim Speichern', 'error');
+            this.showToast(App.tx('txt.fehlerBeimSpeichern', "Fehler beim Speichern"), 'error');
         }
     },
 
@@ -4679,14 +4691,14 @@ const App = {
                         <span style="font-weight: 600;">${this.formatCurrency(data.total)}</span>
                     </div>
                     <div style="font-size: 0.75rem; color: #666; margin-left: 20px; margin-top: 0.25rem;">
-                        IST: ${this.formatCurrency(data.ist)} | Geplant: ${this.formatCurrency(data.provisorisch)}
+                        ${App.tx('txt.istGeplant', "IST: {0} | Geplant: ", [this.formatCurrency(data.ist)])}${this.formatCurrency(data.provisorisch)}
                     </div>
                 </div>
             `;
         }
 
         if (Object.keys(categories).length === 0) {
-            container.innerHTML = '<p style="color: #666; text-align: center; padding: 1rem;">Keine Kosten erfasst</p>';
+            container.innerHTML = `<p style="color: #666; text-align: center; padding: 1rem;">${App.tx('txt.keineKostenErfasst', "Keine Kosten erfasst")}</p>`;
         }
     },
 
@@ -4755,7 +4767,7 @@ const App = {
         this.befuelleProjektKontenVorschlaege();
         this.projektArtGewechselt();
         document.getElementById('project-form-id').value = '';
-        document.getElementById('project-modal-title').textContent = 'Neues Projekt';
+        document.getElementById('project-modal-title').textContent = App.tx('txt.neuesProjekt2', "Neues Projekt");
 
         // Bei einem neuen Projekt gibt es kein voriges Budget - also
         // auch keine Änderung zu begründen.
@@ -4862,7 +4874,7 @@ const App = {
         this.renderProjektKonten();
         this.projektArtGewechselt();
 
-        document.getElementById('project-modal-title').textContent = 'Projekt bearbeiten';
+        document.getElementById('project-modal-title').textContent = App.tx('txt.projektBearbeiten', "Projekt bearbeiten");
         await this.setzeProjektSichtbarkeit(project);
         this.sperreBudgetFelderOhneRecht((await this.ladeBudgetPositionen(projectId)).length);
         this.showModal('project-form-modal');
@@ -4919,7 +4931,7 @@ const App = {
             console.warn('Workspaces konnten nicht geladen werden:', error);
         }
         if (!workspaces.length) {
-            kasten.innerHTML = '<span style="color: #888; font-size: 0.8rem;">Keine Workspaces angelegt.</span>';
+            kasten.innerHTML = `<span style="color: #888; font-size: 0.8rem;">${App.tx('txt.keineWorkspacesAngelegt', "Keine Workspaces angelegt.")}</span>`;
             return;
         }
         const ids = (gewaehlt || []).map(String);
@@ -4953,7 +4965,7 @@ const App = {
         if (block && block.querySelectorAll) {
             block.querySelectorAll('input').forEach(el => { el.disabled = !istAdmin; });
             const hinweis = document.getElementById('project-sichtbarkeit-hinweis');
-            if (hinweis && !istAdmin) hinweis.textContent = 'Die Sichtbarkeit kann nur ein Admin ändern.';
+            if (hinweis && !istAdmin) hinweis.textContent = App.tx('txt.dieSichtbarkeitKannNurEinAdmin', "Die Sichtbarkeit kann nur ein Admin ändern.");
         }
     },
 
@@ -5017,7 +5029,7 @@ const App = {
             konten = await ApiClient.getKontoBezeichnungen() || [];
         } catch (error) {
             console.warn('Kontobezeichnungen nicht ladbar:', error);
-            liste.innerHTML = '<em style="color: #c62828;">Kontenplan nicht ladbar – Konten lassen sich als Muster eintippen.</em>';
+            liste.innerHTML = `<em style="color: #c62828;">${App.tx('txt.kontenplanNichtLadbarKontenLassenSich', "Kontenplan nicht ladbar – Konten lassen sich als Muster eintippen.")}</em>`;
             return;
         }
 
@@ -5068,8 +5080,8 @@ const App = {
 
         if (treffer.length === 0) {
             liste.innerHTML = suche
-                ? '<em style="color: #666;">Kein Konto passt zur Suche.</em>'
-                : '<em style="color: #666;">Kontenplan ist leer.</em>';
+                ? `<em style="color: #666;">${App.tx('txt.keinKontoPasstZurSuche', "Kein Konto passt zur Suche.")}</em>`
+                : `<em style="color: #666;">${App.tx('txt.kontenplanIstLeer', "Kontenplan ist leer.")}</em>`;
             return;
         }
 
@@ -5098,7 +5110,7 @@ const App = {
             </label>`;
         }).join('')
             + (sortiert.length > GRENZE
-                ? `<div style="color: #666; padding-top: 0.3rem;">… ${sortiert.length - GRENZE} weitere – bitte suchen</div>`
+                ? `<div style="color: #666; padding-top: 0.3rem;">${App.tx('txt.weitereBitteSuchen', "… {0} weitere – bitte suchen", [sortiert.length - GRENZE])}</div>`
                 : '');
     },
 
@@ -5176,7 +5188,7 @@ const App = {
         if (!container) return;
 
         if (this.projektKonten.length === 0) {
-            container.innerHTML = '<em style="color: #666;">Noch keine Konten gewählt - dann wird nichts automatisch zugeordnet.</em>';
+            container.innerHTML = `<em style="color: #666;">${App.tx('txt.nochKeineKontenGewaehltDannWird', "Noch keine Konten gewählt - dann wird nichts automatisch zugeordnet.")}</em>`;
             return;
         }
 
@@ -5186,7 +5198,7 @@ const App = {
             // Nach dem Hinzufuegen soll man noch sehen, was 2212 war.
             const name = e.muster !== null ? (this.projektKontenNamen[e.muster] || '') : '';
             const marke = e.muster === null
-                ? '<span style="color: #2e7d32; font-size: 0.7rem; text-transform: uppercase;">Bereich</span>'
+                ? `<span style="color: #2e7d32; font-size: 0.7rem; text-transform: uppercase;">${App.tx('txt.bereich', "Bereich")}</span>`
                 : '';
             return `
             <span style="display: inline-flex; align-items: center; gap: 0.3rem; background: white; border: 1px solid #c8e6c9; border-radius: 12px; padding: 0.1rem 0.5rem; margin: 0 0.25rem 0.25rem 0;">
@@ -5196,7 +5208,7 @@ const App = {
                 <button type="button" class="btn btn-sm"
                         style="padding: 0; background: transparent; border: none; cursor: pointer; color: #c62828; line-height: 1;"
                         onclick="App.projektKontoEntfernen(${index})"
-                        title="Eintrag entfernen">&times;</button>
+                        title="${App.tx('txt.eintragEntfernen', "Eintrag entfernen")}">&times;</button>
             </span>`;
         }).join('');
     },
@@ -5209,18 +5221,18 @@ const App = {
         const feld = document.getElementById('project-konto-eingabe');
         const konto = (feld?.value || '').trim();
         if (!konto) {
-            this.showToast('warning', 'Nichts eingegeben',
-                'Konten kreuzt man oben an; hier gehören Muster wie 22% hin.');
+            this.showToast('warning', App.tx('txt.nichtsEingegeben', "Nichts eingegeben"),
+                App.tx('txt.kontenKreuztManObenAnHier', "Konten kreuzt man oben an; hier gehören Muster wie 22% hin."));
             return;
         }
 
         if (/^%+$/.test(konto)) {
             this.showToast('error', 'Zu weit',
-                'Das Muster "%" allein würde jede Buchung treffen.');
+                App.tx('txt.dasMusterAlleinWuerdeJedeBuchung', "Das Muster \"%\" allein würde jede Buchung treffen."));
             return;
         }
         if (this.projektKontenEnthalten({ muster: konto })) {
-            this.showToast('warning', 'Schon gewählt', `${konto} steht schon in der Liste.`);
+            this.showToast('warning', App.tx('txt.schonGewaehlt', "Schon gewählt"), `${konto}${App.tx('txt.stehtSchonInDerListe', " steht schon in der Liste.")}`);
             return;
         }
 
@@ -5267,18 +5279,18 @@ const App = {
         const bis = (bisFeld?.value || '').trim();
 
         if (!von || !bis) {
-            this.showToast('warning', 'Unvollständig',
-                'Ein Bereich braucht beide Grenzen - von und bis.');
+            this.showToast('warning', App.tx('txt.unvollstaendig', "Unvollständig"),
+                App.tx('txt.einBereichBrauchtBeideGrenzenVon', "Ein Bereich braucht beide Grenzen - von und bis."));
             return;
         }
         if (von.slice(0, bis.length) > bis) {
-            this.showToast('error', 'Verkehrt herum',
-                `${von} liegt hinter ${bis}.`);
+            this.showToast('error', App.tx('txt.verkehrtHerum', "Verkehrt herum"),
+                `${von}${App.tx('txt.liegtHinter', " liegt hinter {0}.", [bis])}`);
             return;
         }
         if (this.projektKontenEnthalten({ von, bis })) {
-            this.showToast('warning', 'Schon gewählt',
-                `Der Bereich ${von} – ${bis} steht schon in der Liste.`);
+            this.showToast('warning', App.tx('txt.schonGewaehlt', "Schon gewählt"),
+                `${App.tx('txt.derBereichStehtSchonInDer', "Der Bereich {0} – {1} steht schon in der Liste.", [von, bis])}`);
             return;
         }
 
@@ -5343,25 +5355,25 @@ const App = {
         if (anzahl === 0) return;
 
         const frage = anzahl === 1
-            ? 'Eine Buchung ist diesem Projekt über eine Konten-Regel zugeordnet, '
-              + 'passt aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n'
-              + 'Zuordnung entfernen?'
-            : `${anzahl} Buchungen sind diesem Projekt über eine Konten-Regel zugeordnet, `
-              + 'passen aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n'
-              + 'Zuordnung entfernen?';
+            ? App.tx('txt.eineBuchungIstDiesemProjektUeber', "Eine Buchung ist diesem Projekt über eine Konten-Regel zugeordnet, ")
+              + App.tx('txt.passtAberNichtMehrZuDen', "passt aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n")
+              + App.tx('txt.zuordnungEntfernen', "Zuordnung entfernen?")
+            : `${anzahl}${App.tx('txt.buchungenSindDiesemProjektUeberEine', " Buchungen sind diesem Projekt über eine Konten-Regel zugeordnet,")} `
+              + App.tx('txt.passenAberNichtMehrZuDen', "passen aber nicht mehr zu den gewählten Konten oder zum Zeitraum.\n\n")
+              + App.tx('txt.zuordnungEntfernen', "Zuordnung entfernen?");
 
-        if (!confirm(frage + '\n\nVon Hand zugeordnete Buchungen bleiben unberührt.')) {
+        if (!confirm(frage + App.tx('txt.vonHandZugeordneteBuchungenBleibenUnberu', "\n\nVon Hand zugeordnete Buchungen bleiben unberührt."))) {
             return;
         }
 
         try {
             const ergebnis = await ApiClient.projektKontenLoesen(id);
-            this.showToast('success', 'Gelöst',
-                `${ergebnis.geloest} Buchungen sind wieder ohne Projekt.`);
+            this.showToast('success', App.tx('txt.geloest', "Gelöst"),
+                `${ergebnis.geloest}${App.tx('txt.buchungenSindWiederOhneProjekt', " Buchungen sind wieder ohne Projekt.")}`);
             await DataManager.clearCache();
         } catch (error) {
             console.error('Fehler beim Lösen der Zuordnung:', error);
-            this.showToast('error', 'Fehler', `Lösen fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.loesenFehlgeschlagen', "Lösen fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -5379,21 +5391,21 @@ const App = {
                 // Auch ohne Konten kann noch etwas aus einer frueheren
                 // Regel haengen - genau der gemeldete Fall.
                 await this.projektKontenAufraeumen(id, ergebnis.verwaist);
-                this.showToast('warning', 'Nichts zugeordnet', ergebnis.hinweis);
+                this.showToast('warning', App.tx('txt.nichtsZugeordnet', "Nichts zugeordnet"), ergebnis.hinweis);
                 return;
             }
 
             const nachsatz = ergebnis.schonZugeordnet > 0
-                ? ` ${ergebnis.schonZugeordnet} Buchungen gehören schon zu einem anderen Projekt und bleiben dort.`
+                ? ` ${ergebnis.schonZugeordnet}${App.tx('txt.buchungenGehoerenSchonZuEinemAnderen', " Buchungen gehören schon zu einem anderen Projekt und bleiben dort.")}`
                 : '';
-            this.showToast('success', 'Zugeordnet',
-                `${ergebnis.zugeordnet} Buchungen diesem Projekt zugeordnet.${nachsatz}`);
+            this.showToast('success', App.tx('txt.zugeordnet', "Zugeordnet"),
+                `${ergebnis.zugeordnet}${App.tx('txt.buchungenDiesemProjektZugeordnet', " Buchungen diesem Projekt zugeordnet.")}${nachsatz}`);
 
             await this.projektKontenAufraeumen(id, ergebnis.verwaist);
             await DataManager.clearCache();
         } catch (error) {
             console.error('Fehler beim Zuordnen der Buchungen:', error);
-            this.showToast('error', 'Fehler', `Zuordnung fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.zuordnungFehlgeschlagen', "Zuordnung fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -5498,11 +5510,11 @@ const App = {
         const restEl = document.getElementById('pl-budget-rest');
         if (restEl) {
             if (rest < 0) {
-                restEl.innerHTML = `<span style="color: #e74c3c;">Überschritten: ${this.formatCurrency(Math.abs(rest))}</span>`;
+                restEl.innerHTML = `<span style="color: #e74c3c;">${App.tx('txt.ueberschritten', "Überschritten: ")}${this.formatCurrency(Math.abs(rest))}</span>`;
             } else if (rest > 0) {
-                restEl.innerHTML = `<span style="color: #2e7d32;">Noch verfügbar: ${this.formatCurrency(rest)}</span>`;
+                restEl.innerHTML = `<span style="color: #2e7d32;">${App.tx('txt.nochVerfuegbar', "Noch verfügbar: ")}${this.formatCurrency(rest)}</span>`;
             } else {
-                restEl.innerHTML = `<span style="color: #666;">Vollständig aufgeteilt</span>`;
+                restEl.innerHTML = `<span style="color: #666;">${App.tx('txt.vollstaendigAufgeteilt', "Vollständig aufgeteilt")}</span>`;
             }
         }
 
@@ -5545,8 +5557,8 @@ const App = {
         };
 
         const bezeichnung = {
-            budget: 'Gesamtbudget', budgetPl1: 'Budget PL1',
-            budgetPl2: 'Budget PL2', budgetPl3: 'Budget PL3'
+            budget: this.plText('ui.gesamtbudget', 'Gesamtbudget'), budgetPl1: this.plText('ui.budgetPl1', 'Budget PL1'),
+            budgetPl2: this.plText('ui.budgetPl2', 'Budget PL2'), budgetPl3: this.plText('ui.budgetPl3', 'Budget PL3')
         };
 
         const zeilen = [];
@@ -5639,8 +5651,8 @@ const App = {
             const erhoehung = (projectData.budget || 0) > (this.budgetVorher.budget || 0);
 
             if (erhoehung && !grund) {
-                this.showToast('error', 'Grund fehlt',
-                    'Bitte einen Grund für die Budget-Erhöhung angeben.');
+                this.showToast('error', App.tx('txt.grundFehlt', "Grund fehlt"),
+                    App.tx('txt.bitteEinenGrundFuerDieBudget', "Bitte einen Grund für die Budget-Erhöhung angeben."));
                 document.getElementById('project-budget-grund')?.focus();
                 return;
             }
@@ -5652,11 +5664,11 @@ const App = {
             if (id) {
                 // ID direkt verwenden (UUID für Supabase, Nummer für localStorage)
                 await DataManager.updateProject(id, projectData);
-                this.showToast('success', 'Gespeichert', 'Projekt wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.projektWurdeAktualisiert', "Projekt wurde aktualisiert"));
             } else {
                 const neuesProjekt = await DataManager.addProject(projectData);
                 projektId = neuesProjekt && neuesProjekt.id ? neuesProjekt.id : null;
-                this.showToast('success', 'Erstellt', 'Neues Projekt wurde angelegt');
+                this.showToast('success', App.tx('txt.erstellt', "Erstellt"), App.tx('txt.neuesProjektWurdeAngelegt', "Neues Projekt wurde angelegt"));
             }
 
             // Bilanzkonten speichern - nur bei internen Projekten und
@@ -5675,8 +5687,8 @@ const App = {
                     await this.projektKontenAufraeumen(projektId, offen && offen.verwaist);
                 } catch (error) {
                     console.error('Bilanzkonten konnten nicht gespeichert werden:', error);
-                    this.showToast('warning', 'Konten nicht gespeichert',
-                        `Das Projekt ist gespeichert, die Bilanzkonten nicht: ${error.message}`);
+                    this.showToast('warning', App.tx('txt.kontenNichtGespeichert', "Konten nicht gespeichert"),
+                        `${App.tx('txt.dasProjektIstGespeichertDieBilanzkonten', "Das Projekt ist gespeichert, die Bilanzkonten nicht: ")}${error.message}`);
                 }
             }
 
@@ -5691,29 +5703,29 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Speichern des Projekts:', error);
-            this.showToast('error', 'Fehler', 'Projekt konnte nicht gespeichert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.projektKonnteNichtGespeichertWerden', "Projekt konnte nicht gespeichert werden: ") + error.message);
         }
     },
 
     deleteProject: async function(projectId) {
         const projekt = (await DataManager.getProjects() || []).find(p => String(p.id) === String(projectId));
-        const name = projekt ? projekt.name : 'Projekt';
+        const name = projekt ? projekt.name : App.tx('txt.projekt', "Projekt");
 
         // Der alte Text versprach, Budgets und Kosten wuerden
         // mitgeloescht. Das stimmte nie - sie bleiben stehen, das
         // Projekt wird nur ausgeblendet. Genau das soll die Rueckfrage
         // auch sagen.
-        if (!confirm(`„${name}" wirklich löschen?\n\nDas Projekt verschwindet aus allen Listen. Budget, Kosten und zugeordnete Buchungen bleiben in der Datenbank stehen und können von der Technik wiederhergestellt werden.`)) {
+        if (!confirm(`${App.tx('txt.wirklichLoeschenDasProjektVerschwindetAu', "„{0}\" wirklich löschen?\n\nDas Projekt verschwindet aus allen Listen. Budget, Kosten und zugeordnete Buchungen bleiben in der Datenbank stehen und können von der Technik wiederhergestellt werden.", [name])}`)) {
             return;
         }
 
         try {
             await DataManager.deleteProject(projectId);
-            this.showToast('success', 'Gelöscht', name);
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), name);
             await this.loadProjects();
         } catch (error) {
             console.error('Fehler beim Löschen des Projekts:', error);
-            this.showToast('error', 'Fehler', 'Projekt konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.projektKonnteNichtGeloeschtWerden', "Projekt konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -5730,7 +5742,7 @@ const App = {
         // Projekt-Dropdown befüllen
         const projectSelect = document.getElementById('cost-filter-project');
         const projects = DataManager.getProjects();
-        projectSelect.innerHTML = '<option value="">Alle Projekte</option>';
+        projectSelect.innerHTML = `<option value="">${App.tx('txt.alleProjekte', "Alle Projekte")}</option>`;
         projects.forEach(p => {
             projectSelect.innerHTML += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
         });
@@ -5738,7 +5750,7 @@ const App = {
         // Kategorie-Dropdown befüllen
         const categorySelect = document.getElementById('cost-filter-category');
         const costTypes = DataManager.getActiveCostTypes();
-        categorySelect.innerHTML = '<option value="">Alle Kategorien</option>';
+        categorySelect.innerHTML = `<option value="">${App.tx('txt.alleKategorien', "Alle Kategorien")}</option>`;
         costTypes.forEach(ct => {
             categorySelect.innerHTML += `<option value="${escapeHtml(ct.name)}">${escapeHtml(ct.name)}</option>`;
         });
@@ -5746,7 +5758,7 @@ const App = {
         // Lieferant-Dropdown befüllen
         const supplierSelect = document.getElementById('cost-filter-supplier');
         const suppliers = DataManager.getActiveSuppliers();
-        supplierSelect.innerHTML = '<option value="">Alle Lieferanten</option>';
+        supplierSelect.innerHTML = `<option value="">${App.tx('txt.alleLieferanten', "Alle Lieferanten")}</option>`;
         suppliers.forEach(s => {
             supplierSelect.innerHTML += `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}</option>`;
         });
@@ -5790,7 +5802,7 @@ const App = {
                 <td>${escapeHtml(project ? project.name : '-')}</td>
                 <td>
                     <span class="badge badge-${(cost.type === 'ist' || cost.type === 'effektiv') ? 'danger' : 'warning'}">
-                        ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : 'Prov.'}
+                        ${(cost.type === 'ist' || cost.type === 'effektiv') ? 'IST' : App.tx('txt.prov', "Prov.")}
                     </span>
                 </td>
                 <td>${cost.category}</td>
@@ -5803,7 +5815,7 @@ const App = {
                         <button class="btn btn-sm btn-convert" onclick="App.showConvertModal(${cost.id})">In IST</button>
                     ` : ''}
                     ${DataManager.hasWriteAccess('access_projekte') ? `
-                        <button class="btn btn-sm btn-primary" onclick="App.editCost(${cost.id})">Edit</button>
+                        <button class="btn btn-sm btn-primary" onclick="App.editCost(${cost.id})">${App.tx('txt.edit', "Edit")}</button>
                     ` : ''}
                     ${DataManager.hasDeleteAccess('access_projekte') ? `
                         <button class="btn btn-sm btn-danger" onclick="App.deleteCost(${cost.id})">X</button>
@@ -5828,9 +5840,9 @@ const App = {
         document.getElementById('cost-type').value = isGeplant ? 'geplant' : 'ist';
 
         // Labels anpassen
-        document.getElementById('cost-amount-label').textContent = isGeplant ? 'Angebotsbetrag (EUR) *' : 'Rechnungsbetrag (EUR) *';
-        document.getElementById('cost-invoice-label').textContent = isGeplant ? 'Angebotsnummer' : 'Rechnungsnummer';
-        document.getElementById('cost-pdf-label').textContent = isGeplant ? 'Angebot (PDF)' : 'Rechnung (PDF)';
+        document.getElementById('cost-amount-label').textContent = isGeplant ? App.tx('txt.angebotsbetragEur', "Angebotsbetrag (EUR) *") : App.tx('txt.rechnungsbetragEur', "Rechnungsbetrag (EUR) *");
+        document.getElementById('cost-invoice-label').textContent = isGeplant ? App.tx('txt.angebotsnummer', "Angebotsnummer") : App.tx('txt.rechnungsnummer', "Rechnungsnummer");
+        document.getElementById('cost-pdf-label').textContent = isGeplant ? App.tx('txt.angebotPdf', "Angebot (PDF)") : App.tx('txt.rechnungPdf', "Rechnung (PDF)");
 
         // Placeholder anpassen
         document.getElementById('cost-invoice').placeholder = isGeplant ? 'z.B. ANG-2026-0123' : 'z.B. RG-2026-0123';
@@ -5933,7 +5945,7 @@ const App = {
 
         document.getElementById('cost-form').reset();
         document.getElementById('cost-form-id').value = '';
-        document.getElementById('cost-modal-title').textContent = 'Kosten erfassen';
+        document.getElementById('cost-modal-title').textContent = App.tx('txt.kostenErfassen', "Kosten erfassen");
 
         // Anhang-Bereich zurücksetzen
         document.getElementById('cost-existing-attachments').style.display = 'none';
@@ -5964,12 +5976,12 @@ const App = {
         // Kostentyp-Dropdown befüllen
         const kostentypSelect = document.getElementById('cost-kostentyp');
         if (kostentypSelect) {
-            kostentypSelect.innerHTML = '<option value="">-- Kein Kostentyp --</option>' +
+            kostentypSelect.innerHTML = `<option value="">${App.tx('txt.keinKostentyp', "-- Kein Kostentyp --")}</option>` +
                 costTypes.map(ct => `<option value="${escapeHtml(ct.name)}">${escapeHtml(ct.name)}</option>`).join('');
         }
 
         // Lieferant-Dropdown befüllen
-        let supplierHtml = '<option value="">-- Kein Lieferant --</option>';
+        let supplierHtml = `<option value="">${App.tx('txt.keinLieferant', "-- Kein Lieferant --")}</option>`;
         if (datevLieferanten.length > 0) {
             supplierHtml += '<optgroup label="DATEV-Lieferanten">' +
                 datevLieferanten.map(l => `<option value="datev_${escapeHtml(l.partitaIva)}">${escapeHtml(l.name)} (${escapeHtml(l.partitaIva)})</option>`).join('') +
@@ -6053,7 +6065,7 @@ const App = {
 
         if (!cost) {
             this.closeModal('cost-form-modal');
-            this.showToast('Kosten nicht gefunden', 'error');
+            this.showToast(App.tx('txt.kostenNichtGefunden', "Kosten nicht gefunden"), 'error');
             return;
         }
 
@@ -6076,7 +6088,7 @@ const App = {
         // Wenn keine Übereinstimmung, alte Kategorie als erste Option anzeigen
         if (!matchingType && costCategory) {
             const displayCategory = cost.category.charAt(0).toUpperCase() + cost.category.slice(1);
-            categoryOptionsHtml = `<option value="${escapeHtml(cost.category)}" selected>${escapeHtml(displayCategory)} (nicht mehr verfügbar)</option>`;
+            categoryOptionsHtml = `<option value="${escapeHtml(cost.category)}" selected>${escapeHtml(displayCategory)}${App.tx('txt.nichtMehrVerfuegbar', " (nicht mehr verfügbar)")}</option>`;
         }
 
         categoryOptionsHtml += costTypes.map(ct => {
@@ -6087,7 +6099,7 @@ const App = {
         document.getElementById('cost-category').innerHTML = categoryOptionsHtml;
 
         // Lieferant-Dropdown
-        let supplierHtml = '<option value="">-- Kein Lieferant --</option>';
+        let supplierHtml = `<option value="">${App.tx('txt.keinLieferant', "-- Kein Lieferant --")}</option>`;
         if (datevLieferanten.length > 0) {
             supplierHtml += '<optgroup label="DATEV-Lieferanten">' + datevLieferanten.map(l => {
                 const value = `datev_${l.partitaIva}`;
@@ -6127,7 +6139,7 @@ const App = {
 
         // Modus und Titel setzen
         this.setCostMode(mode);
-        document.getElementById('cost-modal-title').textContent = isGeplant ? 'Geplante Kosten bearbeiten' : 'Kosten bearbeiten';
+        document.getElementById('cost-modal-title').textContent = isGeplant ? App.tx('txt.geplanteKostenBearbeiten', "Geplante Kosten bearbeiten") : App.tx('txt.kostenBearbeiten', "Kosten bearbeiten");
         this.updateMwstPreview();
 
         // Preventivi der Position in den Abschnitt des Reiters "Geplant"
@@ -6153,7 +6165,7 @@ const App = {
         container.style.display = 'block';
 
         // Dateiname extrahieren
-        const fileName = filePath.split('/').pop() || 'Anhang';
+        const fileName = filePath.split('/').pop() || App.tx('txt.anhang', "Anhang");
         const isPdf = fileName.toLowerCase().endsWith('.pdf');
         const isImage = /\.(jpg|jpeg|png|gif|webp)$/i.test(fileName);
 
@@ -6164,10 +6176,10 @@ const App = {
                     <span style="font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(fileName)}</span>
                 </div>
                 <div style="display: flex; gap: 0.5rem; flex-shrink: 0;">
-                    <button type="button" class="btn btn-sm btn-outline" onclick="App.previewCostAttachment('${escapeHtml(filePath)}')" title="Anzeigen">
+                    <button type="button" class="btn btn-sm btn-outline" onclick="App.previewCostAttachment('${escapeHtml(filePath)}')" title="${App.tx('txt.anzeigen', "Anzeigen")}">
                         👁
                     </button>
-                    <button type="button" class="btn btn-sm" style="background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.removeCostAttachment('${escapeHtml(cost.id)}', '${escapeHtml(filePath)}')" title="Entfernen">
+                    <button type="button" class="btn btn-sm" style="background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.removeCostAttachment('${escapeHtml(cost.id)}', '${escapeHtml(filePath)}')" title="${App.tx('txt.entfernen', "Entfernen")}">
                         🗑
                     </button>
                 </div>
@@ -6186,7 +6198,7 @@ const App = {
      * Entfernt einen Anhang von den Kosten
      */
     removeCostAttachment: async function(costId, filePath) {
-        if (!confirm('Anhang wirklich entfernen?')) return;
+        if (!confirm(App.tx('txt.anhangWirklichEntfernen', "Anhang wirklich entfernen?"))) return;
 
         try {
             // Datei vom Storage löschen
@@ -6200,10 +6212,10 @@ const App = {
             document.getElementById('cost-attachments-list').innerHTML = '';
             this.currentCostFilePath = null;
 
-            this.showToast('Anhang entfernt', 'success');
+            this.showToast(App.tx('txt.anhangEntfernt', "Anhang entfernt"), 'success');
         } catch (error) {
             console.error('Fehler beim Entfernen des Anhangs:', error);
-            this.showToast('Fehler beim Entfernen: ' + error.message, 'error');
+            this.showToast(App.tx('txt.fehlerBeimEntfernen', "Fehler beim Entfernen: ") + error.message, 'error');
         }
     },
 
@@ -6252,25 +6264,25 @@ const App = {
         if (mwstType === 'netto_reverse') {
             previewDiv.style.background = '#fff3e0';
             previewDiv.innerHTML = `
-                <div>Netto: <strong>${this.formatCurrency(netto)}</strong></div>
-                <div>MwSt (Reverse Charge): <strong style="color: #e65100;">${this.formatCurrency(mwst)}</strong></div>
-                <div>Effektive Kosten: <strong>${this.formatCurrency(gesamt)}</strong></div>
-                <div style="font-size: 0.75rem; color: #666; margin-top: 0.25rem;">MwSt wird ans Finanzamt abgeführt</div>
+                <div>${App.tx('txt.netto', "Netto:")} <strong>${this.formatCurrency(netto)}</strong></div>
+                <div>${App.tx('txt.mwstReverseCharge', "MwSt (Reverse Charge):")} <strong style="color: #e65100;">${this.formatCurrency(mwst)}</strong></div>
+                <div>${App.tx('txt.effektiveKosten', "Effektive Kosten:")} <strong>${this.formatCurrency(gesamt)}</strong></div>
+                <div style="font-size: 0.75rem; color: #666; margin-top: 0.25rem;">${App.tx('txt.mwstWirdAnsFinanzamtAbgefuehrt', "MwSt wird ans Finanzamt abgeführt")}</div>
             `;
         } else if (mwstType === 'netto_import') {
             previewDiv.style.background = '#fff3e0';
             previewDiv.innerHTML = `
-                <div>Netto: <strong>${this.formatCurrency(netto)}</strong></div>
-                <div>Import-MwSt: <strong style="color: #e65100;">${this.formatCurrency(mwst)}</strong></div>
-                <div>Effektive Kosten: <strong>${this.formatCurrency(gesamt)}</strong></div>
-                <div style="font-size: 0.75rem; color: #666; margin-top: 0.25rem;">MwSt bei Einfuhr fällig</div>
+                <div>${App.tx('txt.netto', "Netto:")} <strong>${this.formatCurrency(netto)}</strong></div>
+                <div>${App.tx('txt.importMwst', "Import-MwSt:")} <strong style="color: #e65100;">${this.formatCurrency(mwst)}</strong></div>
+                <div>${App.tx('txt.effektiveKosten', "Effektive Kosten:")} <strong>${this.formatCurrency(gesamt)}</strong></div>
+                <div style="font-size: 0.75rem; color: #666; margin-top: 0.25rem;">${App.tx('txt.mwstBeiEinfuhrFaellig', "MwSt bei Einfuhr fällig")}</div>
             `;
         } else {
             previewDiv.style.background = '#f5f5f5';
             previewDiv.innerHTML = `
-                <div>Netto: <strong>${this.formatCurrency(netto)}</strong></div>
+                <div>${App.tx('txt.netto', "Netto:")} <strong>${this.formatCurrency(netto)}</strong></div>
                 <div>MwSt: <strong>${this.formatCurrency(mwst)}</strong></div>
-                <div>Gesamt: <strong>${this.formatCurrency(gesamt)}</strong></div>
+                <div>${App.tx('txt.gesamt', "Gesamt:")} <strong>${this.formatCurrency(gesamt)}</strong></div>
             `;
         }
     },
@@ -6338,7 +6350,7 @@ const App = {
         let savedCost;
         if (id && !id.includes('-')) {
             // Alte numerische ID - nicht mehr unterstützt
-            this.showToast('error', 'Alte Daten können nicht bearbeitet werden', 'Bitte neu erstellen.');
+            this.showToast('error', App.tx('txt.alteDatenKoennenNichtBearbeitetWerden', "Alte Daten können nicht bearbeitet werden"), App.tx('txt.bitteNeuErstellen', "Bitte neu erstellen."));
             this.hideModal('cost-form-modal');
             return;
         }
@@ -6350,11 +6362,11 @@ const App = {
                 savedCost = await DataManager.addCost(costData);
                 console.log('✅ Kosten erstellt:', savedCost);
             }
-            if (!savedCost || !savedCost.id) throw new Error('Server hat keine gespeicherten Kosten zurückgegeben');
+            if (!savedCost || !savedCost.id) throw new Error(App.tx('txt.serverHatKeineGespeichertenKostenZurueck', "Server hat keine gespeicherten Kosten zurückgegeben"));
         } catch (error) {
             // Fehler sichtbar machen – Formular bleibt offen, damit nichts verloren geht
             console.error('❌ Kosten nicht gespeichert:', error);
-            this.showToast('error', 'Kosten wurden NICHT gespeichert', error.message || String(error));
+            this.showToast('error', App.tx('txt.kostenWurdenNichtGespeichert', "Kosten wurden NICHT gespeichert"), error.message || String(error));
             return;
         }
 
@@ -6381,7 +6393,7 @@ const App = {
                 this.currentInvoiceFile = null;
             } catch (error) {
                 console.error('❌ Upload-Fehler:', error);
-                alert('Kosten gespeichert, aber Datei-Upload fehlgeschlagen: ' + error.message);
+                alert(App.tx('txt.kostenGespeichertAberDateiUploadFehlgesc', "Kosten gespeichert, aber Datei-Upload fehlgeschlagen: ") + error.message);
             }
         }
 
@@ -6398,7 +6410,7 @@ const App = {
         if (preventiviMeldung) {
             this.showToast('warning', this.preventiviText('formNotSavedTitle', 'Kosten gespeichert, Preventivi nicht vollständig'), preventiviMeldung);
         } else {
-            this.showToast('success', 'Kosten gespeichert', `${costData.type === 'geplant' ? 'Geplant' : 'IST'} · ${this.formatCurrency(costData.amount)}`);
+            this.showToast('success', App.tx('txt.kostenGespeichert', "Kosten gespeichert"), `${costData.type === 'geplant' ? App.tx('txt.geplant', "Geplant") : 'IST'} · ${this.formatCurrency(costData.amount)}`);
         }
 
         // View aktualisieren - Projekt-Ansicht komplett neu laden
@@ -6410,7 +6422,7 @@ const App = {
     },
 
     deleteCost: function(costId) {
-        if (confirm('Kosten wirklich löschen?')) {
+        if (confirm(App.tx('txt.kostenWirklichLoeschen', "Kosten wirklich löschen?"))) {
             DataManager.deleteCost(costId);
             this.filterCosts();
         }
@@ -6427,21 +6439,21 @@ const App = {
         modal.innerHTML = `
             <div class="modal" style="max-width: 420px;">
                 <div class="modal-header">
-                    <h2 class="modal-title">Kosten löschen?</h2>
+                    <h2 class="modal-title">${App.tx('txt.kostenLoeschen', "Kosten löschen?")}</h2>
                     <button class="modal-close" onclick="App.closeDeleteCostModal()">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <p>Möchtest du diese Kosten wirklich löschen?</p>
+                    <p>${App.tx('txt.moechtestDuDieseKostenWirklichLoeschen', "Möchtest du diese Kosten wirklich löschen?")}</p>
                     <p style="background: #f5f5f5; padding: 0.75rem; border-radius: 4px; margin-top: 0.5rem;">
                         <strong>${escapeHtml(beschreibung)}</strong>
                     </p>
                     <p style="color: #e74c3c; font-size: 0.85rem; margin-top: 0.75rem;">
-                        Diese Aktion kann nicht rückgängig gemacht werden.
+                        ${App.tx('txt.dieseAktionKannNichtRueckgaengigGemacht', "Diese Aktion kann nicht rückgängig gemacht werden.")}
                     </p>
                 </div>
                 <div class="modal-footer">
-                    <button class="btn btn-outline" onclick="App.closeDeleteCostModal()">Abbrechen</button>
-                    <button class="btn" style="background: #e74c3c; color: white;" onclick="App.executeDeleteCost('${costId}')">Löschen</button>
+                    <button class="btn btn-outline" onclick="App.closeDeleteCostModal()">${App.tx('txt.abbrechen', "Abbrechen")}</button>
+                    <button class="btn" style="background: #e74c3c; color: white;" onclick="App.executeDeleteCost('${costId}')">${App.tx('txt.loeschen', "Löschen")}</button>
                 </div>
             </div>
         `;
@@ -6457,14 +6469,14 @@ const App = {
         this.closeDeleteCostModal();
         try {
             await DataManager.deleteCost(costId);
-            this.showToast('Kosten gelöscht', 'success');
+            this.showToast(App.tx('txt.kostenGeloescht', "Kosten gelöscht"), 'success');
             // Projekt-Ansicht neu laden
             if (this.currentProjectId) {
                 this.openProjectFullpage(this.currentProjectId);
             }
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('Fehler beim Löschen', 'error');
+            this.showToast(App.tx('txt.fehlerBeimLoeschen', "Fehler beim Löschen"), 'error');
         }
     },
 
@@ -8377,14 +8389,14 @@ const App = {
             // Titel anpassen
             if (title) {
                 title.textContent = userFilter || projectFilter || fromDate || toDate
-                    ? 'Gefilterte Zeiteinträge'
-                    : 'Alle Zeiteinträge';
+                    ? App.tx('txt.gefilterteZeiteintraege', "Gefilterte Zeiteinträge")
+                    : App.tx('txt.alleZeiteintraege', "Alle Zeiteinträge");
             }
         } else {
             // Normaler User: Nur eigene Einträge
             entries = currentUser ? allEntries.filter(e => e.userId === currentUser.id) : [];
             if (title) {
-                title.textContent = 'Meine Zeiteinträge';
+                title.textContent = App.tx('txt.meineZeiteintraege', "Meine Zeiteinträge");
             }
         }
 
@@ -8415,7 +8427,7 @@ const App = {
         container.innerHTML = '';
 
         if (entries.length === 0) {
-            container.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem;">Keine Zeiteinträge gefunden</p>';
+            container.innerHTML = `<p style="color: #666; text-align: center; padding: 2rem;">${App.tx('txt.keineZeiteintraegeGefunden', "Keine Zeiteinträge gefunden")}</p>`;
             return;
         }
 
@@ -8430,13 +8442,13 @@ const App = {
                 <div class="time-entry" ${auditInfo ? `title="${auditInfo}"` : ''}>
                     <div class="time-entry-hours">${entry.hours}h</div>
                     <div class="time-entry-info">
-                        <div><strong>${project ? project.name : 'Unbekanntes Projekt'}</strong></div>
-                        ${showUserName ? `<div style="font-size: 0.85rem; color: #3498db;">${entryUser ? entryUser.username : 'Unbekannt'}</div>` : ''}
+                        <div><strong>${project ? project.name : App.tx('txt.unbekanntesProjekt', "Unbekanntes Projekt")}</strong></div>
+                        ${showUserName ? `<div style="font-size: 0.85rem; color: #3498db;">${entryUser ? entryUser.username : App.tx('txt.unbekannt', "Unbekannt")}</div>` : ''}
                         <div style="font-size: 0.875rem; color: #666;">${entry.description || '-'}</div>
                         <div style="font-size: 0.75rem; color: #999;">${this.formatDate(entry.date)}</div>
                     </div>
                     <div>
-                        <button class="btn btn-sm btn-outline" onclick="App.editTimeEntry('${entry.id}')">Edit</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.editTimeEntry('${entry.id}')">${App.tx('txt.edit', "Edit")}</button>
                         <button class="btn btn-sm btn-danger" onclick="App.deleteTimeEntry('${entry.id}')">X</button>
                     </div>
                 </div>
@@ -8509,7 +8521,7 @@ const App = {
             tabEintraege?.classList.add('active');
             if (contentEintraege) contentEintraege.style.display = 'block';
             if (actionBtn) {
-                actionBtn.textContent = '+ Zeit erfassen';
+                actionBtn.textContent = App.tx('txt.zeitErfassen', "+ Zeit erfassen");
                 actionBtn.onclick = () => this.showNewTimeEntryForm();
                 actionBtn.style.display = '';
             }
@@ -8529,7 +8541,7 @@ const App = {
             this.loadKurse();
             if (actionBtn) {
                 if (Auth.isAdmin()) {
-                    actionBtn.textContent = '+ Neuer Kurs';
+                    actionBtn.textContent = App.tx('txt.neuerKurs', "+ Neuer Kurs");
                     actionBtn.onclick = () => this.showNewKursForm();
                     actionBtn.style.display = '';
                 } else {
@@ -8569,7 +8581,7 @@ const App = {
             supplierPivas.forEach(piva => {
                 const supplier = suppliers.find(s => s.partitaIva === piva);
                 const name = supplier?.name || piva;
-                userSelect.innerHTML += `<option value="supplier_${escapeHtml(piva)}">${escapeHtml(name)} (Lieferant)</option>`;
+                userSelect.innerHTML += `<option value="supplier_${escapeHtml(piva)}">${escapeHtml(name)}${App.tx('txt.lieferant', " (Lieferant)")}</option>`;
             });
         }
 
@@ -8640,7 +8652,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (rows.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: #666; padding: 2rem;">Keine Einträge gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineEintraegeGefunden', "Keine Einträge gefunden")}</td></tr>`;
         } else {
             rows.forEach(row => {
                 let personName = '';
@@ -8652,7 +8664,7 @@ const App = {
                     // Lieferanten haben keinen Stundensatz hier
                 } else {
                     const user = users.find(u => String(u.id) === String(row.userId));
-                    personName = user?.name || 'Unbekannt';
+                    personName = user?.name || App.tx('txt.unbekannt', "Unbekannt");
                     hourlyRate = user?.hourlyRate || 0;
                 }
 
@@ -8665,8 +8677,8 @@ const App = {
 
                 tbody.innerHTML += `
                     <tr>
-                        <td>${escapeHtml(personName)}${row.isSupplier ? ' <span style="color:#666;font-size:0.8em">(Lieferant)</span>' : ''}</td>
-                        <td>${escapeHtml(project?.name || 'Unbekannt')}</td>
+                        <td>${escapeHtml(personName)}${row.isSupplier ? ` <span style="color:#666;font-size:0.8em">${App.tx('txt.lieferant2', "(Lieferant)")}</span>` : ''}</td>
+                        <td>${escapeHtml(project?.name || App.tx('txt.unbekannt', "Unbekannt"))}</td>
                         <td style="text-align: right;">${row.hours.toFixed(1)}</td>
                         <td style="text-align: right;">${hourlyRate ? this.formatCurrency(hourlyRate) : '-'}</td>
                         <td style="text-align: right; font-weight: 600;">${hourlyRate ? this.formatCurrency(costs) : '-'}</td>
@@ -8677,7 +8689,7 @@ const App = {
             // Summenzeile
             tbody.innerHTML += `
                 <tr style="background: #f8f9fa; font-weight: 600;">
-                    <td colspan="2">Gesamt</td>
+                    <td colspan="2">${App.tx('txt.gesamt2', "Gesamt")}</td>
                     <td style="text-align: right;">${totalHours.toFixed(1)}</td>
                     <td></td>
                     <td style="text-align: right;">${this.formatCurrency(totalCosts)}</td>
@@ -8779,13 +8791,13 @@ const App = {
                 personName = supplier?.name || e.supplierPartitaIva;
             } else if (e.userId) {
                 const user = users.find(u => String(u.id) === String(e.userId));
-                personName = user?.name || user?.email || 'Unbekannt';
+                personName = user?.name || user?.email || App.tx('txt.unbekannt', "Unbekannt");
             }
             const project = projects.find(p => String(p.id) === String(e.projectId));
             return {
                 ...e,
                 personName,
-                projectName: project?.name || 'Unbekannt'
+                projectName: project?.name || App.tx('txt.unbekannt', "Unbekannt")
             };
         });
 
@@ -8930,8 +8942,8 @@ const App = {
         const dateStr = `${day}.${month}.${year}`;
         let detailsHtml = entries.map(e => {
             const typeLabel = (e.isSupplierEntry || e.supplierPartitaIva)
-                ? '<span class="badge badge-warning">Lieferant</span>'
-                : '<span class="badge badge-primary">Mitarbeiter</span>';
+                ? `<span class="badge badge-warning">${App.tx('txt.lieferant3', "Lieferant")}</span>`
+                : `<span class="badge badge-primary">${App.tx('txt.mitarbeiter', "Mitarbeiter")}</span>`;
             return `
                 <div class="kalender-detail-eintrag" style="padding: 0.75rem; border-bottom: 1px solid #eee;">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -8940,7 +8952,7 @@ const App = {
                     </div>
                     <div style="color: #666; font-size: 0.85rem; margin-top: 0.25rem;">${escapeHtml(e.projectName)}</div>
                     <div style="margin-top: 0.5rem;">${escapeHtml(e.description)}</div>
-                    <div style="margin-top: 0.5rem; font-weight: 500;">${e.hours} Stunden</div>
+                    <div style="margin-top: 0.5rem; font-weight: 500;">${e.hours}${App.tx('txt.stunden', " Stunden")}</div>
                 </div>
             `;
         }).join('');
@@ -9004,7 +9016,7 @@ const App = {
         document.getElementById('time-form').reset();
         document.getElementById('time-form-id').value = '';
         document.getElementById('time-form-type').value = 'mitarbeiter';
-        document.getElementById('time-modal-title').textContent = 'Zeit erfassen';
+        document.getElementById('time-modal-title').textContent = App.tx('txt.zeitErfassen2', "Zeit erfassen");
 
         // Typ auf Mitarbeiter setzen (Standard)
         this.switchTimeEntryType('mitarbeiter');
@@ -9013,7 +9025,7 @@ const App = {
         const projectSelect = document.getElementById('time-project');
         const allProjects = await DataManager.getProjects();
         const projects = allProjects.filter(p => p.status !== 'abgeschlossen');
-        projectSelect.innerHTML = '<option value="">Bitte wählen...</option>';
+        projectSelect.innerHTML = `<option value="">${App.tx('txt.bitteWaehlen', "Bitte wählen...")}</option>`;
         projects.forEach(p => {
             projectSelect.innerHTML += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
         });
@@ -9091,7 +9103,7 @@ const App = {
             // Wer nur sich selbst sieht, braucht kein "Bitte wählen..."
             userSelect.innerHTML = nurEigene && mitarbeiter.length === 1
                 ? ''
-                : '<option value="">Bitte wählen...</option>';
+                : `<option value="">${App.tx('txt.bitteWaehlen', "Bitte wählen...")}</option>`;
             mitarbeiter.forEach(u => {
                 const selected = nurEigene || String(u.id) === String(selectedUserId) ? 'selected' : '';
                 userSelect.innerHTML += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.name || '')}</option>`;
@@ -9100,7 +9112,7 @@ const App = {
         }
 
         if (supplierSelect) {
-            supplierSelect.innerHTML = '<option value="">Bitte wählen...</option>';
+            supplierSelect.innerHTML = `<option value="">${App.tx('txt.bitteWaehlen', "Bitte wählen...")}</option>`;
             (auswahl.lieferanten || []).forEach(s => {
                 const displayName = s.fornitore_name || s.partita_iva;
                 const selected = s.partita_iva === selectedPartitaIva ? 'selected' : '';
@@ -9135,7 +9147,7 @@ const App = {
         document.getElementById('time-hours').value = entry.hours;
         document.getElementById('time-description').value = entry.description;
 
-        document.getElementById('time-modal-title').textContent = 'Zeiteintrag bearbeiten';
+        document.getElementById('time-modal-title').textContent = App.tx('txt.zeiteintragBearbeiten', "Zeiteintrag bearbeiten");
         // Beim Bearbeiten keine Vorlage (E23)
         this.zeitVorlageZuruecksetzen();
         document.getElementById('zeit-vorlage-gruppe').hidden = true;
@@ -9176,21 +9188,21 @@ const App = {
 
             this.hideModal('time-form-modal');
             this.loadTimeTracking();
-            this.showToast('success', 'Gespeichert', 'Zeiteintrag wurde gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.zeiteintragWurdeGespeichert', "Zeiteintrag wurde gespeichert"));
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('error', 'Fehler', 'Fehler beim Speichern des Zeiteintrags');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.fehlerBeimSpeichernDesZeiteintrags', "Fehler beim Speichern des Zeiteintrags"));
         }
     },
 
     deleteTimeEntry: async function(entryId) {
-        if (confirm('Zeiteintrag wirklich löschen?')) {
+        if (confirm(App.tx('txt.zeiteintragWirklichLoeschen', "Zeiteintrag wirklich löschen?"))) {
             try {
                 await DataManager.deleteTimeEntry(entryId);
                 this.loadTimeTracking();
             } catch (error) {
                 console.error('Fehler beim Löschen:', error);
-                alert('Fehler beim Löschen des Zeiteintrags');
+                alert(App.tx('txt.fehlerBeimLoeschenDesZeiteintrags', "Fehler beim Löschen des Zeiteintrags"));
             }
         }
     },
@@ -9235,42 +9247,42 @@ const App = {
 
         // Ländergruppen
         const laender = {
-            '': 'Allgemein',
-            'IT': 'Italien',
-            'DE': 'Deutschland',
-            'AT': 'Österreich',
-            'CH': 'Schweiz',
-            'BE': 'Belgien',
-            'BG': 'Bulgarien',
-            'CY': 'Zypern',
-            'CZ': 'Tschechien',
-            'DK': 'Dänemark',
-            'EE': 'Estland',
-            'ES': 'Spanien',
-            'FI': 'Finnland',
-            'FR': 'Frankreich',
-            'GR': 'Griechenland',
-            'HR': 'Kroatien',
-            'HU': 'Ungarn',
-            'IE': 'Irland',
-            'LT': 'Litauen',
-            'LU': 'Luxemburg',
-            'LV': 'Lettland',
-            'MT': 'Malta',
-            'NL': 'Niederlande',
-            'PL': 'Polen',
-            'PT': 'Portugal',
-            'RO': 'Rumänien',
-            'SE': 'Schweden',
-            'SI': 'Slowenien',
-            'SK': 'Slowakei'
+            '': App.tx('txt.allgemein', "Allgemein"),
+            'IT': App.tx('txt.italien', "Italien"),
+            'DE': App.tx('txt.deutschland', "Deutschland"),
+            'AT': App.tx('txt.oesterreich', "Österreich"),
+            'CH': App.tx('txt.schweiz', "Schweiz"),
+            'BE': App.tx('txt.belgien', "Belgien"),
+            'BG': App.tx('txt.bulgarien', "Bulgarien"),
+            'CY': App.tx('txt.zypern', "Zypern"),
+            'CZ': App.tx('txt.tschechien', "Tschechien"),
+            'DK': App.tx('txt.daenemark', "Dänemark"),
+            'EE': App.tx('txt.estland', "Estland"),
+            'ES': App.tx('txt.spanien', "Spanien"),
+            'FI': App.tx('txt.finnland', "Finnland"),
+            'FR': App.tx('txt.frankreich', "Frankreich"),
+            'GR': App.tx('txt.griechenland', "Griechenland"),
+            'HR': App.tx('txt.kroatien', "Kroatien"),
+            'HU': App.tx('txt.ungarn', "Ungarn"),
+            'IE': App.tx('txt.irland', "Irland"),
+            'LT': App.tx('txt.litauen', "Litauen"),
+            'LU': App.tx('txt.luxemburg', "Luxemburg"),
+            'LV': App.tx('txt.lettland', "Lettland"),
+            'MT': App.tx('txt.malta', "Malta"),
+            'NL': App.tx('txt.niederlande', "Niederlande"),
+            'PL': App.tx('txt.polen', "Polen"),
+            'PT': App.tx('txt.portugal', "Portugal"),
+            'RO': App.tx('txt.rumaenien', "Rumänien"),
+            'SE': App.tx('txt.schweden', "Schweden"),
+            'SI': App.tx('txt.slowenien', "Slowenien"),
+            'SK': App.tx('txt.slowakei', "Slowakei")
         };
 
         let html = '';
         let currentCountry = null;
 
         this.mwstSaetze.forEach(satz => {
-            const countryName = laender[satz.country] || satz.country || 'Allgemein';
+            const countryName = laender[satz.country] || satz.country || App.tx('txt.allgemein', "Allgemein");
 
             // Gruppenkopf wenn Land wechselt
             if (satz.country !== currentCountry) {
@@ -9298,7 +9310,7 @@ const App = {
             console.error('❌ cost-types-list Container nicht gefunden!');
             return;
         }
-        container.innerHTML = '<p style="color: #666; text-align: center; padding: 1rem;">Lade Kostentypen...</p>';
+        container.innerHTML = `<p style="color: #666; text-align: center; padding: 1rem;">${App.tx('txt.ladeKostentypen', "Lade Kostentypen...")}</p>`;
 
         // Warten auf Supabase-Daten
         let costTypes = [];
@@ -9313,7 +9325,7 @@ const App = {
         container.innerHTML = '';
 
         if (!costTypes || costTypes.length === 0) {
-            container.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem;">Keine Kostentypen definiert</p>';
+            container.innerHTML = `<p style="color: #666; text-align: center; padding: 2rem;">${App.tx('txt.keineKostentypenDefiniert', "Keine Kostentypen definiert")}</p>`;
             return;
         }
 
@@ -9337,7 +9349,7 @@ const App = {
                 letzteGruppe = gruppe;
                 container.innerHTML += `
                     <div style="padding: 0.75rem 0.5rem 0.25rem; font-weight: 600; color: #555; font-size: 0.85rem;">
-                        ${gruppe ? escapeHtml(gruppe) : 'Ohne Gruppe'}
+                        ${gruppe ? escapeHtml(gruppe) : App.tx('txt.ohneGruppe', "Ohne Gruppe")}
                     </div>`;
             }
 
@@ -9351,14 +9363,14 @@ const App = {
                     <div class="config-item-info">
                         <span class="badge" style="background: #e3f2fd; color: #1565c0; margin-right: 0.5rem;">${ct.code || ct.id}</span>
                         <span>${escapeHtml(ct.name)}</span>
-                        ${!ct.active ? '<span class="badge badge-warning" style="margin-left: 0.5rem;">Inaktiv</span>' : ''}
+                        ${!ct.active ? `<span class="badge badge-warning" style="margin-left: 0.5rem;">${App.tx('txt.inaktiv', "Inaktiv")}</span>` : ''}
                         <span style="margin-left: auto; font-size: 11px; color: #666;">
                             ${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
                         </span>
                     </div>
                     <div class="config-item-actions">
-                        <button class="btn btn-sm btn-outline" onclick="App.editCostType('${ct.id}')">Bearbeiten</button>
-                        <button class="btn btn-sm btn-danger" onclick="App.deleteCostType('${ct.id}')">Löschen</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.editCostType('${ct.id}')">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                        <button class="btn btn-sm btn-danger" onclick="App.deleteCostType('${ct.id}')">${App.tx('txt.loeschen', "Löschen")}</button>
                     </div>
                 </div>
             `;
@@ -9389,7 +9401,7 @@ const App = {
     showNewCostTypeForm: function() {
         document.getElementById('costtype-form').reset();
         document.getElementById('costtype-form-id').value = '';
-        document.getElementById('costtype-modal-title').textContent = 'Neuer Kostentyp';
+        document.getElementById('costtype-modal-title').textContent = App.tx('txt.neuerKostentyp', "Neuer Kostentyp");
         this.befuelleKostentypGruppen();
         this.showModal('costtype-form-modal');
     },
@@ -9406,7 +9418,7 @@ const App = {
         const gruppeFeld = document.getElementById('costtype-gruppe');
         if (gruppeFeld) gruppeFeld.value = ct.gruppe || '';
 
-        document.getElementById('costtype-modal-title').textContent = 'Kostentyp bearbeiten';
+        document.getElementById('costtype-modal-title').textContent = App.tx('txt.kostentypBearbeiten', "Kostentyp bearbeiten");
         this.showModal('costtype-form-modal');
     },
 
@@ -9426,7 +9438,7 @@ const App = {
         };
 
         if (!code || !name) {
-            this.showToast('error', 'Fehler', 'Code und Name sind Pflichtfelder');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.codeUndNameSindPflichtfelder', "Code und Name sind Pflichtfelder"));
             return;
         }
 
@@ -9437,8 +9449,8 @@ const App = {
             const schonDa = (SupabaseDataAdapter.costTypesCache || [])
                 .find(ct => String(ct.id) === code);
             if (schonDa) {
-                this.showToast('error', 'Code gibt es schon',
-                    `${code} ist schon vergeben: "${schonDa.name}".`);
+                this.showToast('error', App.tx('txt.codeGibtEsSchon', "Code gibt es schon"),
+                    `${code}${App.tx('txt.istSchonVergeben', " ist schon vergeben: \"{0}\".", [schonDa.name])}`);
                 return;
             }
         }
@@ -9454,21 +9466,21 @@ const App = {
             await this.loadCostTypes();
             // Die Auswahllisten haengen an denselben Daten
             await this.befuelleKostentypDropdowns();
-            this.showToast('success', 'Gespeichert',
-                id ? 'Kostentyp aktualisiert' : `Kostentyp ${code} angelegt`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"),
+                id ? App.tx('txt.kostentypAktualisiert', "Kostentyp aktualisiert") : `${App.tx('txt.kostentypAngelegt', "Kostentyp {0} angelegt", [code])}`);
         } catch (error) {
             console.error('Fehler beim Speichern des Kostentyps:', error);
-            this.showToast('error', 'Nicht gespeichert', error.message);
+            this.showToast('error', App.tx('txt.nichtGespeichert', "Nicht gespeichert"), error.message);
         }
     },
 
     deleteCostType: async function(id) {
-        if (confirm('Kostentyp wirklich löschen?')) {
+        if (confirm(App.tx('txt.kostentypWirklichLoeschen', "Kostentyp wirklich löschen?"))) {
             try {
                 await DataManager.deleteCostType(id);
                 await this.loadCostTypes();
             } catch (error) {
-                alert('Fehler beim Löschen: ' + error.message);
+                alert(App.tx('txt.fehlerBeimLoeschen2', "Fehler beim Löschen: ") + error.message);
             }
         }
     },
@@ -9483,7 +9495,7 @@ const App = {
         const container = document.getElementById('kontenplan-list');
         if (!container) return;
 
-        container.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">Lade Kontenplan...</td></tr>';
+        container.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.ladeKontenplan', "Lade Kontenplan...")}</td></tr>`;
 
         try {
             const data = await ApiClient.getKontenplan();
@@ -9495,7 +9507,7 @@ const App = {
             await this.pruefeKontenOhneZuweisung();
         } catch (error) {
             console.error('Fehler beim Laden des Kontenplans:', error);
-            container.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #e74c3c;">Fehler beim Laden. Bitte Migration ausführen.</td></tr>';
+            container.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #e74c3c;">${App.tx('txt.fehlerBeimLadenBitteMigrationAusfuehren', "Fehler beim Laden. Bitte Migration ausführen.")}</td></tr>`;
         }
     },
 
@@ -9536,17 +9548,17 @@ const App = {
 
                 hinweisContainer.innerHTML = `
                     <div style="background: #fff3cd; border: 1px solid #ffc107; border-radius: 8px; padding: 1rem; margin-bottom: 1rem;">
-                        <h4 style="margin: 0 0 0.5rem; color: #856404;">${Icons.warning} ${ohneZuweisung.length} Konten ohne DB-Zuweisung</h4>
+                        <h4 style="margin: 0 0 0.5rem; color: #856404;">${Icons.warning}${App.tx('txt.kontenOhneDbZuweisung', " {0} Konten ohne DB-Zuweisung", [ohneZuweisung.length])}</h4>
                         <p style="margin: 0 0 0.75rem; font-size: 0.875rem; color: #856404;">
-                            Diese Konten werden in DATEV-Buchungen verwendet, haben aber keine Zuordnung zu einer DB-Stufe:
+                            ${App.tx('txt.dieseKontenWerdenInDatevBuchungen', "Diese Konten werden in DATEV-Buchungen verwendet, haben aber keine Zuordnung zu einer DB-Stufe:")}
                         </p>
                         <div style="max-height: 200px; overflow-y: auto;">
                             <table style="width: 100%; font-size: 0.85rem;">
                                 <thead>
                                     <tr style="background: rgba(0,0,0,0.05);">
-                                        <th style="padding: 0.3rem; text-align: left;">Konto</th>
-                                        <th style="padding: 0.3rem; text-align: left;">Bezeichnung (DE)</th>
-                                        <th style="padding: 0.3rem; text-align: left;">Bezeichnung (IT)</th>
+                                        <th style="padding: 0.3rem; text-align: left;">${App.tx('txt.konto', "Konto")}</th>
+                                        <th style="padding: 0.3rem; text-align: left;">${App.tx('txt.bezeichnungDe', "Bezeichnung (DE)")}</th>
+                                        <th style="padding: 0.3rem; text-align: left;">${App.tx('txt.bezeichnungIt', "Bezeichnung (IT)")}</th>
                                         <th style="padding: 0.3rem;"></th>
                                     </tr>
                                 </thead>
@@ -9560,13 +9572,13 @@ const App = {
                                                 <td style="padding: 0.3rem; color: #666; font-style: italic;">${bez.beschreibung_it || '-'}</td>
                                                 <td style="padding: 0.3rem;">
                                                     <button class="btn btn-sm btn-primary" onclick="App.schnellZuweisung('${konto}', '${(bez.beschreibung_de || '').replace(/'/g, "\\'")}')" style="padding: 0.15rem 0.4rem; font-size: 0.75rem;">
-                                                        + Hinzufügen
+                                                        ${App.tx('txt.hinzufuegen', "+ Hinzufügen")}
                                                     </button>
                                                 </td>
                                             </tr>
                                         `;
                                     }).join('')}
-                                    ${ohneZuweisung.length > 20 ? `<tr><td colspan="4" style="padding: 0.3rem; color: #666;">... und ${ohneZuweisung.length - 20} weitere</td></tr>` : ''}
+                                    ${ohneZuweisung.length > 20 ? `<tr><td colspan="4" style="padding: 0.3rem; color: #666;">${App.tx('txt.undWeitere', "... und {0} weitere", [ohneZuweisung.length - 20])}</td></tr>` : ''}
                                 </tbody>
                             </table>
                         </div>
@@ -9586,7 +9598,7 @@ const App = {
     schnellZuweisung: function(kontoNr, beschreibung) {
         document.getElementById('account-form').reset();
         document.getElementById('account-form-id').value = '';
-        document.getElementById('account-modal-title').textContent = 'Konto hinzufügen';
+        document.getElementById('account-modal-title').textContent = App.tx('txt.kontoHinzufuegen', "Konto hinzufügen");
         document.getElementById('account-pattern').value = kontoNr + '%';
         document.getElementById('account-name').value = beschreibung || '';
         document.getElementById('account-db-zuordnung').value = 'NEUTRAL';
@@ -9598,16 +9610,16 @@ const App = {
         if (!container) return;
 
         if (!accounts || accounts.length === 0) {
-            container.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">Keine Konten definiert</td></tr>';
+            container.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineKontenDefiniert', "Keine Konten definiert")}</td></tr>`;
             return;
         }
 
         const dbLabels = {
-            'UMSATZ': '<span class="badge" style="background: #27ae60; color: white;">Umsatz</span>',
+            'UMSATZ': `<span class="badge" style="background: #27ae60; color: white;">${App.tx('txt.umsatz', "Umsatz")}</span>`,
             'DB1_KOSTEN': '<span class="badge" style="background: #3498db; color: white;">DB1</span>',
             'DB2_KOSTEN': '<span class="badge" style="background: #f39c12; color: white;">DB2</span>',
             'DB3_KOSTEN': '<span class="badge" style="background: #e74c3c; color: white;">DB3</span>',
-            'NEUTRAL': '<span class="badge" style="background: #95a5a6; color: white;">Neutral</span>'
+            'NEUTRAL': `<span class="badge" style="background: #95a5a6; color: white;">${App.tx('txt.neutral', "Neutral")}</span>`
         };
 
         container.innerHTML = accounts.map(acc => {
@@ -9628,8 +9640,8 @@ const App = {
                     ${updatedByName ? `<small style="color: #666;">${updatedByName}</small>` : ''}
                 </td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editAccount('${acc.id}')" title="Bearbeiten">${Icons.edit}</button>
-                    <button class="btn btn-sm btn-danger" onclick="App.deleteAccount('${acc.id}')" title="Löschen">×</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editAccount('${acc.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>
+                    <button class="btn btn-sm btn-danger" onclick="App.deleteAccount('${acc.id}')" title="${App.tx('txt.loeschen', "Löschen")}">×</button>
                 </td>
             </tr>
         `}).join('');
@@ -9659,7 +9671,7 @@ const App = {
     showNewAccountModal: function() {
         document.getElementById('account-form').reset();
         document.getElementById('account-form-id').value = '';
-        document.getElementById('account-modal-title').textContent = 'Neues Konto';
+        document.getElementById('account-modal-title').textContent = App.tx('txt.neuesKonto', "Neues Konto");
         this.showModal('account-form-modal');
     },
 
@@ -9675,7 +9687,7 @@ const App = {
         document.getElementById('account-projektbezogen').checked = account.ist_projektbezogen || false;
         document.getElementById('account-beschreibung').value = account.beschreibung || '';
 
-        document.getElementById('account-modal-title').textContent = 'Konto bearbeiten';
+        document.getElementById('account-modal-title').textContent = App.tx('txt.kontoBearbeiten', "Konto bearbeiten");
         this.showModal('account-form-modal');
     },
 
@@ -9705,19 +9717,19 @@ const App = {
             await this.loadKontenplan();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            alert('Fehler beim Speichern: ' + (error.message || 'Unbekannter Fehler'));
+            alert(App.tx('txt.fehlerBeimSpeichern2', "Fehler beim Speichern: ") + (error.message || App.tx('txt.unbekannterFehler', "Unbekannter Fehler")));
         }
     },
 
     deleteAccount: async function(id) {
-        if (!confirm('Konto wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.kontoWirklichLoeschen', "Konto wirklich löschen?"))) return;
 
         try {
             await ApiClient.deleteKontenplanEntry(id);
             await this.loadKontenplan();
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            alert('Fehler beim Löschen: ' + (error.message || 'Unbekannter Fehler'));
+            alert(App.tx('txt.fehlerBeimLoeschen2', "Fehler beim Löschen: ") + (error.message || App.tx('txt.unbekannterFehler', "Unbekannter Fehler")));
         }
     },
 
@@ -9731,7 +9743,7 @@ const App = {
             container.innerHTML = '';
 
             if (!suppliers || suppliers.length === 0) {
-                container.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem;">Keine Lieferanten definiert</p>';
+                container.innerHTML = `<p style="color: #666; text-align: center; padding: 2rem;">${App.tx('txt.keineLieferantenDefiniert', "Keine Lieferanten definiert")}</p>`;
                 return;
             }
 
@@ -9741,11 +9753,11 @@ const App = {
                         <div class="config-item-info">
                             <span style="font-weight: 500;">${escapeHtml(s.name || s.fornitore_name || '-')}</span>
                             <span style="color: #666; font-size: 0.75rem; margin-left: 0.5rem;">${escapeHtml(s.partitaIva || s.partita_iva || '')}</span>
-                            ${s.isKursanbieter || s.is_kursanbieter ? '<span class="badge badge-primary" style="margin-left: 0.5rem;">Kursanbieter</span>' : ''}
+                            ${s.isKursanbieter || s.is_kursanbieter ? `<span class="badge badge-primary" style="margin-left: 0.5rem;">${App.tx('txt.kursanbieter', "Kursanbieter")}</span>` : ''}
                         </div>
                         <div class="config-item-actions">
                             <button class="btn btn-sm btn-outline" data-aktion="lieferant-bearbeiten"
-                                    data-piva="${escapeHtml(s.partitaIva || s.partita_iva || '')}">Bearbeiten</button>
+                                    data-piva="${escapeHtml(s.partitaIva || s.partita_iva || '')}">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
                         </div>
                     </div>
                 `;
@@ -9764,7 +9776,7 @@ const App = {
             };
         } catch (error) {
             console.error('Fehler beim Laden der Lieferanten:', error);
-            container.innerHTML = '<p style="color: #e74c3c; text-align: center; padding: 2rem;">Fehler beim Laden der Lieferanten</p>';
+            container.innerHTML = `<p style="color: #e74c3c; text-align: center; padding: 2rem;">${App.tx('txt.fehlerBeimLadenDerLieferanten', "Fehler beim Laden der Lieferanten")}</p>`;
         }
     },
 
@@ -9798,10 +9810,10 @@ const App = {
             label.textContent = I18n.t(schluessel.label);
             hinweis.textContent = I18n.t(schluessel.hinweis);
         } else {
-            label.textContent = istPrivat ? 'Steuernummer *' : 'Partita IVA *';
+            label.textContent = istPrivat ? App.tx('txt.steuernummer', "Steuernummer *") : 'Partita IVA *';
             hinweis.textContent = istPrivat
-                ? 'Pflichtfeld - Steuernummer (codice fiscale), 16 Zeichen'
-                : 'Pflichtfeld - Format: IT + 11 Ziffern';
+                ? App.tx('txt.pflichtfeldSteuernummerCodiceFiscale16Ze', "Pflichtfeld - Steuernummer (codice fiscale), 16 Zeichen")
+                : App.tx('txt.pflichtfeldFormatIt11Ziffern', "Pflichtfeld - Format: IT + 11 Ziffern");
         }
 
         if (istPrivat) {
@@ -9809,11 +9821,11 @@ const App = {
             // Person hat 16, eine Partita IVA 11. Beides zulassen, weil
             // auch Einzelunternehmer vorkommen, die beides haben.
             feld.pattern = '[A-Za-z0-9]{11,16}';
-            feld.title = 'Steuernummer (codice fiscale), z. B. RSSMRA80A01H612K';
+            feld.title = App.tx('txt.steuernummerCodiceFiscaleZBRssmra80a01h6', "Steuernummer (codice fiscale), z. B. RSSMRA80A01H612K");
             feld.placeholder = 'z. B. RSSMRA80A01H612K';
         } else {
             feld.pattern = '[A-Z]{2}[0-9]{11}|[0-9]{11}';
-            feld.title = 'Format: IT + 11 Ziffern (z.B. IT01234567890) oder 11 Ziffern';
+            feld.title = App.tx('txt.formatIt11ZiffernZB', "Format: IT + 11 Ziffern (z.B. IT01234567890) oder 11 Ziffern");
             feld.placeholder = 'z.B. IT01234567890';
         }
     },
@@ -9825,7 +9837,7 @@ const App = {
         document.getElementById('supplier-form').reset();
         document.getElementById('supplier-form-partita-iva-original').value = '';
         document.getElementById('supplier-form-is-edit').value = 'false';
-        document.getElementById('supplier-modal-title').textContent = 'Neuer Lieferant';
+        document.getElementById('supplier-modal-title').textContent = App.tx('txt.neuerLieferant', "Neuer Lieferant");
 
         // Partita IVA Feld aktivieren (bei neuem Lieferant editierbar)
         document.getElementById('supplier-partita-iva').disabled = false;
@@ -9852,14 +9864,14 @@ const App = {
         // Lieferant in Cache suchen
         const lieferant = this.allLieferanten.find(l => l.partitaIva === partitaIva);
         if (!lieferant) {
-            this.showToast('error', 'Fehler', 'Lieferant nicht gefunden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.lieferantNichtGefunden', "Lieferant nicht gefunden"));
             return;
         }
 
         document.getElementById('supplier-form').reset();
         document.getElementById('supplier-form-partita-iva-original').value = partitaIva;
         document.getElementById('supplier-form-is-edit').value = 'true';
-        document.getElementById('supplier-modal-title').textContent = 'Lieferant bearbeiten';
+        document.getElementById('supplier-modal-title').textContent = App.tx('txt.lieferantBearbeiten', "Lieferant bearbeiten");
 
         // Felder befüllen
         document.getElementById('supplier-partita-iva').value = partitaIva;
@@ -9886,7 +9898,7 @@ const App = {
         const select = document.getElementById('supplier-contact-user');
         const users = this.allUsers || await DataManager.getUsers();
 
-        select.innerHTML = '<option value="">-- Keine Ansprechperson --</option>';
+        select.innerHTML = `<option value="">${App.tx('txt.keineAnsprechperson', "-- Keine Ansprechperson --")}</option>`;
         users.forEach(u => {
             const selected = u.id === selectedUserId ? 'selected' : '';
             select.innerHTML += `<option value="${escapeHtml(u.id)}" ${selected}>${escapeHtml(u.name || u.email)}</option>`;
@@ -9927,15 +9939,15 @@ const App = {
         // Steuernummer. Ohne sie gibt es keinen Schluessel, an dem die
         // Buchungen haengen koennen.
         if (!supplierData.partitaIva) {
-            this.showToast('error', 'Fehler', typ === 'privatperson'
-                ? 'Steuernummer ist ein Pflichtfeld'
-                : 'Partita IVA ist ein Pflichtfeld');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), typ === 'privatperson'
+                ? App.tx('txt.steuernummerIstEinPflichtfeld', "Steuernummer ist ein Pflichtfeld")
+                : App.tx('txt.partitaIvaIstEinPflichtfeld', "Partita IVA ist ein Pflichtfeld"));
             return;
         }
 
         // Validierung: Name Pflichtfeld
         if (!supplierData.name) {
-            this.showToast('error', 'Fehler', 'Name ist ein Pflichtfeld');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.nameIstEinPflichtfeld', "Name ist ein Pflichtfeld"));
             return;
         }
 
@@ -9943,11 +9955,11 @@ const App = {
             if (isEdit) {
                 // Bearbeiten
                 await DataManager.updateSupplier(originalPartitaIva, supplierData);
-                this.showToast('success', 'Gespeichert', 'Lieferant wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.lieferantWurdeAktualisiert', "Lieferant wurde aktualisiert"));
             } else {
                 // Neu anlegen
                 await DataManager.addSupplier(supplierData);
-                this.showToast('success', 'Gespeichert', 'Lieferant wurde angelegt');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.lieferantWurdeAngelegt', "Lieferant wurde angelegt"));
             }
 
             this.hideModal('supplier-form-modal');
@@ -9960,12 +9972,12 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Speichern des Lieferanten:', error);
-            this.showToast('error', 'Fehler', error.message || 'Lieferant konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.lieferantKonnteNichtGespeichertWerden', "Lieferant konnte nicht gespeichert werden"));
         }
     },
 
     deleteSupplier: function(id) {
-        if (confirm('Lieferant wirklich löschen?')) {
+        if (confirm(App.tx('txt.lieferantWirklichLoeschen', "Lieferant wirklich löschen?"))) {
             DataManager.deleteSupplier(id);
             this.loadSuppliers();
         }
@@ -9981,7 +9993,7 @@ const App = {
             console.error('❌ users-list Container nicht gefunden!');
             return;
         }
-        container.innerHTML = '<p style="color: #666; text-align: center; padding: 1rem;">Lade Mitarbeiter...</p>';
+        container.innerHTML = `<p style="color: #666; text-align: center; padding: 1rem;">${App.tx('txt.ladeMitarbeiter', "Lade Mitarbeiter...")}</p>`;
 
         // Warten auf Supabase-Daten
         let users = [];
@@ -9996,7 +10008,7 @@ const App = {
         container.innerHTML = '';
 
         if (!users || users.length === 0) {
-            container.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem;">Keine Mitarbeiter definiert</p>';
+            container.innerHTML = `<p style="color: #666; text-align: center; padding: 2rem;">${App.tx('txt.keineMitarbeiterDefiniert', "Keine Mitarbeiter definiert")}</p>`;
             return;
         }
 
@@ -10009,8 +10021,8 @@ const App = {
             // Mitarbeitertyp Badge
             const userType = u.userType || 'intern';
             const userTypeBadge = userType === 'extern'
-                ? '<span class="badge" style="background: #e67e22; color: white; margin-left: 0.5rem;">Extern</span>'
-                : '<span class="badge" style="background: #3498db; color: white; margin-left: 0.5rem;">Intern</span>';
+                ? `<span class="badge" style="background: #e67e22; color: white; margin-left: 0.5rem;">${App.tx('txt.extern', "Extern")}</span>`
+                : `<span class="badge" style="background: #3498db; color: white; margin-left: 0.5rem;">${App.tx('txt.intern', "Intern")}</span>`;
 
             container.innerHTML += `
                 <div class="config-item" title="${auditInfo}">
@@ -10018,7 +10030,7 @@ const App = {
                         <span style="font-weight: 500;">${escapeHtml(u.name)}</span>
                         <span style="color: #888; font-size: 0.75rem; margin-left: 0.5rem;">${escapeHtml(u.email || '')}</span>
                         <span class="badge badge-${this.istAdminRolle(u.role) ? 'primary' : 'success'}" style="margin-left: 0.5rem;">
-                            ${this.istAdminRolle(u.role) ? 'Admin' : 'Mitarbeiter'}
+                            ${this.istAdminRolle(u.role) ? 'Admin' : App.tx('txt.mitarbeiter', "Mitarbeiter")}
                         </span>
                         ${userTypeBadge}
                         <span style="margin-left: auto; font-size: 11px; color: #666;">
@@ -10026,8 +10038,8 @@ const App = {
                         </span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 1rem;">
-                        <span style="font-weight: 600;">${this.formatCurrency(u.hourlyRate || 0)}/Std.</span>
-                        <button class="btn btn-sm btn-outline" onclick="App.editUser('${u.id}')">Bearbeiten</button>
+                        <span style="font-weight: 600;">${this.formatCurrency(u.hourlyRate || 0)}${App.tx('txt.std', "/Std.")}</span>
+                        <button class="btn btn-sm btn-outline" onclick="App.editUser('${u.id}')">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
                     </div>
                 </div>
             `;
@@ -10038,7 +10050,7 @@ const App = {
     showNewUserForm: function() {
         document.getElementById('user-form').reset();
         document.getElementById('user-form-id').value = '';
-        document.getElementById('user-modal-title').textContent = 'Neuer Mitarbeiter';
+        document.getElementById('user-modal-title').textContent = App.tx('txt.neuerMitarbeiter', "Neuer Mitarbeiter");
         document.getElementById('user-form-name').value = '';
         document.getElementById('user-form-email').value = '';
         document.getElementById('user-form-type').value = 'extern';
@@ -10060,7 +10072,7 @@ const App = {
         if (!user) return;
 
         document.getElementById('user-form-id').value = user.id;
-        document.getElementById('user-modal-title').textContent = 'Mitarbeiter bearbeiten';
+        document.getElementById('user-modal-title').textContent = App.tx('txt.mitarbeiterBearbeiten', "Mitarbeiter bearbeiten");
         document.getElementById('user-form-name').value = user.name || '';
         document.getElementById('user-form-email').value = user.email || '';
         document.getElementById('user-form-type').value = user.userType || 'intern';
@@ -10099,7 +10111,7 @@ const App = {
                 // Bearbeiten - der Name gehoert dazu, sonst laesst sich
                 // ein Mitarbeiter nicht umbenennen.
                 if (!name) {
-                    alert('Bitte geben Sie einen Namen ein.');
+                    alert(App.tx('txt.bitteGebenSieEinenNamenEin', "Bitte geben Sie einen Namen ein."));
                     return;
                 }
                 await DataManager.updateUser(userId, {
@@ -10111,7 +10123,7 @@ const App = {
             } else {
                 // Neuer Mitarbeiter
                 if (!name) {
-                    alert('Bitte geben Sie einen Namen ein.');
+                    alert(App.tx('txt.bitteGebenSieEinenNamenEin', "Bitte geben Sie einen Namen ein."));
                     return;
                 }
                 await DataManager.addUser({
@@ -10124,10 +10136,10 @@ const App = {
             }
             this.hideModal('user-form-modal');
             await this.loadUsers();
-            this.showToast('success', 'Gespeichert', 'Mitarbeiter wurde erfolgreich gespeichert.');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.mitarbeiterWurdeErfolgreichGespeichert', "Mitarbeiter wurde erfolgreich gespeichert."));
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            alert('Fehler beim Speichern: ' + (error.message || 'Unbekannter Fehler'));
+            alert(App.tx('txt.fehlerBeimSpeichern2', "Fehler beim Speichern: ") + (error.message || App.tx('txt.unbekannterFehler', "Unbekannter Fehler")));
         }
     },
 
@@ -10139,7 +10151,7 @@ const App = {
         const projects = await DataManager.getProjects();
         const select = document.getElementById('export-project-select');
         if (!select) return;
-        select.innerHTML = '<option value="">-- Projekt wählen --</option>';
+        select.innerHTML = `<option value="">${App.tx('txt.projektWaehlen', "-- Projekt wählen --")}</option>`;
         if (projects && Array.isArray(projects)) {
             projects.forEach(p => {
                 select.innerHTML += `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`;
@@ -10156,7 +10168,7 @@ const App = {
     exportProjectToExcel: function() {
         const projectId = document.getElementById('export-project-select').value;
         if (!projectId) {
-            alert('Bitte wählen Sie ein Projekt aus.');
+            alert(App.tx('txt.bitteWaehlenSieEinProjektAus', "Bitte wählen Sie ein Projekt aus."));
             return;
         }
 
@@ -10172,7 +10184,7 @@ const App = {
         try {
             const project = await DataManager.getProjectById(this.currentProjectId);
             if (!project) {
-                alert('Projekt nicht gefunden');
+                alert(App.tx('txt.projektNichtGefunden', "Projekt nicht gefunden"));
                 return;
             }
 
@@ -10235,7 +10247,7 @@ const App = {
 
         } catch (error) {
             console.error('Export-Fehler:', error);
-            alert('Fehler beim Export: ' + error.message);
+            alert(App.tx('txt.fehlerBeimExport', "Fehler beim Export: ") + error.message);
         }
     },
 
@@ -10280,7 +10292,7 @@ const App = {
         const lastUpdate = DataManager.getDatevLastUpdate();
         if (lastUpdate) {
             document.getElementById('datev-last-update').textContent =
-                'Letzte Aktualisierung: ' + this.formatDate(lastUpdate);
+                App.tx('txt.letzteAktualisierung', "Letzte Aktualisierung: ") + this.formatDate(lastUpdate);
         }
 
         // Aktive Abgabestellen laden (für Dropdown)
@@ -10328,7 +10340,7 @@ const App = {
             return (a.name || '').localeCompare(b.name || '');
         });
 
-        let html = '<option value="">-- Kein Projekt --</option>';
+        let html = `<option value="">${App.tx('txt.keinProjekt', "-- Kein Projekt --")}</option>`;
 
         for (const project of sortedProjects) {
             const projektId = project.datevId || project.id;
@@ -10392,7 +10404,7 @@ const App = {
 
         // Lieferanten-Filter (async wegen Supabase)
         const lieferantSelect = document.getElementById('rechnung-filter-lieferant');
-        lieferantSelect.innerHTML = '<option value="">Alle Lieferanten</option>';
+        lieferantSelect.innerHTML = `<option value="">${App.tx('txt.alleLieferanten', "Alle Lieferanten")}</option>`;
         const lieferanten = await DataManager.getDatevLieferanten();
         if (Array.isArray(lieferanten)) {
             lieferanten.forEach(l => {
@@ -10405,7 +10417,7 @@ const App = {
         // Abgabestelle-Filter mit aktiven Abgabestellen aus Einnahmenplanung
         const abgabestelleSelect = document.getElementById('rechnung-filter-abgabestelle');
         if (abgabestelleSelect) {
-            let html = `<option value="">Alle</option>`;
+            let html = `<option value="">${App.tx('txt.alle', "Alle")}</option>`;
             if (this.activeAbgabestellen && this.activeAbgabestellen.length > 0) {
                 this.activeAbgabestellen.forEach(ab => {
                     const displayText = ab.name ? `${ab.code} - ${ab.name}` : ab.code;
@@ -10457,7 +10469,7 @@ const App = {
         const filter = document.getElementById('rechnung-filter-kostentyp');
         if (filter) {
             const vorher = filter.value;
-            filter.innerHTML = '<option value="">Alle Konten</option>' + gruppenHtml;
+            filter.innerHTML = `<option value="">${App.tx('txt.alleKonten', "Alle Konten")}</option>` + gruppenHtml;
             // Auswahl erhalten, sonst springt der Filter beim Neuladen
             // der Liste auf "Alle Konten" zurück.
             if (vorher) filter.value = vorher;
@@ -10467,7 +10479,7 @@ const App = {
         const detail = document.getElementById('rd-kostentyp');
         if (detail) {
             const vorher = detail.value;
-            detail.innerHTML = '<option value="">-- Nicht zugeordnet --</option>' + gruppenHtml;
+            detail.innerHTML = `<option value="">${App.tx('txt.nichtZugeordnet', "-- Nicht zugeordnet --")}</option>` + gruppenHtml;
             if (vorher) detail.value = vorher;
         }
 
@@ -10601,7 +10613,7 @@ const App = {
             return (a.name || '').localeCompare(b.name || '');
         });
 
-        let html = '<option value="">Alle Projekte</option>';
+        let html = `<option value="">${App.tx('txt.alleProjekte', "Alle Projekte")}</option>`;
         const gruppen = [
             ['Ausstellungen', projekte.filter(p => p.istAusstellung !== false)],
             ['Interne Projekte', projekte.filter(p => p.istAusstellung === false)]
@@ -10721,7 +10733,7 @@ const App = {
                 html += `<button class="btn btn-sm btn-outline" onclick="App.massSetAbgabestelle('funding:${ab.id}')" title="${titleText}" style="background: #e8f5e9;">${shortName}</button>`;
             });
         } else {
-            html = '<span style="color: #666; font-size: 0.8rem;">Keine Abgabestellen in Einnahmenplanung definiert</span>';
+            html = `<span style="color: #666; font-size: 0.8rem;">${App.tx('txt.keineAbgabestellenInEinnahmenplanungDefi', "Keine Abgabestellen in Einnahmenplanung definiert")}</span>`;
         }
 
         container.innerHTML = html;
@@ -10975,7 +10987,7 @@ const App = {
         const endIndex = Math.min(startIndex + this.rechnungenPerPage, totalCount);
 
         if (totalCount === 0) {
-            tbody.innerHTML = '<tr><td colspan="16" style="text-align: center; color: #666; padding: 2rem;">Keine Bewegungen gefunden. Bitte Import-Skript ausführen.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="16" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineBewegungenGefundenBitteImportSkript', "Keine Bewegungen gefunden. Bitte Import-Skript ausführen.")}</td></tr>`;
             document.getElementById('rechnungen-pagination').style.display = 'none';
             this.updateMassActionsBar();
             return;
@@ -10985,7 +10997,7 @@ const App = {
         const paginationDiv = document.getElementById('rechnungen-pagination');
         if (totalCount > this.rechnungenPerPage) {
             paginationDiv.style.display = 'flex';
-            document.getElementById('page-info').textContent = `Seite ${this.currentRechnungenPage} von ${totalPages} (${totalCount} Bewegungen)`;
+            document.getElementById('page-info').textContent = `${App.tx('txt.seiteVonBewegungen', "Seite {0} von {1} ({2} Bewegungen)", [this.currentRechnungenPage, totalPages, totalCount])}`;
         } else {
             paginationDiv.style.display = 'none';
         }
@@ -11028,7 +11040,7 @@ const App = {
             if (isSelected) row.classList.add('selected-row');
 
             // Geteilt-Badge
-            const geteiltBadge = r.geteilt ? '<span class="badge" style="background: #ff9800; color: white; font-size: 0.6rem; margin-left: 0.25rem;" title="Geteilte Rechnung">GETEILT</span>' : '';
+            const geteiltBadge = r.geteilt ? `<span class="badge" style="background: #ff9800; color: white; font-size: 0.6rem; margin-left: 0.25rem;" title="${App.tx('txt.geteilteRechnung', "Geteilte Rechnung")}">GETEILT</span>` : '';
 
             // Für Supabase-only PDFs ohne DATEV-Match: Verknüpfungs-Input generieren
             let projektCell = '';
@@ -11040,7 +11052,7 @@ const App = {
                            list="${datalistId}"
                            class="form-control"
                            style="font-size: 0.75rem; padding: 0.25rem; min-width: 400px;"
-                           placeholder="DATEV-Bewegung suchen..."
+                           placeholder="${App.tx('txt.datevBewegungSuchen', "DATEV-Bewegung suchen...")}"
                            onchange="App.linkInvoiceToDatevFromInput('${r.invoiceId}', this.value)">
                     <datalist id="${datalistId}">
                         ${this.getUnlinkedDatevOptionsAsDatalist()}
@@ -11051,7 +11063,7 @@ const App = {
                 const currentProjektId = r.projektId ? String(r.projektId) : '';
                 const contactInfo = r.contactUserName
                     ? `<div style="font-size: 0.7rem; color: #666; margin-top: 0.25rem;">
-                        <span title="Zuständig für Rechnungskontrolle">👤 ${r.contactUserName}</span>
+                        <span title="${App.tx('txt.zustaendigFuerRechnungskontrolle', "Zuständig für Rechnungskontrolle")}">👤 ${r.contactUserName}</span>
                        </div>`
                     : '';
                 projektCell = `
@@ -11128,11 +11140,11 @@ const App = {
                             <button class="btn btn-sm"
                                 style="padding: 0.1rem 0.3rem; font-size: 0.7rem; background: #2196F3; color: white;"
                                 onclick="document.getElementById('${addPdfInputId}').click()"
-                                title="Weiteres PDF hinzufügen (oder hierhin ziehen)">+</button>
+                                title="${App.tx('txt.weiteresPdfHinzufuegenOderHierhinZiehen', "Weiteres PDF hinzufügen (oder hierhin ziehen)")}">+</button>
                             ${linkedInvoices.length === 1 && r.invoiceId ? `<button class="btn btn-sm"
                                 style="padding: 0.1rem 0.3rem; font-size: 0.7rem; background: #ff5722; color: white;"
                                 onclick="App.unlinkPdfFromDatev('${r.invoiceId}')"
-                                title="PDF-Verknüpfung trennen">${Icons.close}</button>` : ''}
+                                title="${App.tx('txt.pdfVerknuepfungTrennen', "PDF-Verknüpfung trennen")}">${Icons.close}</button>` : ''}
                         </div>`;
                     })() :
                     (() => {
@@ -11157,7 +11169,7 @@ const App = {
                                                id="input-${pdfDropdownId}"
                                                class="form-control pdf-search-input"
                                                style="font-size: 0.75rem; padding: 0.25rem;"
-                                               placeholder="PDF suchen oder hierhin ziehen..."
+                                               placeholder="${App.tx('txt.pdfSuchenOderHierhinZiehen', "PDF suchen oder hierhin ziehen...")}"
                                                onfocus="App.showPdfDropdown('${pdfDropdownId}')"
                                                oninput="App.filterPdfDropdown('${pdfDropdownId}', this.value)">
                                         <div id="${pdfDropdownId}" class="pdf-dropdown" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);">
@@ -11167,7 +11179,7 @@ const App = {
                                     <input type="file" id="${uploadInputId}" accept=".pdf" style="display: none;" multiple
                                            onchange="App.uploadPdfForBuchung('${r.partitaIva || ''}', '${r.dokumentNr || ''}', this, '${uploadId}')">
                                     <button class="btn btn-sm" style="padding: 0.2rem 0.4rem; font-size: 0.7rem; background: #4CAF50; color: white;"
-                                            onclick="console.log('🔘 Upload-Button geklickt, ID:', '${uploadInputId}'); var el = document.getElementById('${uploadInputId}'); if(el) { el.click(); } else { console.error('❌ Input nicht gefunden:', '${uploadInputId}'); }" title="PDF hochladen">
+                                            onclick="console.log('🔘 Upload-Button geklickt, ID:', '${uploadInputId}'); var el = document.getElementById('${uploadInputId}'); if(el) { el.click(); } else { console.error('❌ Input nicht gefunden:', '${uploadInputId}'); }" title="${App.tx('txt.pdfHochladen', "PDF hochladen")}">
                                         ↑
                                     </button>
                                 </div>`;
@@ -11197,19 +11209,19 @@ const App = {
                     <input type="text"
                            class="form-control"
                            style="font-size: 0.75rem; padding: 0.25rem; min-width: 120px;"
-                           placeholder="Notiz..."
+                           placeholder="${App.tx('txt.notiz', "Notiz...")}"
                            value="${r.notes || r.notizen || ''}"
                            onchange="App.updateRechnungNotizInline('${r.invoiceId || r.rechnungId}', this.value, ${!!r.invoiceId})">
                 </td>
                 <td>
                     <div class="action-btn-group" style="display: flex; gap: 0.25rem;">
                         ${r.pdfExists || r.filePath ?
-                            `<button class="btn btn-sm btn-outline" onclick="App.showPdfPreview('${r.partitaIva || ''}', '${r.dokumentNr || ''}', '${r.filePath || ''}')" title="PDF anzeigen">👁</button>` :
+                            `<button class="btn btn-sm btn-outline" onclick="App.showPdfPreview('${r.partitaIva || ''}', '${r.dokumentNr || ''}', '${r.filePath || ''}')" title="${App.tx('txt.pdfAnzeigen', "PDF anzeigen")}">👁</button>` :
                         ''}
                         ${r.workflowStatus === 'uploaded' ?
-                            `<button class="btn btn-sm btn-primary" onclick="App.changeInvoiceStatus('${r.invoiceId}', 'kontrolliert')" title="Als kontrolliert markieren">${Icons.check}</button>` :
+                            `<button class="btn btn-sm btn-primary" onclick="App.changeInvoiceStatus('${r.invoiceId}', 'kontrolliert')" title="${App.tx('txt.alsKontrolliertMarkieren', "Als kontrolliert markieren")}">${Icons.check}</button>` :
                         r.workflowStatus === 'kontrolliert' && DataManager.isAdmin() ?
-                            `<button class="btn btn-sm btn-success" onclick="App.changeInvoiceStatus('${r.invoiceId}', 'bezahlt')" title="Als bezahlt markieren">€</button>` :
+                            `<button class="btn btn-sm btn-success" onclick="App.changeInvoiceStatus('${r.invoiceId}', 'bezahlt')" title="${App.tx('txt.alsBezahltMarkieren', "Als bezahlt markieren")}">€</button>` :
                         ''}
                     </div>
                 </td>
@@ -11234,7 +11246,7 @@ const App = {
         const sumRow = document.createElement('tr');
         sumRow.style = 'background: #f5f5f5; font-weight: bold; border-top: 2px solid #333;';
         sumRow.innerHTML = `
-            <td colspan="7" style="text-align: right; padding-right: 1rem;">Summe (${totalCount} Bewegungen):</td>
+            <td colspan="7" style="text-align: right; padding-right: 1rem;">${App.tx('txt.summeBewegungen', "Summe ({0} Bewegungen):", [totalCount])}</td>
             <td style="text-align: right;">${this.formatCurrency(sumNetto)}</td>
             <td style="text-align: right;">${this.formatCurrency(sumMwst)}</td>
             <td style="text-align: right;">${this.formatCurrency(sumGesamt)}</td>
@@ -11270,7 +11282,7 @@ const App = {
         const unlinkedPdfs = allRechnungen.filter(r => r.isSupabaseOnly || (r.invoiceId && !r.partitaIva));
 
         return unlinkedPdfs.map(r => {
-            const fileName = r.fileName || 'Unbekannt';
+            const fileName = r.fileName || App.tx('txt.unbekannt', "Unbekannt");
             const shortFileName = fileName.length > 50 ? fileName.substring(0, 50) + '...' : fileName;
             const uploadDate = r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('de-DE') : '';
             const label = `${shortFileName} | ${uploadDate}`;
@@ -11286,11 +11298,11 @@ const App = {
         const unlinkedPdfs = allRechnungen.filter(r => r.isSupabaseOnly || (r.invoiceId && !r.partitaIva));
 
         if (unlinkedPdfs.length === 0) {
-            return '<div style="padding: 0.5rem; color: #666; text-align: center;">Keine PDFs verfügbar</div>';
+            return `<div style="padding: 0.5rem; color: #666; text-align: center;">${App.tx('txt.keinePdfsVerfuegbar', "Keine PDFs verfügbar")}</div>`;
         }
 
         return unlinkedPdfs.map(r => {
-            const fileName = r.fileName || 'Unbekannt';
+            const fileName = r.fileName || App.tx('txt.unbekannt', "Unbekannt");
             const shortFileName = fileName.length > 40 ? fileName.substring(0, 40) + '...' : fileName;
             const uploadDate = r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('de-DE') : '';
             const filePath = r.filePath || '';
@@ -11303,7 +11315,7 @@ const App = {
                         </span>
                         <button onclick="event.stopPropagation(); App.previewPdfFromStorage('${filePath}')"
                                 style="margin-left: 0.5rem; padding: 0.1rem 0.4rem; font-size: 0.7rem; background: #2196F3; color: white; border: none; border-radius: 3px; cursor: pointer;"
-                                title="PDF anzeigen">
+                                title="${App.tx('txt.pdfAnzeigen', "PDF anzeigen")}">
                             ${Icons.preview}
                         </button>
                     </div>`;
@@ -11349,13 +11361,13 @@ const App = {
                 invoice_number: dokumentNr
             });
 
-            this.showToast('success', 'Verknüpft', 'PDF wurde mit DATEV-Buchung verknüpft');
+            this.showToast('success', App.tx('txt.verknuepft', "Verknüpft"), App.tx('txt.pdfWurdeMitDatevBuchungVerknuepft', "PDF wurde mit DATEV-Buchung verknüpft"));
 
             await this.reloadRechnungenKeepState();
 
         } catch (error) {
             console.error('Fehler beim Verknüpfen:', error);
-            this.showToast('error', 'Fehler', 'Verknüpfung fehlgeschlagen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verknuepfungFehlgeschlagen', "Verknüpfung fehlgeschlagen: ") + error.message);
         }
     },
 
@@ -11364,7 +11376,7 @@ const App = {
      */
     previewPdfFromStorage: async function(filePath) {
         if (!filePath) {
-            this.showToast('error', 'Fehler', 'Kein Dateipfad vorhanden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.keinDateipfadVorhanden', "Kein Dateipfad vorhanden"));
             return;
         }
 
@@ -11396,7 +11408,7 @@ const App = {
             console.error('Fehler beim Laden des PDFs:', error);
             document.getElementById('pdf-preview-frame').style.display = 'none';
             document.getElementById('pdf-preview-error').style.display = '';
-            document.getElementById('pdf-preview-error-details').textContent = `Pfad: ${filePath}`;
+            document.getElementById('pdf-preview-error-details').textContent = `${App.tx('txt.pfad', "Pfad: ")}${filePath}`;
         }
     },
 
@@ -11441,7 +11453,7 @@ const App = {
         const pdfFiles = Array.from(files).filter(f => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
 
         if (pdfFiles.length === 0) {
-            this.showToast('error', 'Fehler', 'Bitte nur PDF-Dateien hochladen');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteNurPdfDateienHochladen', "Bitte nur PDF-Dateien hochladen"));
             return;
         }
 
@@ -11458,7 +11470,7 @@ const App = {
     uploadPdfFile: async function(partitaIva, dokumentNr, file, rechnungId = null) {
         console.log('📤 uploadPdfFile aufgerufen:', { partitaIva, dokumentNr, fileName: file.name, rechnungId });
         try {
-            this.showToast('info', 'Upload...', `${file.name} wird hochgeladen...`);
+            this.showToast('info', App.tx('txt.upload', "Upload..."), `${file.name}${App.tx('txt.wirdHochgeladen', " wird hochgeladen...")}`);
 
             // Dateiname generieren
             const year = new Date().getFullYear();
@@ -11576,12 +11588,12 @@ const App = {
                 console.log('📤 Keine Verknüpfung (rechnungId oder invoiceData fehlt):', { rechnungId, invoiceData });
             }
 
-            this.showToast('success', 'Hochgeladen', `${file.name} wurde hochgeladen und verknüpft`);
+            this.showToast('success', App.tx('txt.hochgeladen', "Hochgeladen"), `${file.name}${App.tx('txt.wurdeHochgeladenUndVerknuepft', " wurde hochgeladen und verknüpft")}`);
             await this.reloadRechnungenKeepState();
 
         } catch (error) {
             console.error('Fehler beim Upload:', error);
-            this.showToast('error', 'Fehler', `Upload fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.uploadFehlgeschlagen', "Upload fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -11621,7 +11633,7 @@ const App = {
             const unlinkedPdfs = allRechnungen.filter(r => r.isSupabaseOnly || (r.invoiceId && !r.partitaIva));
 
             const matchedPdf = unlinkedPdfs.find(r => {
-                const fileName = r.fileName || 'Unbekannt';
+                const fileName = r.fileName || App.tx('txt.unbekannt', "Unbekannt");
                 const shortFileName = fileName.length > 50 ? fileName.substring(0, 50) + '...' : fileName;
                 const uploadDate = r.uploadedAt ? new Date(r.uploadedAt).toLocaleDateString('de-DE') : '';
                 const label = `${shortFileName} | ${uploadDate}`;
@@ -11629,7 +11641,7 @@ const App = {
             });
 
             if (!matchedPdf) {
-                throw new Error('PDF nicht gefunden');
+                throw new Error(App.tx('txt.pdfNichtGefunden', "PDF nicht gefunden"));
             }
 
             await ApiClient.updateInvoice(matchedPdf.invoiceId, {
@@ -11637,13 +11649,13 @@ const App = {
                 invoice_number: dokumentNr
             });
 
-            this.showToast('success', 'Verknüpft', 'PDF wurde mit DATEV-Buchung verknüpft');
+            this.showToast('success', App.tx('txt.verknuepft', "Verknüpft"), App.tx('txt.pdfWurdeMitDatevBuchungVerknuepft', "PDF wurde mit DATEV-Buchung verknüpft"));
 
             await this.reloadRechnungenKeepState();
 
         } catch (error) {
             console.error('Fehler beim Verknüpfen:', error);
-            this.showToast('error', 'Fehler', 'Verknüpfung fehlgeschlagen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verknuepfungFehlgeschlagen', "Verknüpfung fehlgeschlagen: ") + error.message);
         }
     },
 
@@ -11665,7 +11677,7 @@ const App = {
             });
 
             if (!matchedRechnung) {
-                this.showToast('error', 'Fehler', 'DATEV-Bewegung nicht gefunden');
+                this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.datevBewegungNichtGefunden', "DATEV-Bewegung nicht gefunden"));
                 return;
             }
 
@@ -11674,7 +11686,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Verknüpfen:', error);
-            this.showToast('error', 'Fehler', 'Verknüpfung fehlgeschlagen');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verknuepfungFehlgeschlagen2', "Verknüpfung fehlgeschlagen"));
         }
     },
 
@@ -11697,7 +11709,7 @@ const App = {
             // Split nur am ersten Unterstrich (dokumentNr kann selbst _ enthalten)
             const firstUnderscoreIndex = datevKey.indexOf('_');
             if (firstUnderscoreIndex === -1) {
-                throw new Error('Ungültiges Format für DATEV-Key');
+                throw new Error(App.tx('txt.ungueltigesFormatFuerDatevKey', "Ungültiges Format für DATEV-Key"));
             }
 
             const partitaIva = datevKey.substring(0, firstUnderscoreIndex);
@@ -11755,7 +11767,7 @@ const App = {
             }
 
             console.log('Verknüpfung erfolgreich');
-            this.showToast('success', 'Verknüpft', 'Rechnung wurde mit DATEV-Bewegung verknüpft');
+            this.showToast('success', App.tx('txt.verknuepft', "Verknüpft"), App.tx('txt.rechnungWurdeMitDatevBewegungVerknuepft', "Rechnung wurde mit DATEV-Bewegung verknüpft"));
 
             await this.reloadRechnungenKeepState();
 
@@ -11763,7 +11775,7 @@ const App = {
             console.error('Fehler beim Verknüpfen:', error);
             console.error('Error Message:', error.message);
             console.error('Error Details:', JSON.stringify(error, null, 2));
-            this.showToast('error', 'Fehler', `Verknüpfung fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.verknuepfungFehlgeschlagen', "Verknüpfung fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -11771,7 +11783,7 @@ const App = {
      * Entfernt Verknüpfung zwischen Invoice und DATEV-Bewegung
      */
     unlinkInvoiceFromDatev: async function(invoiceId) {
-        if (!confirm('Möchten Sie die Verknüpfung wirklich trennen?')) {
+        if (!confirm(App.tx('txt.moechtenSieDieVerknuepfungWirklichTrenne', "Möchten Sie die Verknüpfung wirklich trennen?"))) {
             return;
         }
 
@@ -11788,14 +11800,14 @@ const App = {
             });
 
             console.log('Verknüpfung getrennt');
-            this.showToast('success', 'Getrennt', 'Verknüpfung wurde entfernt');
+            this.showToast('success', App.tx('txt.getrennt', "Getrennt"), App.tx('txt.verknuepfungWurdeEntfernt', "Verknüpfung wurde entfernt"));
 
             await this.reloadRechnungenKeepState();
 
         } catch (error) {
             console.error('Fehler beim Trennen:', error);
             console.error('Error Message:', error.message);
-            this.showToast('error', 'Fehler', `Trennen fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.trennenFehlgeschlagen', "Trennen fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -11803,7 +11815,7 @@ const App = {
      * Löscht PDF komplett (Datei + DB-Eintrag)
      */
     unlinkPdfFromDatev: async function(invoiceId) {
-        if (!confirm('PDF komplett löschen? Die Datei wird unwiderruflich entfernt.')) {
+        if (!confirm(App.tx('txt.pdfKomplettLoeschenDieDateiWird', "PDF komplett löschen? Die Datei wird unwiderruflich entfernt."))) {
             return;
         }
 
@@ -11827,13 +11839,13 @@ const App = {
             // 3. Lösche DB-Eintrag
             await ApiClient.deleteInvoice(invoiceId);
 
-            this.showToast('success', 'Gelöscht', 'PDF wurde komplett entfernt');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.pdfWurdeKomplettEntfernt', "PDF wurde komplett entfernt"));
 
             await this.reloadRechnungenKeepState();
 
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('error', 'Fehler', `Löschen fehlgeschlagen: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.loeschenFehlgeschlagen', "Löschen fehlgeschlagen: ")}${error.message}`);
         }
     },
 
@@ -12030,7 +12042,7 @@ const App = {
 
         if (count > 0) {
             massActionsBar.style.display = 'block';
-            countSpan.textContent = count === 1 ? '1 Bewegung ausgewählt' : `${count} Bewegungen ausgewählt`;
+            countSpan.textContent = count === 1 ? App.tx('txt.t1BewegungAusgewaehlt', "1 Bewegung ausgewählt") : `${count}${App.tx('txt.bewegungenAusgewaehlt', " Bewegungen ausgewählt")}`;
         } else {
             massActionsBar.style.display = 'none';
         }
@@ -12050,7 +12062,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Bewegung(en) als kontrolliert markieren?`)) return;
+        if (!confirm(`${count}${App.tx('txt.bewegungEnAlsKontrolliertMarkieren', " Bewegung(en) als kontrolliert markieren?")}`)) return;
 
         try {
             const userId = Auth.getCurrentUserId();
@@ -12071,13 +12083,13 @@ const App = {
                 for (const rechnungId of this.selectedRechnungen) {
                     DataManager.markAsKontrolliert(rechnungId);
                 }
-                this.showToast('success', 'Erledigt', `${count} Bewegung(en) als kontrolliert markiert`);
+                this.showToast('success', App.tx('txt.erledigt', "Erledigt"), `${count}${App.tx('txt.bewegungEnAlsKontrolliertMarkiert', " Bewegung(en) als kontrolliert markiert")}`);
             } else {
-                throw new Error(result.error || 'Unbekannter Fehler');
+                throw new Error(result.error || App.tx('txt.unbekannterFehler', "Unbekannter Fehler"));
             }
         } catch (error) {
             console.error('Fehler bei Massen-Markierung:', error);
-            this.showToast('error', 'Fehler', 'Status konnte nicht geändert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.statusKonnteNichtGeaendertWerden', "Status konnte nicht geändert werden"));
         }
 
         this.clearSelection();
@@ -12088,7 +12100,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Bewegung(en) auf "neu" zurücksetzen?`)) return;
+        if (!confirm(`${count}${App.tx('txt.bewegungEnAufNeuZuruecksetzen', " Bewegung(en) auf \"neu\" zurücksetzen?")}`)) return;
 
         try {
             // Dokumente für Bulk-Update vorbereiten
@@ -12112,13 +12124,13 @@ const App = {
                         bezahltAm: null
                     });
                 }
-                this.showToast('success', 'Erledigt', `${count} Bewegung(en) auf "neu" zurückgesetzt`);
+                this.showToast('success', App.tx('txt.erledigt', "Erledigt"), `${count}${App.tx('txt.bewegungEnAufNeuZurueckgesetzt', " Bewegung(en) auf \"neu\" zurückgesetzt")}`);
             } else {
-                throw new Error(result.error || 'Unbekannter Fehler');
+                throw new Error(result.error || App.tx('txt.unbekannterFehler', "Unbekannter Fehler"));
             }
         } catch (error) {
             console.error('Fehler bei Massen-Zurücksetzen:', error);
-            this.showToast('error', 'Fehler', 'Status konnte nicht geändert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.statusKonnteNichtGeaendertWerden', "Status konnte nicht geändert werden"));
         }
 
         this.clearSelection();
@@ -12128,14 +12140,14 @@ const App = {
     massMarkBezahlt: async function() {
         // Berechtigungen prüfen: Nur Admin darf auf "bezahlt" setzen
         if (!DataManager.isAdmin()) {
-            this.showToast('error', 'Keine Berechtigung', 'Nur Admins können Rechnungen als bezahlt markieren');
+            this.showToast('error', App.tx('txt.keineBerechtigung', "Keine Berechtigung"), App.tx('txt.nurAdminsKoennenRechnungenAlsBezahlt', "Nur Admins können Rechnungen als bezahlt markieren"));
             return;
         }
 
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Bewegung(en) als bezahlt markieren?`)) return;
+        if (!confirm(`${count}${App.tx('txt.bewegungEnAlsBezahltMarkieren', " Bewegung(en) als bezahlt markieren?")}`)) return;
 
         try {
             const userId = Auth.getCurrentUserId();
@@ -12156,13 +12168,13 @@ const App = {
                 for (const rechnungId of this.selectedRechnungen) {
                     DataManager.markAsBezahlt(rechnungId);
                 }
-                this.showToast('success', 'Erledigt', `${count} Bewegung(en) als bezahlt markiert`);
+                this.showToast('success', App.tx('txt.erledigt', "Erledigt"), `${count}${App.tx('txt.bewegungEnAlsBezahltMarkiert', " Bewegung(en) als bezahlt markiert")}`);
             } else {
-                throw new Error(result.error || 'Unbekannter Fehler');
+                throw new Error(result.error || App.tx('txt.unbekannterFehler', "Unbekannter Fehler"));
             }
         } catch (error) {
             console.error('Fehler bei Massen-Markierung:', error);
-            this.showToast('error', 'Fehler', 'Status konnte nicht geändert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.statusKonnteNichtGeaendertWerden', "Status konnte nicht geändert werden"));
         }
 
         this.clearSelection();
@@ -12214,21 +12226,21 @@ const App = {
                 // Vorher kam auch hier "Projekt gesetzt" - die Schleife
                 // lief einfach nicht.
                 console.warn('setProjektForRechnung: keine Buchung getroffen', { rechnungId, projektId });
-                this.showToast('warning', 'Nicht gespeichert',
-                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                this.showToast('warning', App.tx('txt.nichtGespeichert', "Nicht gespeichert"),
+                    App.tx('txt.zuDieserZeileWurdeKeineBuchung', "Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen."));
                 return;
             }
 
-            const hinweis = geaendert > 1 ? ` (${geaendert} Buchungen derselben Rechnung)` : '';
+            const hinweis = geaendert > 1 ? ` ${App.tx('txt.buchungenDerselbenRechnung', "({0} Buchungen derselben Rechnung)", [geaendert])}` : '';
             if (projektId) {
-                this.showToast('success', 'Projekt gesetzt', `Projekt wurde zugewiesen${hinweis}`);
+                this.showToast('success', App.tx('txt.projektGesetzt', "Projekt gesetzt"), `${App.tx('txt.projektWurdeZugewiesen', "Projekt wurde zugewiesen")}${hinweis}`);
             } else {
-                this.showToast('success', 'Projekt entfernt', `Projektzuweisung wurde aufgehoben${hinweis}`);
+                this.showToast('success', App.tx('txt.projektEntfernt', "Projekt entfernt"), `${App.tx('txt.projektzuweisungWurdeAufgehoben', "Projektzuweisung wurde aufgehoben")}${hinweis}`);
             }
         } catch (error) {
             console.error('Fehler beim Setzen des Projekts:', error);
-            this.showToast('error', 'Fehler',
-                `Projekt konnte nicht gesetzt werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"),
+                `${App.tx('txt.projektKonnteNichtGesetztWerden', "Projekt konnte nicht gesetzt werden: ")}${error.message}`);
             return;
         }
 
@@ -12246,7 +12258,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`${count} Bewegung(en) archivieren?\n\nArchivierte Bewegungen werden ausgeblendet, können aber wiederhergestellt werden.`)) return;
+        if (!confirm(`${count}${App.tx('txt.bewegungEnArchivierenArchivierteBewegung', " Bewegung(en) archivieren?\n\nArchivierte Bewegungen werden ausgeblendet, können aber wiederhergestellt werden.")}`)) return;
 
         try {
             const allRechnungen = this.filteredRechnungen || [];
@@ -12316,10 +12328,10 @@ const App = {
                 }
             }
 
-            this.showToast('success', 'Archiviert', `${totalArchived} Bewegung(en) archiviert`);
+            this.showToast('success', App.tx('txt.archiviert', "Archiviert"), `${totalArchived}${App.tx('txt.bewegungEnArchiviert', " Bewegung(en) archiviert")}`);
         } catch (error) {
             console.error('Fehler beim Archivieren:', error);
-            this.showToast('error', 'Fehler', 'Archivierung fehlgeschlagen');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.archivierungFehlgeschlagen', "Archivierung fehlgeschlagen"));
         }
 
         this.clearSelection();
@@ -12381,18 +12393,18 @@ const App = {
 
         const totalCount = invoiceIdsToDelete.length + datevBookingIds.length;
         if (totalCount === 0) {
-            this.showToast('warning', 'Hinweis', 'Keine löschbaren Einträge ausgewählt.');
+            this.showToast('warning', App.tx('txt.hinweis', "Hinweis"), App.tx('txt.keineLoeschbarenEintraegeAusgewaehlt', "Keine löschbaren Einträge ausgewählt."));
             return;
         }
 
-        let message = `${totalCount} Eintrag/Einträge löschen?\n\n`;
+        let message = `${totalCount}${App.tx('txt.eintragEintraegeLoeschen', " Eintrag/Einträge löschen?")}\n\n`;
         if (invoiceIdsToDelete.length > 0) {
-            message += `• ${invoiceIdsToDelete.length} PDF(s) ohne DATEV-Verknüpfung (werden dauerhaft gelöscht)\n`;
+            message += `${App.tx('txt.pdfSOhneDatevVerknuepfungWerden', "• {0} PDF(s) ohne DATEV-Verknüpfung (werden dauerhaft gelöscht)", [invoiceIdsToDelete.length])}\n`;
         }
         if (datevBookingIds.length > 0) {
-            message += `• ${datevBookingIds.length} DATEV-Buchung(en) (werden beim nächsten Import wieder angelegt)\n`;
+            message += `${App.tx('txt.datevBuchungEnWerdenBeimNaechsten', "• {0} DATEV-Buchung(en) (werden beim nächsten Import wieder angelegt)", [datevBookingIds.length])}\n`;
         }
-        message += '\nFortfahren?';
+        message += App.tx('txt.fortfahren', "\nFortfahren?");
 
         if (!confirm(message)) return;
 
@@ -12434,10 +12446,10 @@ const App = {
                 }
             }
 
-            this.showToast('success', 'Gelöscht', `${deletedCount} Eintrag/Einträge gelöscht`);
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), `${deletedCount}${App.tx('txt.eintragEintraegeGeloescht', " Eintrag/Einträge gelöscht")}`);
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('error', 'Fehler', 'Löschen fehlgeschlagen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen', "Löschen fehlgeschlagen: ") + error.message);
         }
 
         this.clearSelection();
@@ -12449,7 +12461,7 @@ const App = {
         if (this.selectedRechnungen.size === 0) return;
 
         const count = this.selectedRechnungen.size;
-        if (!confirm(`Abgabestelle "${abgabestelle}" für ${count} Bewegung(en) setzen?`)) return;
+        if (!confirm(`${App.tx('txt.abgabestelleFuerBewegungEnSetzen', "Abgabestelle \"{0}\" für {1} Bewegung(en) setzen?", [abgabestelle, count])}`)) return;
 
         try {
             const heute = new Date().toISOString().split('T')[0];
@@ -12486,10 +12498,10 @@ const App = {
                 DataManager.setAbgabestelle(rechnungId, abgabestelle);
             }
 
-            this.showToast('success', 'Erledigt', `Abgabestelle für ${count} Bewegung(en) gesetzt`);
+            this.showToast('success', App.tx('txt.erledigt', "Erledigt"), `${App.tx('txt.abgabestelleFuerBewegungEnGesetzt', "Abgabestelle für {0} Bewegung(en) gesetzt", [count])}`);
         } catch (error) {
             console.error('Fehler bei Abgabestelle:', error);
-            this.showToast('error', 'Fehler', 'Abgabestelle konnte nicht gesetzt werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.abgabestelleKonnteNichtGesetztWerden', "Abgabestelle konnte nicht gesetzt werden"));
         }
 
         this.clearSelection();
@@ -12510,7 +12522,7 @@ const App = {
             const suppliers = await ApiClient.getSuppliers({});
 
             if (!suppliers || suppliers.length === 0) {
-                alert('Keine Lieferanten in der Datenbank gefunden.');
+                alert(App.tx('txt.keineLieferantenInDerDatenbankGefunden', "Keine Lieferanten in der Datenbank gefunden."));
                 return;
             }
 
@@ -12518,7 +12530,7 @@ const App = {
 
             // Diese Funktion muss serverseitig implementiert werden
             // da wir nicht direkt auf die DB zugreifen koennen
-            alert('Diese Funktion muss ueber eine Server-API implementiert werden.');
+            alert(App.tx('txt.dieseFunktionMussUeberEineServer', "Diese Funktion muss ueber eine Server-API implementiert werden."));
 
             // Daten neu laden
             await this.loadDatevData();
@@ -12526,7 +12538,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Aktualisieren:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -12574,7 +12586,7 @@ const App = {
         const bezahltDatum = document.getElementById('rd-bezahlt-datum');
         if (!isAdmin && !istBezahlt) {
             bezahltCheckbox.disabled = true;
-            bezahltCheckbox.title = 'Nur Admins können Rechnungen als bezahlt markieren';
+            bezahltCheckbox.title = App.tx('txt.nurAdminsKoennenRechnungenAlsBezahlt', "Nur Admins können Rechnungen als bezahlt markieren");
         } else {
             bezahltCheckbox.disabled = false;
             bezahltCheckbox.title = '';
@@ -12594,7 +12606,7 @@ const App = {
         const projektDerRechnung = this.projektZuKennung(rechnung.projektId);
         const passende = this.kostentypOptionenFuerProjekt(
             projektDerRechnung, DataManager.getKostentypOptionen());
-        kostentypSelect.innerHTML = '<option value="">-- Nicht zugeordnet --</option>'
+        kostentypSelect.innerHTML = `<option value="">${App.tx('txt.nichtZugeordnet', "-- Nicht zugeordnet --")}</option>`
             + this.kostentypOptionenHtml(passende);
 
         // Ein gespeicherter Wert, für den es keine Option gibt, würde
@@ -12671,7 +12683,7 @@ const App = {
         // Berechtigungen prüfen: Nur Admin darf auf "bezahlt" setzen
         if (checkbox.checked && !DataManager.isAdmin()) {
             checkbox.checked = false;
-            this.showToast('error', 'Keine Berechtigung', 'Nur Admins können Rechnungen als bezahlt markieren');
+            this.showToast('error', App.tx('txt.keineBerechtigung', "Keine Berechtigung"), App.tx('txt.nurAdminsKoennenRechnungenAlsBezahlt', "Nur Admins können Rechnungen als bezahlt markieren"));
             return;
         }
 
@@ -12740,7 +12752,7 @@ const App = {
         const select = document.getElementById(selectId);
         if (!select) return;
 
-        let html = `<option value="">-- Nicht zugeordnet --</option>`;
+        let html = `<option value="">${App.tx('txt.nichtZugeordnet', "-- Nicht zugeordnet --")}</option>`;
 
         // Aktive Abgabestellen aus Einnahmenplanung
         if (this.activeAbgabestellen && this.activeAbgabestellen.length > 0) {
@@ -12773,7 +12785,7 @@ const App = {
                 const bookingId = rechnungId.substring(3);
                 console.log('updateRechnungAbgabestelle by id:', { bookingId, abgabestelle });
                 await ApiClient.updateDatevBooking(bookingId, updateData);
-                this.showToast('success', 'Gespeichert', 'Abgabestelle aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.abgabestelleAktualisiert', "Abgabestelle aktualisiert"));
             } else {
                 // Format: partitaIva_dokumentNr - Buchung suchen und aktualisieren
                 const [partitaIva, ...dokumentNrParts] = rechnungId.split('_');
@@ -12786,10 +12798,10 @@ const App = {
                     for (const booking of bookings) {
                         await ApiClient.updateDatevBooking(booking.id, updateData);
                     }
-                    this.showToast('success', 'Gespeichert', `Abgabestelle für ${bookings.length} Buchung(en) aktualisiert`);
+                    this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.abgabestelleFuerBuchungEnAktualisiert', "Abgabestelle für {0} Buchung(en) aktualisiert", [bookings.length])}`);
                 } else {
                     console.warn('WARNUNG: Keine datev_bookings Zeile gefunden!');
-                    this.showToast('warning', 'Hinweis', 'Lokal gespeichert, aber keine DATEV-Buchung gefunden');
+                    this.showToast('warning', App.tx('txt.hinweis', "Hinweis"), App.tx('txt.lokalGespeichertAberKeineDatevBuchung', "Lokal gespeichert, aber keine DATEV-Buchung gefunden"));
                 }
             }
         } catch (error) {
@@ -12875,10 +12887,10 @@ const App = {
                 console.log('DATEV Update Success');
             }
 
-            this.showToast('success', 'Gespeichert', 'Notiz wurde aktualisiert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.notizWurdeAktualisiert', "Notiz wurde aktualisiert"));
         } catch (error) {
             console.error('Fehler beim Speichern der Notiz:', error);
-            this.showToast('error', 'Fehler', `Notiz konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.notizKonnteNichtGespeichertWerden2', "Notiz konnte nicht gespeichert werden: ")}${error.message}`);
         }
     },
 
@@ -12906,7 +12918,7 @@ const App = {
                 // Unverknüpftes PDF: Nur in invoices-Tabelle speichern
                 console.log('Updating invoices table for unlinked PDF:', idOrRechnungId);
                 await ApiClient.updateInvoice(idOrRechnungId, { funding_source_id: fundingSourceId || null });
-                this.showToast('success', 'Gespeichert', 'Abgabestelle für PDF aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.abgabestelleFuerPdfAktualisiert', "Abgabestelle für PDF aktualisiert"));
             } else {
                 // DATEV-Buchung: In datev_bookings speichern
                 // 1. localStorage aktualisieren
@@ -12942,9 +12954,9 @@ const App = {
 
                 if (updatedCount === 0) {
                     console.warn('Keine Zeile in datev_bookings gefunden für:', idOrRechnungId);
-                    this.showToast('warning', 'Hinweis', 'Abgabestelle gespeichert (lokal), aber keine DATEV-Buchung gefunden');
+                    this.showToast('warning', App.tx('txt.hinweis', "Hinweis"), App.tx('txt.abgabestelleGespeichertLokalAberKeineDat', "Abgabestelle gespeichert (lokal), aber keine DATEV-Buchung gefunden"));
                 } else {
-                    this.showToast('success', 'Gespeichert', `Abgabestelle für ${updatedCount} Buchung(en) aktualisiert`);
+                    this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.abgabestelleFuerBuchungEnAktualisiert', "Abgabestelle für {0} Buchung(en) aktualisiert", [updatedCount])}`);
                 }
 
                 // Invoice-Tabelle auch aktualisieren (falls verknüpft)
@@ -12957,7 +12969,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Speichern der Abgabestelle:', error);
-            this.showToast('error', 'Fehler', `Abgabestelle konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.abgabestelleKonnteNichtGespeichertWerden', "Abgabestelle konnte nicht gespeichert werden: ")}${error.message}`);
         }
     },
 
@@ -12973,7 +12985,7 @@ const App = {
             return '<span style="color: #999;">-</span>';
         }
 
-        let options = '<option value="">- Keine -</option>';
+        let options = `<option value="">${App.tx('txt.keine', "- Keine -")}</option>`;
         this.activeAbgabestellen.forEach(ab => {
             const selected = currentFundingSourceId === ab.id ? 'selected' : '';
             // Zeige Code und Name (falls vorhanden), sonst nur Code
@@ -13048,10 +13060,10 @@ const App = {
             // Tabelle neu laden (behält Filter und Seite bei)
             await this.reloadRechnungenKeepState();
 
-            this.showToast('success', 'Gespeichert', `MwSt-Satz auf ${mwstRate}% geändert`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.mwstSatzAufGeaendert', "MwSt-Satz auf {0}% geändert", [mwstRate])}`);
         } catch (error) {
             console.error('Fehler beim Aktualisieren des MwSt-Satzes:', error);
-            this.showToast('error', 'Fehler', `MwSt-Satz konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.mwstSatzKonnteNichtGespeichertWerden', "MwSt-Satz konnte nicht gespeichert werden: ")}${error.message}`);
         }
     },
 
@@ -13060,7 +13072,7 @@ const App = {
         const rechnungen = this.filteredRechnungen || [];
 
         if (rechnungen.length === 0) {
-            this.showToast('warning', 'Keine Daten', 'Keine Bewegungen zum Exportieren vorhanden');
+            this.showToast('warning', App.tx('txt.keineDaten', "Keine Daten"), App.tx('txt.keineBewegungenZumExportierenVorhanden', "Keine Bewegungen zum Exportieren vorhanden"));
             return;
         }
 
@@ -13079,7 +13091,7 @@ const App = {
             const mwst = r.betragMwst !== undefined ? r.betragMwst : 0;
             const brutto = r.betragGesamt !== undefined ? r.betragGesamt : (netto + mwst);
             const status = r.workflowStatus || '';
-            const pdfExists = r.pdfExists ? 'Ja' : 'Nein';
+            const pdfExists = r.pdfExists ? 'Ja' : App.tx('txt.nein', "Nein");
             const kontrolliert = r.kontrolliertAm ? this.formatDate(r.kontrolliertAm) : '';
             const bezahlt = r.bezahltAm ? this.formatDate(r.bezahltAm) : '';
             const notizen = (r.notes || r.notizen || '').replace(/;/g, ',').replace(/\n/g, ' ');
@@ -13098,13 +13110,13 @@ const App = {
         // Dateiname basierend auf Filtern
         const jahrFilter = document.getElementById('rechnung-filter-jahr')?.value || '';
         const statusFilter = document.getElementById('rechnung-filter-status')?.value || '';
-        let filename = 'Rechnungen';
+        let filename = App.tx('txt.rechnungen', "Rechnungen");
         if (jahrFilter) filename += '_' + jahrFilter;
         if (statusFilter) filename += '_' + statusFilter;
         filename += `_${new Date().toISOString().split('T')[0]}.csv`;
 
         this.downloadCSV(csv, filename);
-        this.showToast('success', 'Export', `${rechnungen.length} Rechnungen exportiert`);
+        this.showToast('success', 'Export', `${rechnungen.length}${App.tx('txt.rechnungenExportiert', " Rechnungen exportiert")}`);
     },
 
     // ==========================================
@@ -13137,14 +13149,14 @@ const App = {
                     const matching = invoices.find(inv => inv.invoice_number === dokumentNr);
 
                     if (!matching) {
-                        throw new Error('PDF nicht in Datenbank gefunden');
+                        throw new Error(App.tx('txt.pdfNichtInDatenbankGefunden', "PDF nicht in Datenbank gefunden"));
                     }
 
                     filePath = matching.file_path;
                     this.currentPdfPreviewData.invoiceId = matching.id;
                 } catch (apiError) {
                     console.warn('Invoice-Lookup fehlgeschlagen:', apiError);
-                    throw new Error('PDF nicht gefunden');
+                    throw new Error(App.tx('txt.pdfNichtGefunden', "PDF nicht gefunden"));
                 }
             }
             // Invoice-ID wird nicht mehr separat geholt - ist optional
@@ -13170,7 +13182,7 @@ const App = {
             console.error('Problematischer Pfad:', filePath);
             document.getElementById('pdf-preview-frame').style.display = 'none';
             document.getElementById('pdf-preview-error').style.display = '';
-            document.getElementById('pdf-preview-error-details').textContent = `Pfad: ${filePath || 'unbekannt'}`;
+            document.getElementById('pdf-preview-error-details').textContent = `${App.tx('txt.pfad2', "Pfad:")} ${filePath || 'unbekannt'}`;
 
             // Entverknüpfen-Button nur anzeigen wenn wir eine Invoice-ID haben
             const unlinkBtn = document.getElementById('pdf-unlink-btn');
@@ -13185,11 +13197,11 @@ const App = {
      */
     unlinkCurrentPdf: async function() {
         if (!this.currentPdfPreviewData?.invoiceId) {
-            this.showToast('error', 'Fehler', 'Keine Invoice-ID gefunden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.keineInvoiceIdGefunden', "Keine Invoice-ID gefunden"));
             return;
         }
 
-        if (!confirm('Möchten Sie die fehlerhafte PDF-Verknüpfung wirklich entfernen?')) {
+        if (!confirm(App.tx('txt.moechtenSieDieFehlerhaftePdfVerknuepfung', "Möchten Sie die fehlerhafte PDF-Verknüpfung wirklich entfernen?"))) {
             return;
         }
 
@@ -13198,7 +13210,7 @@ const App = {
             this.hideModal('pdf-preview-modal');
         } catch (error) {
             console.error('Fehler beim Entverknüpfen:', error);
-            this.showToast('error', 'Fehler', error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), error.message);
         }
     },
 
@@ -13458,7 +13470,7 @@ const App = {
         const vorjahr = selectedYear - 1;
 
         if (lieferanten.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666; padding: 2rem;">Keine Lieferanten gefunden.</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineLieferantenGefunden', "Keine Lieferanten gefunden.")}</td></tr>`;
             return;
         }
 
@@ -13561,7 +13573,7 @@ const App = {
                 return false;
             });
             const hatName = l.name && l.name.trim() !== '';
-            const displayName = hatName ? l.name : '(Unbekannt)';
+            const displayName = hatName ? l.name : App.tx('txt.unbekannt2', "(Unbekannt)");
             const nameStyle = hatName ? '' : 'color: #999; font-style: italic;';
 
             // Adresse zusammensetzen
@@ -13624,20 +13636,20 @@ const App = {
                 </td>
                 <td>
                     <span style="${nameStyle}"><strong>${displayName}</strong></span>
-                    <button class="btn btn-sm" style="padding: 0.1rem 0.3rem; margin-left: 0.5rem;" onclick="event.stopPropagation(); App.editLieferantName('${partitaIvaEscaped}')" title="Name bearbeiten">
+                    <button class="btn btn-sm" style="padding: 0.1rem 0.3rem; margin-left: 0.5rem;" onclick="event.stopPropagation(); App.editLieferantName('${partitaIvaEscaped}')" title="${App.tx('txt.nameBearbeiten', "Name bearbeiten")}">
                         ${Icons.edit}
                     </button>
                 </td>
                 <td>
                     ${escapeHtml(l.partitaIva || '-')}
                     ${l.typ === 'privatperson'
-                        ? '<div style="font-size: 0.7rem; color: #666;">Privatperson (Steuernummer)</div>'
+                        ? `<div style="font-size: 0.7rem; color: #666;">${App.tx('txt.privatpersonSteuernummer', "Privatperson (Steuernummer)")}</div>`
                         : ''}
                 </td>
                 <td style="font-size: 0.85rem; color: #666;">${adresse}</td>
                 <td>
                     ${contactDisplay}
-                    <button class="btn btn-sm" style="padding: 0.1rem 0.3rem; margin-left: 0.5rem;" onclick="event.stopPropagation(); App.editLieferantAnsprechperson('${partitaIvaEscaped}')" title="Ansprechperson bearbeiten">
+                    <button class="btn btn-sm" style="padding: 0.1rem 0.3rem; margin-left: 0.5rem;" onclick="event.stopPropagation(); App.editLieferantAnsprechperson('${partitaIvaEscaped}')" title="${App.tx('txt.ansprechpersonBearbeiten', "Ansprechperson bearbeiten")}">
                         ${Icons.edit}
                     </button>
                 </td>
@@ -13654,8 +13666,8 @@ const App = {
             detailRow.innerHTML = `
                 <td colspan="8" style="background: #f8f9fa; padding: 1rem;">
                     <div style="margin-bottom: 0.75rem;">
-                        <strong>${selectedYear}:</strong> ${rechnungenJahr.length} Rechnungen, ${this.formatCurrency(summeJahr)}
-                        <span style="color: #666; margin-left: 1rem;">| ${vorjahr}: ${rechnungenVorjahrDetail.length} Rechnungen, ${this.formatCurrency(summeVorjahr)}</span>
+                        <strong>${selectedYear}:</strong> ${rechnungenJahr.length}${App.tx('txt.rechnungen2', " Rechnungen, ")}${this.formatCurrency(summeJahr)}
+                        <span style="color: #666; margin-left: 1rem;">${App.tx('txt.rechnungen3', "| {0}: {1} Rechnungen, ", [vorjahr, rechnungenVorjahrDetail.length])}${this.formatCurrency(summeVorjahr)}</span>
                     </div>
                     <div id="rechnungen-${safeId}">
                         ${this.renderLieferantRechnungenList(rechnungenJahr, l.partitaIva)}
@@ -13696,18 +13708,18 @@ const App = {
 
     renderLieferantRechnungenList: function(rechnungen, partitaIva) {
         if (rechnungen.length === 0) {
-            return '<div style="color: #666; font-style: italic;">Keine Rechnungen in diesem Jahr</div>';
+            return `<div style="color: #666; font-style: italic;">${App.tx('txt.keineRechnungenInDiesemJahr', "Keine Rechnungen in diesem Jahr")}</div>`;
         }
 
         return `
             <table style="width: 100%; font-size: 0.85rem; border-collapse: collapse;">
                 <thead>
                     <tr style="background: #e9ecef;">
-                        <th style="padding: 0.4rem; text-align: left;">Datum</th>
-                        <th style="padding: 0.4rem; text-align: left;">Rechnungs-Nr.</th>
-                        <th style="padding: 0.4rem; text-align: left;">Projekt</th>
-                        <th style="padding: 0.4rem; text-align: right;">Netto</th>
-                        <th style="padding: 0.4rem; text-align: right;">Brutto</th>
+                        <th style="padding: 0.4rem; text-align: left;">${App.tx('txt.datum', "Datum")}</th>
+                        <th style="padding: 0.4rem; text-align: left;">${App.tx('txt.rechnungsNr', "Rechnungs-Nr.")}</th>
+                        <th style="padding: 0.4rem; text-align: left;">${App.tx('txt.projekt', "Projekt")}</th>
+                        <th style="padding: 0.4rem; text-align: right;">${App.tx('txt.netto2', "Netto")}</th>
+                        <th style="padding: 0.4rem; text-align: right;">${App.tx('txt.brutto', "Brutto")}</th>
                         <th style="padding: 0.4rem; text-align: center;">PDF</th>
                     </tr>
                 </thead>
@@ -13755,7 +13767,7 @@ const App = {
         // Lieferant finden
         const lieferant = this.allLieferanten.find(l => l.partitaIva === partitaIva);
         if (!lieferant) {
-            this.showToast('error', 'Fehler', 'Lieferant nicht gefunden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.lieferantNichtGefunden', "Lieferant nicht gefunden"));
             return;
         }
 
@@ -13771,7 +13783,7 @@ const App = {
             <div id="ansprechperson-modal" class="modal-overlay show" onclick="if(event.target === this) App.closeAnsprechpersonModal()">
                 <div class="modal" style="max-width: 400px;">
                     <div class="modal-header">
-                        <h3 class="modal-title">Ansprechperson zuweisen</h3>
+                        <h3 class="modal-title">${App.tx('txt.ansprechpersonZuweisen', "Ansprechperson zuweisen")}</h3>
                         <button class="modal-close" onclick="App.closeAnsprechpersonModal()">&times;</button>
                     </div>
                     <div class="modal-body">
@@ -13779,12 +13791,12 @@ const App = {
                             <strong>${lieferant.name || partitaIva}</strong>
                         </p>
                         <p style="margin-bottom: 1rem; font-size: 0.9rem; color: #666;">
-                            Die Ansprechperson ist zuständig für die Rechnungskontrolle bei Rechnungen ohne Projektzuweisung.
+                            ${App.tx('txt.dieAnsprechpersonIstZustaendigFuerDie', "Die Ansprechperson ist zuständig für die Rechnungskontrolle bei Rechnungen ohne Projektzuweisung.")}
                         </p>
                         <div class="form-group">
-                            <label for="ansprechperson-select">Ansprechperson:</label>
+                            <label for="ansprechperson-select">${App.tx('txt.ansprechperson', "Ansprechperson:")}</label>
                             <select id="ansprechperson-select" class="form-control">
-                                <option value="">-- Keine Ansprechperson --</option>
+                                <option value="">${App.tx('txt.keineAnsprechperson', "-- Keine Ansprechperson --")}</option>
                                 ${users.map(u => `
                                     <option value="${u.id}" ${u.id === lieferant.contactUserId ? 'selected' : ''}>
                                         ${u.name || u.email}
@@ -13794,8 +13806,8 @@ const App = {
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button class="btn" onclick="App.closeAnsprechpersonModal()">Abbrechen</button>
-                        <button class="btn btn-primary" onclick="App.saveLieferantAnsprechperson('${partitaIva.replace(/'/g, "\\'")}')">Speichern</button>
+                        <button class="btn" onclick="App.closeAnsprechpersonModal()">${App.tx('txt.abbrechen', "Abbrechen")}</button>
+                        <button class="btn btn-primary" onclick="App.saveLieferantAnsprechperson('${partitaIva.replace(/'/g, "\\'")}')">${App.tx('txt.speichern', "Speichern")}</button>
                     </div>
                 </div>
             </div>
@@ -13823,11 +13835,11 @@ const App = {
         try {
             await DataManager.updateSupplier(partitaIva, { contactUserId: userId });
             this.closeAnsprechpersonModal();
-            this.showToast('success', 'Gespeichert', 'Ansprechperson wurde aktualisiert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.ansprechpersonWurdeAktualisiert', "Ansprechperson wurde aktualisiert"));
             this.loadLieferanten();
         } catch (error) {
             console.error('Fehler beim Speichern der Ansprechperson:', error);
-            this.showToast('error', 'Fehler', 'Ansprechperson konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.ansprechpersonKonnteNichtGespeichertWerd', "Ansprechperson konnte nicht gespeichert werden"));
         }
     },
 
@@ -13914,7 +13926,7 @@ const App = {
         // Gruppiere nach Land für bessere Übersicht
         const gruppen = {};
         this.mwstSaetze.forEach(satz => {
-            const key = satz.country || 'Allgemein';
+            const key = satz.country || App.tx('txt.allgemein', "Allgemein");
             if (!gruppen[key]) gruppen[key] = [];
             gruppen[key].push(satz);
         });
@@ -13950,7 +13962,7 @@ const App = {
         const name = r.fornitoreName || '';
         const partitaIva = r.partitaIva || '';
         const sponsorInfo = r.partitaIvaCliente
-            ? `<br><small style="color:#666;">Sponsor: ${escapeHtml(r.partitaIvaCliente)}</small>`
+            ? `<br><small style="color:#666;">${App.tx('txt.sponsor', "Sponsor: ")}${escapeHtml(r.partitaIvaCliente)}</small>`
             : '';
         // Element-Ids pro ZEILE, nicht pro Rechnung.
         //
@@ -13990,14 +14002,14 @@ const App = {
                            class="form-control lieferant-autocomplete"
                            data-db-id="${escapeAttr(dbId || '')}"
                            style="font-size: 0.75rem; padding: 0.25rem; min-width: 150px;"
-                           placeholder="${escapeAttr(beschreibungHint || 'Lieferant suchen...')}"
+                           placeholder="${escapeAttr(beschreibungHint || App.tx('txt.lieferantSuchen', "Lieferant suchen..."))}"
                            value=""
                            autocomplete="off"
                            onfocus="App.showLieferantDropdown('${inputId}', '${dropdownId}', ${jsArg(ziel)})"
                            oninput="App.filterLieferantDropdown('${dropdownId}', this.value)"
                            onblur="setTimeout(() => App.hideLieferantDropdown('${dropdownId}'), 200)">
                     <div id="${dropdownId}" class="lieferant-dropdown" data-ziel="${escapeAttr(ziel)}" style="display: none; position: absolute; top: 100%; left: 0; right: 0; max-height: 200px; overflow-y: auto; background: white; border: 1px solid #ccc; border-radius: 4px; z-index: 1000; box-shadow: 0 2px 8px rgba(0,0,0,0.15);"></div>
-                    <small style="color: #999; font-size: 0.65rem;">${escapeHtml(name || 'Kein Lieferant')}</small>
+                    <small style="color: #999; font-size: 0.65rem;">${escapeHtml(name || App.tx('txt.keinLieferant2', "Kein Lieferant"))}</small>
                 </div>${sponsorInfo}`;
         } else {
             // Normaler Name mit Bearbeitungs-Icon und Autocomplete bei Klick
@@ -14010,7 +14022,7 @@ const App = {
                         <button class="btn btn-sm"
                                 style="padding: 0.1rem 0.2rem; font-size: 0.6rem; background: transparent; border: none; cursor: pointer;"
                                 onclick="App.showLieferantEditWithAutocomplete('${inputId}', '${dropdownId}', ${jsArg(ziel)})"
-                                title="Lieferant bearbeiten">
+                                title="${App.tx('txt.lieferantBearbeiten', "Lieferant bearbeiten")}">
                             ${Icons.edit}
                         </button>
                     </div>
@@ -14087,7 +14099,7 @@ const App = {
      */
     renderLieferantDropdown: function(dropdown, suppliers, ziel, searchText) {
         if (suppliers.length === 0) {
-            dropdown.innerHTML = `<div style="padding: 0.5rem; color: #666; font-size: 0.75rem;">Keine Lieferanten gefunden</div>`;
+            dropdown.innerHTML = `<div style="padding: 0.5rem; color: #666; font-size: 0.75rem;">${App.tx('txt.keineLieferantenGefunden2', "Keine Lieferanten gefunden")}</div>`;
             return;
         }
 
@@ -14104,7 +14116,7 @@ const App = {
                  onmouseout="this.style.background='white'"
                  data-name="${escapeAttr(s.fornitore_name || '')}"
                  data-piva="${escapeAttr(s.partita_iva || '')}">
-                <div style="font-weight: 500;">${escapeHtml(s.fornitore_name || 'Unbekannt')}</div>
+                <div style="font-weight: 500;">${escapeHtml(s.fornitore_name || App.tx('txt.unbekannt', "Unbekannt"))}</div>
                 <div style="color: #666; font-size: 0.65rem;">${escapeHtml(s.partita_iva || '-')}</div>
             </div>
         `).join('');
@@ -14209,8 +14221,8 @@ const App = {
 
                 if (buchungen.length === 0) {
                     console.warn('Keine Buchung gefunden für:', idOrRechnungId);
-                    this.showToast('warning', 'Nicht gespeichert',
-                        'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden.');
+                    this.showToast('warning', App.tx('txt.nichtGespeichert', "Nicht gespeichert"),
+                        App.tx('txt.zuDieserZeileWurdeKeineBuchung2', "Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden."));
                     return;
                 }
 
@@ -14225,7 +14237,7 @@ const App = {
             }
 
             if (success) {
-                this.showToast('success', 'Gespeichert', `Lieferant: ${name}`);
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.lieferant4', "Lieferant: ")}${name}`);
 
                 // Cache invalidieren und neu laden
                 if (typeof SupabaseDataAdapter !== 'undefined' && SupabaseDataAdapter.invalidateCache) {
@@ -14236,7 +14248,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Lieferanten:', error);
-            this.showToast('error', 'Fehler', 'Lieferant konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.lieferantKonnteNichtGespeichertWerden', "Lieferant konnte nicht gespeichert werden"));
         }
     },
 
@@ -14339,7 +14351,7 @@ const App = {
                 onClickHandler = `onclick="App.updateWorkflowStatus('${bookingId}', 'kontrolliert')"`;
             }
             cursorStyle = 'pointer';
-            title = 'Klicken um als kontrolliert zu markieren';
+            title = App.tx('txt.klickenUmAlsKontrolliertZuMarkieren', "Klicken um als kontrolliert zu markieren");
         } else if (status === 'kontrolliert' && isAdmin && (bookingId || invoiceId)) {
             // Kontrolliert -> Bezahlt (nur Admin)
             if (r.isSupabaseOnly && invoiceId) {
@@ -14348,9 +14360,9 @@ const App = {
                 onClickHandler = `onclick="App.updateWorkflowStatus('${bookingId}', 'bezahlt')"`;
             }
             cursorStyle = 'pointer';
-            title = 'Klicken um als bezahlt zu markieren (nur Admin)';
+            title = App.tx('txt.klickenUmAlsBezahltZuMarkieren', "Klicken um als bezahlt zu markieren (nur Admin)");
         } else if (status === 'kontrolliert' && !isAdmin) {
-            title = 'Nur Admins können als bezahlt markieren';
+            title = App.tx('txt.nurAdminsKoennenAlsBezahltMarkieren', "Nur Admins können als bezahlt markieren");
         } else if (status === 'bezahlt' && isAdmin && (bookingId || invoiceId)) {
             // Bezahlt -> Kontrolliert (nur Admin)
             //
@@ -14364,9 +14376,9 @@ const App = {
                 onClickHandler = `onclick="App.zurueckAufKontrolliert(${jsArg(String(bookingId))}, false)"`;
             }
             cursorStyle = 'pointer';
-            title = 'Klicken um die Zahlung zurueckzunehmen (nur Admin)';
+            title = App.tx('txt.klickenUmDieZahlungZurueckzunehmenNur', "Klicken um die Zahlung zurueckzunehmen (nur Admin)");
         } else if (status === 'bezahlt' && !isAdmin) {
-            title = 'Nur Admins können die Zahlung zurücknehmen';
+            title = App.tx('txt.nurAdminsKoennenDieZahlungZuruecknehmen', "Nur Admins können die Zahlung zurücknehmen");
         }
 
         return `<span class="status-badge"
@@ -14392,11 +14404,11 @@ const App = {
      */
     zurueckAufKontrolliert: async function(id, istInvoice) {
         if (!DataManager.isAdmin()) {
-            this.showToast('error', 'Keine Berechtigung',
-                'Nur Admins können die Zahlung zurücknehmen');
+            this.showToast('error', App.tx('txt.keineBerechtigung', "Keine Berechtigung"),
+                App.tx('txt.nurAdminsKoennenDieZahlungZuruecknehmen', "Nur Admins können die Zahlung zurücknehmen"));
             return;
         }
-        if (!confirm('Zahlung zurücknehmen? Das Zahldatum wird dabei gelöscht.')) return;
+        if (!confirm(App.tx('txt.zahlungZuruecknehmenDasZahldatumWirdDabe', "Zahlung zurücknehmen? Das Zahldatum wird dabei gelöscht."))) return;
 
         if (istInvoice) {
             await this.updateInvoiceWorkflowStatus(id, 'kontrolliert');
@@ -14446,7 +14458,7 @@ const App = {
             const updatedBooking = await ApiClient.updateDatevBooking(bookingId, updateData);
 
             if (!updatedBooking) {
-                this.showToast('warning', 'Nicht gefunden', 'Buchung wurde nicht gefunden');
+                this.showToast('warning', App.tx('txt.nichtGefunden', "Nicht gefunden"), App.tx('txt.buchungWurdeNichtGefunden', "Buchung wurde nicht gefunden"));
                 return;
             }
 
@@ -14476,11 +14488,11 @@ const App = {
 
             await this.reloadRechnungenKeepState();
 
-            const statusLabels = { 'neu': 'Neu', 'kontrolliert': 'Kontrolliert', 'bezahlt': 'Bezahlt' };
-            this.showToast('success', 'Status geändert', `Status auf "${statusLabels[newStatus]}" gesetzt`);
+            const statusLabels = { 'neu': App.tx('txt.neu', "Neu"), 'kontrolliert': App.tx('txt.kontrolliert', "Kontrolliert"), 'bezahlt': App.tx('txt.bezahlt', "Bezahlt") };
+            this.showToast('success', App.tx('txt.statusGeaendert', "Status geändert"), `${App.tx('txt.statusAufGesetzt', "Status auf \"{0}\" gesetzt", [statusLabels[newStatus]])}`);
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Status:', error);
-            this.showToast('error', 'Fehler', `Status konnte nicht geändert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.statusKonnteNichtGeaendertWerden2', "Status konnte nicht geändert werden: ")}${error.message}`);
         }
     },
 
@@ -14520,11 +14532,11 @@ const App = {
 
             await this.reloadRechnungenKeepState();
 
-            const statusLabels = { 'neu': 'Neu', 'kontrolliert': 'Kontrolliert', 'bezahlt': 'Bezahlt' };
-            this.showToast('success', 'Status geändert', `Status auf "${statusLabels[newStatus]}" gesetzt`);
+            const statusLabels = { 'neu': App.tx('txt.neu', "Neu"), 'kontrolliert': App.tx('txt.kontrolliert', "Kontrolliert"), 'bezahlt': App.tx('txt.bezahlt', "Bezahlt") };
+            this.showToast('success', App.tx('txt.statusGeaendert', "Status geändert"), `${App.tx('txt.statusAufGesetzt', "Status auf \"{0}\" gesetzt", [statusLabels[newStatus]])}`);
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Invoice-Status:', error);
-            this.showToast('error', 'Fehler', `Status konnte nicht geändert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), `${App.tx('txt.statusKonnteNichtGeaendertWerden2', "Status konnte nicht geändert werden: ")}${error.message}`);
         }
     },
 
@@ -14574,18 +14586,18 @@ const App = {
                 // Vorher kam auch hier "Gespeichert" - die Schleife lief
                 // einfach nicht.
                 console.warn('updateLieferantName: keine Buchung getroffen', { ziel, name });
-                this.showToast('warning', 'Nicht gespeichert',
-                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                this.showToast('warning', App.tx('txt.nichtGespeichert', "Nicht gespeichert"),
+                    App.tx('txt.zuDieserZeileWurdeKeineBuchung', "Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen."));
                 return;
             }
 
             const hinweis = buchungen.length > 1
-                ? ` (${buchungen.length} Buchungen derselben Rechnung)` : '';
-            this.showToast('success', 'Gespeichert', `Lieferant: ${name}${hinweis}`);
+                ? ` ${App.tx('txt.buchungenDerselbenRechnung', "({0} Buchungen derselben Rechnung)", [buchungen.length])}` : '';
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.lieferant4', "Lieferant: ")}${name}${hinweis}`);
         } catch (error) {
             console.error('Fehler beim Aktualisieren des Lieferantennamens:', error);
-            this.showToast('error', 'Fehler',
-                `Lieferant konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"),
+                `${App.tx('txt.lieferantKonnteNichtGespeichertWerden2', "Lieferant konnte nicht gespeichert werden: ")}${error.message}`);
         }
     },
 
@@ -14647,21 +14659,21 @@ const App = {
             const ergebnis = await DataManager.setKostentyp(bookingId, kostentyp || null);
 
             if (ergebnis && ergebnis.updated === 0) {
-                this.showToast('warning', 'Nicht gespeichert',
-                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden.');
+                this.showToast('warning', App.tx('txt.nichtGespeichert', "Nicht gespeichert"),
+                    App.tx('txt.zuDieserZeileWurdeKeineBuchung2', "Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden."));
                 return;
             }
 
             await DataManager.clearCache();
             await this.reloadRechnungenKeepState();
 
-            this.showToast('success', 'Gespeichert', kostentyp
-                ? `Kostentyp: ${DataManager.getKostentypName(kostentyp) || kostentyp}`
-                : 'Kostentyp entfernt');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), kostentyp
+                ? `${App.tx('txt.kostentyp', "Kostentyp: ")}${DataManager.getKostentypName(kostentyp) || kostentyp}`
+                : App.tx('txt.kostentypEntfernt', "Kostentyp entfernt"));
         } catch (error) {
             console.error('Fehler beim Setzen des Kostentyps:', error);
-            this.showToast('error', 'Fehler',
-                `Kostentyp konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"),
+                `${App.tx('txt.kostentypKonnteNichtGespeichertWerden', "Kostentyp konnte nicht gespeichert werden: ")}${error.message}`);
             await this.reloadRechnungenKeepState();
         }
     },
@@ -14692,8 +14704,8 @@ const App = {
         const korrigiert = r.betragKorrigiert !== null && r.betragKorrigiert !== undefined;
         const datevWert = this.formatCurrency(r.betragDatev !== undefined ? r.betragDatev : netto);
         const titel = korrigiert
-            ? `Von Hand korrigiert. Wert aus DATEV: ${datevWert}. Zum Aendern klicken, leer lassen setzt auf den DATEV-Wert zurueck.`
-            : 'Zum Korrigieren klicken';
+            ? `${App.tx('txt.vonHandKorrigiertWertAusDatev', "Von Hand korrigiert. Wert aus DATEV: {0}. Zum Aendern klicken, leer lassen setzt auf den DATEV-Wert zurueck.", [datevWert])}`
+            : App.tx('txt.zumKorrigierenKlicken', "Zum Korrigieren klicken");
         const marke = korrigiert
             ? '<span style="color: #e67e22; font-weight: 600; margin-left: 0.15rem;" aria-hidden="true">*</span>'
             : '';
@@ -14720,7 +14732,7 @@ const App = {
                    class="form-control"
                    style="font-size: 0.75rem; padding: 0.25rem; width: 90px; text-align: right;"
                    value="${aktuell}"
-                   title="Leer lassen setzt auf den Wert aus DATEV zurueck"
+                   title="${App.tx('txt.leerLassenSetztAufDenWert', "Leer lassen setzt auf den Wert aus DATEV zurueck")}"
                    onblur="App.updateBetragKorrigiert('${bookingId}', this.value)"
                    onkeydown="if(event.key==='Enter'){this.blur();}if(event.key==='Escape'){App.reloadRechnungenKeepState();}">`;
         const feld = document.getElementById(feldId);
@@ -14750,8 +14762,8 @@ const App = {
         if (roh !== '') {
             betrag = this.parseBetragEingabe(roh);
             if (betrag === null) {
-                this.showToast('error', 'Betrag nicht erkannt',
-                    `"${roh}" ist keine Zahl. Beispiel: 43,78`);
+                this.showToast('error', App.tx('txt.betragNichtErkannt', "Betrag nicht erkannt"),
+                    `${App.tx('txt.istKeineZahlBeispiel4378', "\"{0}\" ist keine Zahl. Beispiel: 43,78", [roh])}`);
                 await this.reloadRechnungenKeepState();
                 return;
             }
@@ -14766,13 +14778,13 @@ const App = {
             await DataManager.clearCache();
             await this.reloadRechnungenKeepState();
 
-            this.showToast('success', 'Gespeichert', betrag === null
-                ? 'Korrektur zurueckgenommen, es gilt der Betrag aus DATEV'
-                : `Betrag: ${this.formatCurrency(betrag)}`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), betrag === null
+                ? App.tx('txt.korrekturZurueckgenommenEsGiltDerBetrag', "Korrektur zurueckgenommen, es gilt der Betrag aus DATEV")
+                : `${App.tx('txt.betrag', "Betrag: ")}${this.formatCurrency(betrag)}`);
         } catch (error) {
             console.error('Fehler beim Speichern des korrigierten Betrags:', error);
-            this.showToast('error', 'Fehler',
-                `Betrag konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"),
+                `${App.tx('txt.betragKonnteNichtGespeichertWerden', "Betrag konnte nicht gespeichert werden: ")}${error.message}`);
             await this.reloadRechnungenKeepState();
         }
     },
@@ -14868,7 +14880,7 @@ const App = {
                     <button class="btn btn-sm"
                             style="padding: 0.1rem 0.2rem; font-size: 0.6rem; background: transparent; border: none; cursor: pointer;"
                             onclick="App.showDokumentNrEdit('${inputId}', ${jsArg(r.rechnungId || '')}, ${jsArg(dokumentNr)})"
-                            title="Rechnungsnummer bearbeiten">
+                            title="${App.tx('txt.rechnungsnummerBearbeiten', "Rechnungsnummer bearbeiten")}">
                         ${Icons.edit}
                     </button>
                 </div>`;
@@ -14944,13 +14956,13 @@ const App = {
                 // wurde, bekam eine Erfolgsmeldung und einen
                 // unveraenderten Wert - und suchte den Fehler bei sich.
                 console.warn('updateDokumentNr: keine Buchung getroffen', { rechnungId, neueNr });
-                this.showToast('warning', 'Nicht gespeichert',
-                    'Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen.');
+                this.showToast('warning', App.tx('txt.nichtGespeichert', "Nicht gespeichert"),
+                    App.tx('txt.zuDieserZeileWurdeKeineBuchung', "Zu dieser Zeile wurde keine Buchung gefunden. Bitte Seite neu laden und erneut versuchen."));
                 return;
             }
 
-            const hinweis = geaendert > 1 ? ` (${geaendert} Buchungen derselben Rechnung)` : '';
-            this.showToast('success', 'Gespeichert', `Rechnungsnr: ${neueNr}${hinweis}`);
+            const hinweis = geaendert > 1 ? ` ${App.tx('txt.buchungenDerselbenRechnung', "({0} Buchungen derselben Rechnung)", [geaendert])}` : '';
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.rechnungsnr', "Rechnungsnr: ")}${neueNr}${hinweis}`);
 
             // Doppelte Nummerierung melden - Barbara hatte am 26.10.2026
             // drei Rechnungen mit derselben Nummer und hat es erst beim
@@ -14960,8 +14972,8 @@ const App = {
             await this.pruefeDoppelteRechnungsnummer(partitaIva, neueNr, geaendert);
         } catch (error) {
             console.error('Fehler beim Aktualisieren der Rechnungsnummer:', error);
-            this.showToast('error', 'Fehler',
-                `Rechnungsnummer konnte nicht gespeichert werden: ${error.message}`);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"),
+                `${App.tx('txt.rechnungsnummerKonnteNichtGespeichertWer', "Rechnungsnummer konnte nicht gespeichert werden: ")}${error.message}`);
         }
     },
 
@@ -14982,8 +14994,8 @@ const App = {
                 dokument_nr: nummer
             });
             if (treffer.length > erwartet) {
-                this.showToast('warning', 'Nummer kommt mehrfach vor',
-                    `"${nummer}" steht bei diesem Lieferanten jetzt in ${treffer.length} Buchungen.`);
+                this.showToast('warning', App.tx('txt.nummerKommtMehrfachVor', "Nummer kommt mehrfach vor"),
+                    `${App.tx('txt.stehtBeiDiesemLieferantenJetztIn', "\"{0}\" steht bei diesem Lieferanten jetzt in {1} Buchungen.", [nummer, treffer.length])}`);
             }
         } catch (error) {
             // Nur ein Hinweis - ein Fehler hier darf das Speichern nicht
@@ -15074,7 +15086,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (sitzungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">Keine Sitzungen vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineSitzungenVorhanden', "Keine Sitzungen vorhanden")}</td></tr>`;
             return;
         }
 
@@ -15085,7 +15097,7 @@ const App = {
 
         sitzungen.forEach(s => {
             const offeneTasks = tasks.filter(t => t.sitzungId === s.id && t.status !== 'erledigt').length;
-            const typLabels = { intern: 'Intern', extern: 'Extern', vorstand: 'Vorstand' };
+            const typLabels = { intern: App.tx('txt.intern', "Intern"), extern: App.tx('txt.extern', "Extern"), vorstand: App.tx('txt.vorstand', "Vorstand") };
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>${this.formatDate(s.datum)}</td>
@@ -15094,8 +15106,8 @@ const App = {
                 <td>${s.teilnehmer || '-'}</td>
                 <td>${offeneTasks > 0 ? `<span class="badge" style="background: #e74c3c;">${offeneTasks}</span>` : '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editSitzung(${s.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteSitzung(${s.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editSitzung(${s.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteSitzung(${s.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15110,7 +15122,7 @@ const App = {
         const container = document.getElementById('deadlines-liste');
 
         if (deadlines.length === 0) {
-            container.innerHTML = '<p style="color: #666; font-style: italic;">Keine anstehenden Deadlines in den nächsten 14 Tagen</p>';
+            container.innerHTML = `<p style="color: #666; font-style: italic;">${App.tx('txt.keineAnstehendenDeadlinesInDenNaechsten', "Keine anstehenden Deadlines in den nächsten 14 Tagen")}</p>`;
             return;
         }
 
@@ -15121,7 +15133,7 @@ const App = {
             html += `
                 <div style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid #e0e0e0;">
                     <span>${t.beschreibung}</span>
-                    <span style="${dringend}">${this.formatDate(t.deadline)} (${tage} Tage)</span>
+                    <span style="${dringend}">${this.formatDate(t.deadline)}${App.tx('txt.tage', " ({0} Tage)", [tage])}</span>
                 </div>
             `;
         });
@@ -15131,7 +15143,7 @@ const App = {
     showNewSitzungForm: function() {
         document.getElementById('sitzung-form').reset();
         document.getElementById('sitzung-form-id').value = '';
-        document.getElementById('sitzung-modal-title').textContent = 'Neue Sitzung';
+        document.getElementById('sitzung-modal-title').textContent = App.tx('txt.neueSitzung', "Neue Sitzung");
         document.getElementById('sitzung-datum').value = new Date().toISOString().split('T')[0];
         document.getElementById('sitzung-tasks-liste').innerHTML = '';
         this.showModal('sitzung-form-modal');
@@ -15143,7 +15155,7 @@ const App = {
         if (!s) return;
 
         document.getElementById('sitzung-form-id').value = s.id;
-        document.getElementById('sitzung-modal-title').textContent = 'Sitzung bearbeiten';
+        document.getElementById('sitzung-modal-title').textContent = App.tx('txt.sitzungBearbeiten', "Sitzung bearbeiten");
         document.getElementById('sitzung-titel').value = s.titel || '';
         document.getElementById('sitzung-typ').value = s.typ || 'intern';
         document.getElementById('sitzung-datum').value = s.datum || '';
@@ -15187,7 +15199,7 @@ const App = {
         container.innerHTML += `
             <div class="sitzung-task-row" data-task-id="${tempId}" style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem; align-items: center;">
                 <input type="checkbox" style="width: 18px; height: 18px;">
-                <input type="text" class="form-control task-text" style="flex: 1;" placeholder="Aufgabenbeschreibung...">
+                <input type="text" class="form-control task-text" style="flex: 1;" placeholder="${App.tx('txt.aufgabenbeschreibung', "Aufgabenbeschreibung...")}">
                 <input type="date" class="form-control task-deadline" style="width: 140px;">
                 <button type="button" class="btn btn-sm" onclick="this.closest('.sitzung-task-row').remove()" style="color: #e74c3c;">×</button>
             </div>
@@ -15222,7 +15234,7 @@ const App = {
     },
 
     deleteTaskFromSitzung: function(taskId) {
-        if (confirm('Aufgabe wirklich löschen?')) {
+        if (confirm(App.tx('txt.aufgabeWirklichLoeschen', "Aufgabe wirklich löschen?"))) {
             DataManager.deleteTask(taskId);
             document.querySelector(`[data-task-id="${taskId}"]`).remove();
         }
@@ -15265,7 +15277,7 @@ const App = {
     },
 
     deleteSitzung: function(id) {
-        if (confirm('Sitzung wirklich löschen? Alle zugehörigen Aufgaben werden ebenfalls gelöscht.')) {
+        if (confirm(App.tx('txt.sitzungWirklichLoeschenAlleZugehoerigenA', "Sitzung wirklich löschen? Alle zugehörigen Aufgaben werden ebenfalls gelöscht."))) {
             // Tasks der Sitzung löschen
             const tasks = DataManager.getTasks().filter(t => t.sitzungId === id);
             tasks.forEach(t => DataManager.deleteTask(t.id));
@@ -15286,7 +15298,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">Keine Sitzungen gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineSitzungenGefunden', "Keine Sitzungen gefunden")}</td></tr>`;
             return;
         }
 
@@ -15295,7 +15307,7 @@ const App = {
 
         filtered.forEach(s => {
             const offeneTasks = tasks.filter(t => t.sitzungId === s.id && t.status !== 'erledigt').length;
-            const typLabels = { intern: 'Intern', extern: 'Extern', vorstand: 'Vorstand' };
+            const typLabels = { intern: App.tx('txt.intern', "Intern"), extern: App.tx('txt.extern', "Extern"), vorstand: App.tx('txt.vorstand', "Vorstand") };
             const row = document.createElement('tr');
             row.innerHTML = `
                 <td>${this.formatDate(s.datum)}</td>
@@ -15304,8 +15316,8 @@ const App = {
                 <td>${s.teilnehmer || '-'}</td>
                 <td>${offeneTasks > 0 ? `<span class="badge" style="background: #e74c3c;">${offeneTasks}</span>` : '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editSitzung(${s.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteSitzung(${s.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editSitzung(${s.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteSitzung(${s.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15322,7 +15334,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (kuenstler.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">Keine Künstler vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineKuenstlerVorhanden', "Keine Künstler vorhanden")}</td></tr>`;
             return;
         }
 
@@ -15336,8 +15348,8 @@ const App = {
                 <td>${projekte || '-'}</td>
                 <td>${k.email ? `<a href="mailto:${k.email}">${k.email}</a>` : '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editKuenstler(${k.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteKuenstler(${k.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editKuenstler(${k.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteKuenstler(${k.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15347,7 +15359,7 @@ const App = {
     showNewKuenstlerForm: function() {
         document.getElementById('kuenstler-form').reset();
         document.getElementById('kuenstler-form-id').value = '';
-        document.getElementById('kuenstler-modal-title').textContent = 'Neuer Künstler';
+        document.getElementById('kuenstler-modal-title').textContent = App.tx('txt.neuerKuenstler', "Neuer Künstler");
         this.showModal('kuenstler-form-modal');
     },
 
@@ -15356,7 +15368,7 @@ const App = {
         if (!k) return;
 
         document.getElementById('kuenstler-form-id').value = k.id;
-        document.getElementById('kuenstler-modal-title').textContent = 'Künstler bearbeiten';
+        document.getElementById('kuenstler-modal-title').textContent = App.tx('txt.kuenstlerBearbeiten', "Künstler bearbeiten");
         document.getElementById('kuenstler-name').value = k.name || '';
         document.getElementById('kuenstler-land').value = k.land || '';
         document.getElementById('kuenstler-technik').value = k.technik || '';
@@ -15398,7 +15410,7 @@ const App = {
     },
 
     deleteKuenstler: function(id) {
-        if (confirm('Künstler wirklich löschen?')) {
+        if (confirm(App.tx('txt.kuenstlerWirklichLoeschen', "Künstler wirklich löschen?"))) {
             DataManager.deleteKuenstler(id);
             this.loadKuenstler();
         }
@@ -15421,7 +15433,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (kuenstler.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">Keine Künstler gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineKuenstlerGefunden', "Keine Künstler gefunden")}</td></tr>`;
             return;
         }
 
@@ -15435,8 +15447,8 @@ const App = {
                 <td>${projekte || '-'}</td>
                 <td>${k.email ? `<a href="mailto:${k.email}">${k.email}</a>` : '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editKuenstler(${k.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteKuenstler(${k.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editKuenstler(${k.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteKuenstler(${k.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15453,13 +15465,13 @@ const App = {
         tbody.innerHTML = '';
 
         if (inventar.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; color: #666; padding: 2rem;">Kein Inventar vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keinInventarVorhanden', "Kein Inventar vorhanden")}</td></tr>`;
             return;
         }
 
-        const kategorieLabels = { technik: 'Technik', moebel: 'Möbel', kunst: 'Kunstwerke', transport: 'Transport', sonstiges: 'Sonstiges' };
-        const standortLabels = { kunsthaus: 'Kunsthaus', lager: 'Lager', extern: 'Extern' };
-        const zustandLabels = { gut: 'Gut', gebraucht: 'Gebraucht', reparatur: 'Reparatur', defekt: 'Defekt' };
+        const kategorieLabels = { technik: App.tx('txt.technik', "Technik"), moebel: App.tx('txt.moebel', "Möbel"), kunst: App.tx('txt.kunstwerke', "Kunstwerke"), transport: App.tx('txt.transport', "Transport"), sonstiges: App.tx('txt.sonstiges', "Sonstiges") };
+        const standortLabels = { kunsthaus: 'Kunsthaus', lager: App.tx('txt.lager', "Lager"), extern: App.tx('txt.extern', "Extern") };
+        const zustandLabels = { gut: App.tx('txt.gut', "Gut"), gebraucht: App.tx('txt.gebraucht', "Gebraucht"), reparatur: App.tx('txt.reparatur', "Reparatur"), defekt: App.tx('txt.defekt', "Defekt") };
 
         inventar.forEach(i => {
             const row = document.createElement('tr');
@@ -15480,8 +15492,8 @@ const App = {
                     ${updatedAtFormatted !== '-' ? `<div>${updatedAtFormatted}</div><div style="font-size: 0.65rem; color: #999;">${updatedByName || ''}</div>` : '-'}
                 </td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editInventar(${i.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteInventar(${i.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editInventar(${i.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteInventar(${i.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15491,7 +15503,7 @@ const App = {
     showNewInventarForm: function() {
         document.getElementById('inventar-form').reset();
         document.getElementById('inventar-form-id').value = '';
-        document.getElementById('inventar-modal-title').textContent = 'Neuer Gegenstand';
+        document.getElementById('inventar-modal-title').textContent = App.tx('txt.neuerGegenstand', "Neuer Gegenstand");
         document.getElementById('inventar-nr').value = '';
         document.getElementById('inventar-dateien-vorschau').innerHTML = '';
         this.currentInventarAnhaenge = [];
@@ -15506,7 +15518,7 @@ const App = {
         if (!i) return;
 
         document.getElementById('inventar-form-id').value = i.id;
-        document.getElementById('inventar-modal-title').textContent = 'Gegenstand bearbeiten';
+        document.getElementById('inventar-modal-title').textContent = App.tx('txt.gegenstandBearbeiten', "Gegenstand bearbeiten");
         document.getElementById('inventar-nr').value = i.inventarNr || '';
         document.getElementById('inventar-kategorie').value = i.kategorie || '';
         document.getElementById('inventar-bezeichnung').value = i.bezeichnung || '';
@@ -15528,7 +15540,7 @@ const App = {
         if (!container) return;
 
         if (this.currentInventarAnhaenge.length === 0) {
-            container.innerHTML = '<div style="color: #666; font-size: 0.85rem;">Keine Anhänge vorhanden</div>';
+            container.innerHTML = `<div style="color: #666; font-size: 0.85rem;">${App.tx('txt.keineAnhaengeVorhanden', "Keine Anhänge vorhanden")}</div>`;
             return;
         }
 
@@ -15540,7 +15552,7 @@ const App = {
                     <span>${icon}</span>
                     <a href="${a.url}" target="_blank" style="flex: 1; color: #2196F3;">${a.name}</a>
                     <button type="button" class="btn btn-sm" style="padding: 0.1rem 0.3rem; color: #e74c3c;"
-                            onclick="App.removeInventarAnhang(${idx})" title="Entfernen">${Icons.close}</button>
+                            onclick="App.removeInventarAnhang(${idx})" title="${App.tx('txt.entfernen', "Entfernen")}">${Icons.close}</button>
                 </div>
             `;
         }).join('');
@@ -15560,7 +15572,7 @@ const App = {
         const newFiles = dateienInput.files;
 
         if (newFiles.length > 0) {
-            this.showToast('info', 'Upload', `${newFiles.length} Datei(en) werden hochgeladen...`);
+            this.showToast('info', App.tx('txt.upload2', "Upload"), `${newFiles.length}${App.tx('txt.dateiEnWerdenHochgeladen', " Datei(en) werden hochgeladen...")}`);
 
             for (const file of newFiles) {
                 try {
@@ -15581,7 +15593,7 @@ const App = {
                     });
                 } catch (error) {
                     console.error('Fehler beim Upload:', error);
-                    this.showToast('error', 'Upload-Fehler', `Datei ${file.name} konnte nicht hochgeladen werden`);
+                    this.showToast('error', App.tx('txt.uploadFehler', "Upload-Fehler"), `${App.tx('txt.dateiKonnteNichtHochgeladenWerden', "Datei {0} konnte nicht hochgeladen werden", [file.name])}`);
                 }
             }
         }
@@ -15602,11 +15614,11 @@ const App = {
         DataManager.saveInventar(item);
         this.hideModal('inventar-form-modal');
         this.loadInventar();
-        this.showToast('success', 'Gespeichert', 'Inventar-Eintrag wurde gespeichert');
+        this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.inventarEintragWurdeGespeichert', "Inventar-Eintrag wurde gespeichert"));
     },
 
     deleteInventar: function(id) {
-        if (confirm('Gegenstand wirklich aus dem Inventar löschen?')) {
+        if (confirm(App.tx('txt.gegenstandWirklichAusDemInventarLoeschen', "Gegenstand wirklich aus dem Inventar löschen?"))) {
             DataManager.deleteInventar(id);
             this.loadInventar();
         }
@@ -15633,13 +15645,13 @@ const App = {
         tbody.innerHTML = '';
 
         if (inventar.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: #666; padding: 2rem;">Keine Gegenstände gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineGegenstaendeGefunden', "Keine Gegenstände gefunden")}</td></tr>`;
             return;
         }
 
-        const kategorieLabels = { technik: 'Technik', moebel: 'Möbel', kunst: 'Kunstwerke', transport: 'Transport', sonstiges: 'Sonstiges' };
-        const standortLabels = { kunsthaus: 'Kunsthaus', lager: 'Lager', extern: 'Extern' };
-        const zustandLabels = { gut: 'Gut', gebraucht: 'Gebraucht', reparatur: 'Reparatur', defekt: 'Defekt' };
+        const kategorieLabels = { technik: App.tx('txt.technik', "Technik"), moebel: App.tx('txt.moebel', "Möbel"), kunst: App.tx('txt.kunstwerke', "Kunstwerke"), transport: App.tx('txt.transport', "Transport"), sonstiges: App.tx('txt.sonstiges', "Sonstiges") };
+        const standortLabels = { kunsthaus: 'Kunsthaus', lager: App.tx('txt.lager', "Lager"), extern: App.tx('txt.extern', "Extern") };
+        const zustandLabels = { gut: App.tx('txt.gut', "Gut"), gebraucht: App.tx('txt.gebraucht', "Gebraucht"), reparatur: App.tx('txt.reparatur', "Reparatur"), defekt: App.tx('txt.defekt', "Defekt") };
 
         inventar.forEach(i => {
             const row = document.createElement('tr');
@@ -15652,8 +15664,8 @@ const App = {
                 <td>${i.anschaffung ? this.formatDate(i.anschaffung) : '-'}</td>
                 <td style="text-align: right;">${i.wert ? this.formatCurrency(i.wert) : '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editInventar(${i.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteInventar(${i.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editInventar(${i.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteInventar(${i.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15686,11 +15698,11 @@ const App = {
         tbody.innerHTML = '';
 
         if (adressen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666; padding: 2rem;">Keine Kontakte vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineKontakteVorhanden', "Keine Kontakte vorhanden")}</td></tr>`;
             return;
         }
 
-        const kategorieLabels = { kuenstler: 'Künstler', kurator: 'Kurator', presse: 'Presse', sponsor: 'Sponsor', lieferant: 'Lieferant', institution: 'Institution', sonstige: 'Sonstige' };
+        const kategorieLabels = { kuenstler: App.tx('txt.kuenstler', "Künstler"), kurator: App.tx('txt.kurator', "Kurator"), presse: App.tx('txt.presse', "Presse"), sponsor: App.tx('txt.sponsor2', "Sponsor"), lieferant: App.tx('txt.lieferant3', "Lieferant"), institution: App.tx('txt.institution', "Institution"), sonstige: App.tx('txt.sonstige', "Sonstige") };
 
         adressen.forEach(a => {
             const ort = [a.stadt, a.land].filter(x => x).join(', ');
@@ -15703,8 +15715,8 @@ const App = {
                 <td>${a.telefon || '-'}</td>
                 <td>${ort || '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editAdresse(${a.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteAdresse(${a.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editAdresse(${a.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteAdresse(${a.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15714,7 +15726,7 @@ const App = {
     showNewAdresseForm: function() {
         document.getElementById('adresse-form').reset();
         document.getElementById('adresse-form-id').value = '';
-        document.getElementById('adresse-modal-title').textContent = 'Neuer Kontakt';
+        document.getElementById('adresse-modal-title').textContent = App.tx('txt.neuerKontakt', "Neuer Kontakt");
         this.showModal('adresse-form-modal');
     },
 
@@ -15723,7 +15735,7 @@ const App = {
         if (!a) return;
 
         document.getElementById('adresse-form-id').value = a.id;
-        document.getElementById('adresse-modal-title').textContent = 'Kontakt bearbeiten';
+        document.getElementById('adresse-modal-title').textContent = App.tx('txt.kontaktBearbeiten', "Kontakt bearbeiten");
         document.getElementById('adresse-name').value = a.name || '';
         document.getElementById('adresse-organisation').value = a.organisation || '';
         document.getElementById('adresse-kategorie').value = a.kategorie || 'sonstige';
@@ -15732,7 +15744,7 @@ const App = {
         document.getElementById('adresse-strasse').value = a.strasse || '';
         document.getElementById('adresse-plz').value = a.plz || '';
         document.getElementById('adresse-stadt').value = a.stadt || '';
-        document.getElementById('adresse-land').value = a.land || 'Italien';
+        document.getElementById('adresse-land').value = a.land || App.tx('txt.italien', "Italien");
         document.getElementById('adresse-notizen').value = a.notizen || '';
 
         this.showModal('adresse-form-modal');
@@ -15762,7 +15774,7 @@ const App = {
     },
 
     deleteAdresse: function(id) {
-        if (confirm('Kontakt wirklich löschen?')) {
+        if (confirm(App.tx('txt.kontaktWirklichLoeschen', "Kontakt wirklich löschen?"))) {
             DataManager.deleteAdresse(id);
             this.loadAdressen();
         }
@@ -15789,11 +15801,11 @@ const App = {
         tbody.innerHTML = '';
 
         if (adressen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; color: #666; padding: 2rem;">Keine Kontakte gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineKontakteGefunden', "Keine Kontakte gefunden")}</td></tr>`;
             return;
         }
 
-        const kategorieLabels = { kuenstler: 'Künstler', kurator: 'Kurator', presse: 'Presse', sponsor: 'Sponsor', lieferant: 'Lieferant', institution: 'Institution', sonstige: 'Sonstige' };
+        const kategorieLabels = { kuenstler: App.tx('txt.kuenstler', "Künstler"), kurator: App.tx('txt.kurator', "Kurator"), presse: App.tx('txt.presse', "Presse"), sponsor: App.tx('txt.sponsor2', "Sponsor"), lieferant: App.tx('txt.lieferant3', "Lieferant"), institution: App.tx('txt.institution', "Institution"), sonstige: App.tx('txt.sonstige', "Sonstige") };
 
         adressen.forEach(a => {
             const ort = [a.stadt, a.land].filter(x => x).join(', ');
@@ -15806,8 +15818,8 @@ const App = {
                 <td>${a.telefon || '-'}</td>
                 <td>${ort || '-'}</td>
                 <td>
-                    <button class="btn btn-sm btn-outline" onclick="App.editAdresse(${a.id})">Bearbeiten</button>
-                    <button class="btn btn-sm btn-outline" onclick="App.deleteAdresse(${a.id})" style="color: #e74c3c;">Löschen</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.editAdresse(${a.id})">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
+                    <button class="btn btn-sm btn-outline" onclick="App.deleteAdresse(${a.id})" style="color: #e74c3c;">${App.tx('txt.loeschen', "Löschen")}</button>
                 </td>
             `;
             tbody.appendChild(row);
@@ -15924,7 +15936,7 @@ const App = {
 
         // Seiten-Indikator aktualisieren
         if (indicator) {
-            indicator.textContent = `Seite ${this.currentReportingTab + 1} von ${this.totalReportingTabs}`;
+            indicator.textContent = `${App.tx('txt.seiteVon', "Seite {0} von ", [this.currentReportingTab + 1])}${this.totalReportingTabs}`;
         }
 
         // Bei Tab 6 (Besucher) automatisch Statistik laden
@@ -15987,7 +15999,7 @@ const App = {
             console.error('Fehler beim Laden der Kontostände:', error);
             this.kontostaende = [];
             tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #e74c3c;">
-                Kontostände konnten nicht geladen werden (${escapeHtml(error.message)}).</td></tr>`;
+                ${App.tx('txt.kontostaendeKonntenNichtGeladenWerden', "Kontostände konnten nicht geladen werden ({0}).", [escapeHtml(error.message)])}</td></tr>`;
             return;
         }
 
@@ -16007,7 +16019,7 @@ const App = {
         // Aktueller Stand: je Konto der neueste Saldo
         if (summaryEl) {
             if (liste.length === 0) {
-                summaryEl.innerHTML = '<span style="color: #e67e22;">Noch kein Kontostand erfasst</span>';
+                summaryEl.innerHTML = `<span style="color: #e67e22;">${App.tx('txt.nochKeinKontostandErfasst', "Noch kein Kontostand erfasst")}</span>`;
             } else {
                 const neuesteJeKonto = new Map();
                 liste.forEach(k => {
@@ -16019,10 +16031,10 @@ const App = {
                 const maxStichtag = aktuell.reduce((max, k) => k.stichtag > max ? k.stichtag : max, '');
                 const aeltere = aktuell.filter(k => k.stichtag < maxStichtag);
                 const farbe = summe < 0 ? '#e74c3c' : '#27ae60';
-                let html = `Aktueller Stand: <strong style="color: ${farbe};">${this.formatCurrency(summe)}</strong>
-                    <span style="color: #666;">(${this.formatIsoDate(maxStichtag)}, ${aktuell.length} ${aktuell.length === 1 ? 'Konto' : 'Konten'})</span>`;
+                let html = `${App.tx('txt.aktuellerStand', "Aktueller Stand:")} <strong style="color: ${farbe};">${this.formatCurrency(summe)}</strong>
+                    <span style="color: #666;">(${this.formatIsoDate(maxStichtag)}, ${aktuell.length} ${aktuell.length === 1 ? App.tx('txt.konto', "Konto") : App.tx('txt.konten', "Konten")})</span>`;
                 if (aeltere.length > 0) {
-                    html += `<br><small style="color: #e67e22;">Älterer Stand bei: ${aeltere.map(k =>
+                    html += `<br><small style="color: #e67e22;">${App.tx('txt.aeltererStandBei', "Älterer Stand bei:")} ${aeltere.map(k =>
                         `${escapeHtml(k.konto)} (${this.formatIsoDate(k.stichtag)})`).join(', ')}</small>`;
                 }
                 summaryEl.innerHTML = html;
@@ -16032,7 +16044,7 @@ const App = {
         if (!tbody) return;
         if (liste.length === 0) {
             tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 1.5rem; color: #666;">
-                Noch keine Kontostände erfasst.</td></tr>`;
+                ${App.tx('txt.nochKeineKontostaendeErfasst', "Noch keine Kontostände erfasst.")}</td></tr>`;
             return;
         }
 
@@ -16059,15 +16071,15 @@ const App = {
                         ${geaendertVon ? `<small style="color: #666;">${escapeHtml(geaendertVon)}</small>` : ''}
                     </td>
                     <td>${canWrite ? `<div style="display: flex; gap: 0.25rem;">
-                        <button class="btn btn-outline btn-sm" onclick="App.editKontostand('${k.id}')" title="Bearbeiten">${Icons.edit}</button>
-                        <button class="btn btn-outline btn-sm" onclick="App.deleteKontostand('${k.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.editKontostand('${k.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.deleteKontostand('${k.id}')" style="color: #e74c3c;" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>
                     </div>` : ''}</td>
                 </tr>`;
             });
             if (eintraege.length > 1) {
                 const summe = eintraege.reduce((sum, k) => sum + k.saldo, 0);
                 html += `<tr style="background: #f5f5f5; font-weight: 600;">
-                    <td colspan="2">Summe ${this.formatIsoDate(stichtag)}</td>
+                    <td colspan="2">${App.tx('txt.summe', "Summe ")}${this.formatIsoDate(stichtag)}</td>
                     <td style="text-align: right; ${summe < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(summe)}</td>
                     <td colspan="3"></td>
                 </tr>`;
@@ -16086,7 +16098,7 @@ const App = {
             notiz: document.getElementById('kontostand-notiz').value.trim()
         };
         if (!data.stichtag || !data.konto || isNaN(data.saldo)) {
-            this.showToast('warning', 'Unvollständig', 'Bitte Stichtag, Konto und Saldo angeben');
+            this.showToast('warning', App.tx('txt.unvollstaendig', "Unvollständig"), App.tx('txt.bitteStichtagKontoUndSaldoAngeben', "Bitte Stichtag, Konto und Saldo angeben"));
             return;
         }
 
@@ -16097,12 +16109,12 @@ const App = {
                 // Gleiches Konto + gleicher Stichtag wird überschrieben
                 await ApiClient.createKontostand(data);
             }
-            this.showToast('success', 'Gespeichert', `Kontostand ${data.konto}: ${this.formatCurrency(data.saldo)}`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.kontostand', "Kontostand {0}: ", [data.konto])}${this.formatCurrency(data.saldo)}`);
             this.resetKontostandForm();
             await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Speichern des Kontostands:', error);
-            this.showToast('error', 'Fehler', 'Kontostand konnte nicht gespeichert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.kontostandKonnteNichtGespeichertWerden', "Kontostand konnte nicht gespeichert werden: ") + error.message);
         }
     },
 
@@ -16114,7 +16126,7 @@ const App = {
         document.getElementById('kontostand-konto').value = k.konto;
         document.getElementById('kontostand-saldo').value = k.saldo;
         document.getElementById('kontostand-notiz').value = k.notiz || '';
-        document.getElementById('kontostand-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('kontostand-submit-btn').textContent = App.tx('txt.aenderungSpeichern', "Änderung speichern");
         document.getElementById('kontostand-cancel-btn').classList.remove('hidden');
         document.getElementById('kontostand-konto').focus();
     },
@@ -16125,21 +16137,21 @@ const App = {
         document.getElementById('kontostand-konto').value = '';
         document.getElementById('kontostand-saldo').value = '';
         document.getElementById('kontostand-notiz').value = '';
-        document.getElementById('kontostand-submit-btn').textContent = 'Speichern';
+        document.getElementById('kontostand-submit-btn').textContent = App.tx('txt.speichern', "Speichern");
         document.getElementById('kontostand-cancel-btn').classList.add('hidden');
     },
 
     deleteKontostand: async function(id) {
         const k = (this.kontostaende || []).find(x => x.id === id);
-        const label = k ? `${k.konto} vom ${this.formatIsoDate(k.stichtag)}` : 'diesen Kontostand';
-        if (!confirm(`Kontostand ${label} wirklich löschen?`)) return;
+        const label = k ? `${k.konto} vom ${this.formatIsoDate(k.stichtag)}` : App.tx('txt.diesenKontostand', "diesen Kontostand");
+        if (!confirm(`${App.tx('txt.kontostandWirklichLoeschen', "Kontostand {0} wirklich löschen?", [label])}`)) return;
         try {
             await ApiClient.deleteKontostand(id);
-            this.showToast('success', 'Gelöscht', 'Kontostand gelöscht');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.kontostandGeloescht', "Kontostand gelöscht"));
             await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Löschen des Kontostands:', error);
-            this.showToast('error', 'Fehler', 'Kontostand konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.kontostandKonnteNichtGeloeschtWerden', "Kontostand konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -16158,7 +16170,7 @@ const App = {
         const startInput = document.getElementById('liq-position-start');
         if (startInput && !startInput.value) startInput.value = this.toIsoDate(new Date());
 
-        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liquiditätsplan...</td></tr></tbody>';
+        tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #666;">${App.tx('txt.ladeLiquiditaetsplan', "Lade Liquiditätsplan...")}</td></tr></tbody>`;
 
         // 1. Kontostände zuerst – sie bestimmen den Stichtag
         await this.loadKontostaende();
@@ -16220,19 +16232,19 @@ const App = {
         const kennzahlenEl = document.getElementById('liq-kennzahlen');
         if (kennzahlenEl) {
             kennzahlenEl.innerHTML =
-                kachel('Anfangsbestand', f(k.anfangsbestand),
-                       plan.stichtag ? `Kontostand vom ${this.formatIsoDate(plan.stichtag)}` : 'noch kein Kontostand erfasst',
+                kachel(App.tx('txt.anfangsbestand', "Anfangsbestand"), f(k.anfangsbestand),
+                       plan.stichtag ? `${App.tx('txt.kontostandVom', "Kontostand vom ")}${this.formatIsoDate(plan.stichtag)}` : App.tx('txt.nochKeinKontostandErfasst2', "noch kein Kontostand erfasst"),
                        '#3498db') +
-                kachel('Tiefster Stand', k.tiefster ? f(k.tiefster.wert) : '-',
-                       k.tiefster ? `Ende ${k.tiefster.label}` : '', k.tiefster && k.tiefster.wert < 0 ? '#e74c3c' : '#27ae60',
+                kachel(App.tx('txt.tiefsterStand', "Tiefster Stand"), k.tiefster ? f(k.tiefster.wert) : '-',
+                       k.tiefster ? `${App.tx('txt.ende', "Ende ")}${k.tiefster.label}` : '', k.tiefster && k.tiefster.wert < 0 ? '#e74c3c' : '#27ae60',
                        k.tiefster && k.tiefster.wert < 0 ? '#e74c3c' : null) +
-                kachel(`Endbestand ${plan.spalten.length ? plan.spalten[plan.spalten.length - 1].label : ''}`, f(k.endbestand),
-                       `${f(k.summeEinzahlungen)} rein · ${f(k.summeAuszahlungen)} raus`,
+                kachel(`${App.tx('txt.endbestand', "Endbestand")} ${plan.spalten.length ? plan.spalten[plan.spalten.length - 1].label : ''}`, f(k.endbestand),
+                       `${f(k.summeEinzahlungen)}${App.tx('txt.reinRaus', " rein · {0} raus", [f(k.summeAuszahlungen)])}`,
                        k.endbestand < 0 ? '#e74c3c' : '#9b59b6', k.endbestand < 0 ? '#e74c3c' : null) +
-                kachel('Offene Rechnungen', f(k.offeneRechnungen.summe),
+                kachel(App.tx('txt.offeneRechnungen', "Offene Rechnungen"), f(k.offeneRechnungen.summe),
                        k.offeneRechnungen.anzahl
-                           ? `${k.offeneRechnungen.anzahl} Rechnungen ohne Status „bezahlt“${k.offeneRechnungen.aelteste ? ' · älteste ' + this.formatIsoDate(k.offeneRechnungen.aelteste) : ''}`
-                           : 'keine offenen Rechnungen',
+                           ? `${k.offeneRechnungen.anzahl}${App.tx('txt.rechnungenOhneStatusBezahlt', " Rechnungen ohne Status „bezahlt“")}${k.offeneRechnungen.aelteste ? App.tx('txt.aelteste', " · älteste ") + this.formatIsoDate(k.offeneRechnungen.aelteste) : ''}`
+                           : App.tx('txt.keineOffenenRechnungen', "keine offenen Rechnungen"),
                        '#f39c12', null, k.offeneRechnungen.anzahl ? 'rechnungen:offen|' : null);
         }
 
@@ -16240,7 +16252,7 @@ const App = {
         const warnEl = document.getElementById('liq-warnungen');
         if (warnEl) {
             const fehler = (this.liqLadeFehler || []).map(t =>
-                `<div style="color: #c0392b;">Konnte nicht geladen werden – ${escapeHtml(t)}</div>`).join('');
+                `<div style="color: #c0392b;">${App.tx('txt.konnteNichtGeladenWerden', "Konnte nicht geladen werden – ")}${escapeHtml(t)}</div>`).join('');
             const warn = plan.warnungen.map(t => `<div>• ${escapeHtml(t)}</div>`).join('');
             warnEl.innerHTML = (fehler || warn)
                 ? `<div style="background: #fff8e1; border: 1px solid #ffe0b2; border-radius: 6px; padding: 0.6rem 0.9rem; margin-bottom: 1rem; font-size: 0.85rem; color: #8a5a00; line-height: 1.6;">${fehler}${warn}</div>`
@@ -16257,13 +16269,13 @@ const App = {
         const rot = (v) => v < 0 ? 'color: #e74c3c;' : '';
 
         let html = '<thead><tr>';
-        html += `<th style="position: sticky; left: 0; top: 0; z-index: 3; background: #f1f3f5; text-align: left; padding: 0.5rem 0.6rem;">Position (in €)</th>`;
-        ist.forEach(c => { html += `<th style="position: sticky; top: 0; z-index: 2; background: #e9ecef; color: #888; text-align: right; padding: 0.5rem 0.6rem; white-space: nowrap;">${c.label}<br><small>Ist</small></th>`; });
+        html += `<th style="position: sticky; left: 0; top: 0; z-index: 3; background: #f1f3f5; text-align: left; padding: 0.5rem 0.6rem;">${App.tx('txt.positionIn', "Position (in €)")}</th>`;
+        ist.forEach(c => { html += `<th style="position: sticky; top: 0; z-index: 2; background: #e9ecef; color: #888; text-align: right; padding: 0.5rem 0.6rem; white-space: nowrap;">${c.label}<br><small>${App.tx('txt.ist', "Ist")}</small></th>`; });
         sp.forEach((c, i) => { html += `<th style="position: sticky; top: 0; z-index: 2; background: #f1f3f5; text-align: right; padding: 0.5rem 0.6rem; white-space: nowrap;">${c.label}${i === 0 && plan.stichtag && !Liquiditaet.istMonatsEnde(plan.stichtag) ? `<br><small style="color:#888;">ab ${this.formatIsoDate(plan.stichtag).substring(0, 6)}</small>` : ''}</th>`; });
-        html += `<th style="position: sticky; top: 0; z-index: 2; background: #f1f3f5; text-align: right; padding: 0.5rem 0.6rem;">Summe</th></tr></thead><tbody>`;
+        html += `<th style="position: sticky; top: 0; z-index: 2; background: #f1f3f5; text-align: right; padding: 0.5rem 0.6rem;">${App.tx('txt.summe2', "Summe")}</th></tr></thead><tbody>`;
 
         // Anfangsbestand
-        html += `<tr style="background: #eef5fb; font-weight: 600;"><td style="${stickyTd('#eef5fb')} padding: 0.4rem 0.6rem;">Anfangsbestand</td>`;
+        html += `<tr style="background: #eef5fb; font-weight: 600;"><td style="${stickyTd('#eef5fb')} padding: 0.4rem 0.6rem;">${App.tx('txt.anfangsbestand', "Anfangsbestand")}</td>`;
         ist.forEach((c, i) => { html += zelle(i > 0 ? this.formatLiqBetrag(ist[i - 1].endbestand, false) : '', 'background: #f4f4f4; color: #999;'); });
         sp.forEach(c => { html += zelle(this.formatLiqBetrag(c.anfang, false), rot(c.anfang)); });
         html += zelle('') + '</tr>';
@@ -16272,14 +16284,14 @@ const App = {
             let h = `<tr><td colspan="${nCols}" style="background: ${farbe}; font-weight: 700; padding: 0.45rem 0.6rem; position: sticky; left: 0;">${titel}</td></tr>`;
             const bloecke = plan.zeilen[richtung];
             if (!bloecke.length) {
-                h += `<tr><td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; color: #999; font-style: italic;">keine Planwerte</td>${leerIst('#fafafa')}${sp.map(() => zelle('')).join('')}${zelle('')}</tr>`;
+                h += `<tr><td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; color: #999; font-style: italic;">${App.tx('txt.keinePlanwerte', "keine Planwerte")}</td>${leerIst('#fafafa')}${sp.map(() => zelle('')).join('')}${zelle('')}</tr>`;
             }
             bloecke.forEach(block => {
                 h += `<tr><td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.1rem; font-size: 0.75rem; color: #888; text-transform: uppercase; letter-spacing: 0.03em;">${escapeHtml(block.bereich)}</td>${leerIst('#fafafa')}${sp.map(() => zelle('')).join('')}${zelle('')}</tr>`;
                 block.zeilen.forEach(z => {
                     const key = escapeHtml(z.key);
                     h += `<tr class="liq-zeile">`;
-                    h += `<td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; cursor: pointer;" data-liq-key="${key}|" title="Alle Posten anzeigen">${escapeHtml(z.label)}</td>`;
+                    h += `<td style="${stickyTd('white')} padding: 0.35rem 0.6rem 0.35rem 1.2rem; cursor: pointer;" data-liq-key="${key}|" title="${App.tx('txt.allePostenAnzeigen', "Alle Posten anzeigen")}">${escapeHtml(z.label)}</td>`;
                     h += leerIst('#fafafa');
                     sp.forEach(c => {
                         const v = z.werte[c.monat];
@@ -16291,16 +16303,16 @@ const App = {
             });
             // Summenzeile
             const summe = sp.reduce((s, c) => s + c[summenFeld], 0);
-            h += `<tr style="font-weight: 700; border-top: 1px solid #ddd;"><td style="${stickyTd('#f8f9fa')} padding: 0.4rem 0.6rem;">Summe ${titel}</td>${leerIst('#f4f4f4')}`;
+            h += `<tr style="font-weight: 700; border-top: 1px solid #ddd;"><td style="${stickyTd('#f8f9fa')} padding: 0.4rem 0.6rem;">${App.tx('txt.summe', "Summe ")}${titel}</td>${leerIst('#f4f4f4')}`;
             sp.forEach(c => { h += zelle(this.formatLiqBetrag(c[summenFeld]), 'background: #f8f9fa; cursor: pointer;', `data-liq-key="summe:${richtung}|${c.monat}"`); });
             h += zelle(this.formatLiqBetrag(summe), 'background: #f8f9fa;') + '</tr>';
             return h;
         };
-        html += abschnitt('einzahlung', 'Einzahlungen', '#e8f5e9', 'einzahlungen');
-        html += abschnitt('auszahlung', 'Auszahlungen', '#fdecea', 'auszahlungen');
+        html += abschnitt('einzahlung', App.tx('txt.einzahlungen', "Einzahlungen"), '#e8f5e9', 'einzahlungen');
+        html += abschnitt('auszahlung', App.tx('txt.auszahlungen', "Auszahlungen"), '#fdecea', 'auszahlungen');
 
         // Endbestand
-        html += `<tr style="background: #1e3a5f; color: white; font-weight: 700;"><td style="${stickyTd('#1e3a5f')} padding: 0.5rem 0.6rem;">Endbestand</td>`;
+        html += `<tr style="background: #1e3a5f; color: white; font-weight: 700;"><td style="${stickyTd('#1e3a5f')} padding: 0.5rem 0.6rem;">${App.tx('txt.endbestand', "Endbestand")}</td>`;
         ist.forEach(c => { html += zelle(this.formatLiqBetrag(c.endbestand, false), `background: #5c6b7a; ${c.endbestand < 0 ? 'color: #ffb3b3;' : ''}`); });
         sp.forEach(c => { html += zelle(this.formatLiqBetrag(c.ende, false), c.ende < 0 ? 'background: #c0392b;' : ''); });
         html += zelle('') + '</tr></tbody>';
@@ -16323,8 +16335,8 @@ const App = {
             const teile = [
                 '<strong>Endbestand</strong> = Anfangsbestand + Einzahlungen − Auszahlungen',
                 plan.stichtag
-                    ? `<strong>Anfangsbestand ${sp.length ? sp[0].label : ''}</strong> = Summe der letzten Kontostände je Konto (Stichtag ${this.formatIsoDate(plan.stichtag)}, ${plan.konten.length} ${plan.konten.length === 1 ? 'Konto' : 'Konten'})`
-                    : '<strong>Anfangsbestand</strong> = 0 € (noch kein Kontostand erfasst)',
+                    ? `<strong>${App.tx('txt.anfangsbestand', "Anfangsbestand")} ${sp.length ? sp[0].label : ''}</strong> ${App.tx('txt.summeDerLetztenKontostaendeJeKonto', "= Summe der letzten Kontostände je Konto (Stichtag {0}, ", [this.formatIsoDate(plan.stichtag)])}${plan.konten.length} ${plan.konten.length === 1 ? App.tx('txt.konto', "Konto") : App.tx('txt.konten', "Konten")})`
+                    : `<strong>${App.tx('txt.anfangsbestand', "Anfangsbestand")}</strong> ${App.tx('txt.t0NochKeinKontostandErfasst', "= 0 € (noch kein Kontostand erfasst)")}`,
                 '<strong>Folgemonate:</strong> Anfangsbestand = Endbestand Vormonat',
                 '<strong>Offene Eingangsrechnungen</strong> (ohne Status „bezahlt“, brutto) stehen als „demnächst fällig“ im ersten Monat',
                 '<strong>Überfällige</strong> Raten und geplante Kosten (Datum vor dem Stichtag) stehen ebenfalls im ersten Monat',
@@ -16348,10 +16360,10 @@ const App = {
         if (key.startsWith('summe:')) {
             const richtung = key.substring(6);
             posten = plan.posten.filter(p => p.richtung === richtung && (!monat || p.monat === monat));
-            titel = richtung === 'einzahlung' ? 'Alle Einzahlungen' : 'Alle Auszahlungen';
+            titel = richtung === 'einzahlung' ? App.tx('txt.alleEinzahlungen', "Alle Einzahlungen") : App.tx('txt.alleAuszahlungen', "Alle Auszahlungen");
         } else {
             posten = plan.posten.filter(p => p.zeileKey === key && (!monat || p.monat === monat));
-            titel = posten.length ? posten[0].zeileLabel : 'Details';
+            titel = posten.length ? posten[0].zeileLabel : App.tx('txt.details', "Details");
         }
         if (monat) titel += ` – ${Liquiditaet.monatLabel(monat)}`;
         posten = [...posten].sort((a, b) => a.monat.localeCompare(b.monat) || a.datum.localeCompare(b.datum) || a.text.localeCompare(b.text));
@@ -16359,16 +16371,16 @@ const App = {
 
         document.getElementById('liq-detail-titel').textContent = titel;
         document.getElementById('liq-detail-info').innerHTML =
-            `${posten.length} Posten · Summe <strong>${this.formatCurrency(summe)}</strong>`;
+            `${posten.length}${App.tx('txt.postenSumme', " Posten · Summe")} <strong>${this.formatCurrency(summe)}</strong>`;
         document.getElementById('liq-detail-body').innerHTML = posten.length
             ? posten.map(p => `<tr>
                     <td style="white-space: nowrap;">${Liquiditaet.monatLabel(p.monat)}</td>
-                    <td style="white-space: nowrap;">${p.zeileKey === 'rechnungen:offen' ? 'demnächst' : this.formatIsoDate(p.datum)}</td>
+                    <td style="white-space: nowrap;">${p.zeileKey === 'rechnungen:offen' ? App.tx('txt.demnaechst', "demnächst") : this.formatIsoDate(p.datum)}</td>
                     <td>${escapeHtml(p.text)}${key.startsWith('summe:') ? `<br><small style="color: #888;">${escapeHtml(p.zeileLabel)}</small>` : ''}</td>
                     <td style="font-size: 0.8rem; color: ${/überfällig|vorbei/.test(p.hinweis) ? '#e74c3c' : '#666'};">${escapeHtml(p.hinweis || '')}</td>
                     <td style="text-align: right; white-space: nowrap;">${this.formatCurrency(p.betrag)}</td>
                 </tr>`).join('')
-            : '<tr><td colspan="5" style="text-align: center; padding: 1rem; color: #666;">Keine Posten</td></tr>';
+            : `<tr><td colspan="5" style="text-align: center; padding: 1rem; color: #666;">${App.tx('txt.keinePosten', "Keine Posten")}</td></tr>`;
         this.showModal('liquiditaet-detail-modal');
     },
 
@@ -16405,17 +16417,17 @@ const App = {
         const liste = this.liqPositionen || [];
         if (liste.length === 0) {
             tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 1.5rem; color: #666;">
-                Noch keine Planpositionen erfasst.</td></tr>`;
+                ${App.tx('txt.nochKeinePlanpositionenErfasst', "Noch keine Planpositionen erfasst.")}</td></tr>`;
             return;
         }
-        const wdhLabel = { einmalig: 'Einmalig', monatlich: 'Monatlich', quartalsweise: 'Quartalsweise', halbjaehrlich: 'Halbjährlich', jaehrlich: 'Jährlich' };
+        const wdhLabel = { einmalig: App.tx('txt.einmalig', "Einmalig"), monatlich: App.tx('txt.monatlich', "Monatlich"), quartalsweise: App.tx('txt.quartalsweise', "Quartalsweise"), halbjaehrlich: App.tx('txt.halbjaehrlich', "Halbjährlich"), jaehrlich: App.tx('txt.jaehrlich', "Jährlich") };
         tbody.innerHTML = liste.map(p => {
             const zeitraum = p.wiederholung === 'einmalig'
                 ? this.formatIsoDate(p.start_datum)
                 : `ab ${this.formatIsoDate(p.start_datum)}${p.end_datum ? ' bis ' + this.formatIsoDate(p.end_datum) : ' (unbefristet)'}`;
             const art = p.richtung === 'einzahlung'
-                ? '<span style="color: #27ae60; font-weight: 600;">Einzahlung</span>'
-                : '<span style="color: #e74c3c; font-weight: 600;">Auszahlung</span>';
+                ? `<span style="color: #27ae60; font-weight: 600;">${App.tx('txt.einzahlung', "Einzahlung")}</span>`
+                : `<span style="color: #e74c3c; font-weight: 600;">${App.tx('txt.auszahlung', "Auszahlung")}</span>`;
             return `<tr>
                 <td>${escapeHtml(p.bezeichnung)}</td>
                 <td>${art}</td>
@@ -16424,8 +16436,8 @@ const App = {
                 <td>${zeitraum}</td>
                 <td>${escapeHtml(p.notiz || '')}</td>
                 <td>${canWrite ? `<div style="display: flex; gap: 0.25rem;">
-                    <button class="btn btn-outline btn-sm" onclick="App.editLiquiditaetPosition('${p.id}')" title="Bearbeiten">${Icons.edit}</button>
-                    <button class="btn btn-outline btn-sm" onclick="App.deleteLiquiditaetPosition('${p.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                    <button class="btn btn-outline btn-sm" onclick="App.editLiquiditaetPosition('${p.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>
+                    <button class="btn btn-outline btn-sm" onclick="App.deleteLiquiditaetPosition('${p.id}')" style="color: #e74c3c;" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>
                 </div>` : ''}</td>
             </tr>`;
         }).join('');
@@ -16448,7 +16460,7 @@ const App = {
         document.getElementById('liq-position-ende').value = '';
         document.getElementById('liq-position-ende').disabled = true;
         document.getElementById('liq-position-notiz').value = '';
-        document.getElementById('liq-position-submit-btn').textContent = 'Hinzufügen';
+        document.getElementById('liq-position-submit-btn').textContent = App.tx('txt.hinzufuegen2', "Hinzufügen");
         document.getElementById('liq-position-cancel-btn').classList.add('hidden');
     },
 
@@ -16464,7 +16476,7 @@ const App = {
         document.getElementById('liq-position-ende').value = p.end_datum || '';
         document.getElementById('liq-position-ende').disabled = p.wiederholung === 'einmalig';
         document.getElementById('liq-position-notiz').value = p.notiz || '';
-        document.getElementById('liq-position-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('liq-position-submit-btn').textContent = App.tx('txt.aenderungSpeichern', "Änderung speichern");
         document.getElementById('liq-position-cancel-btn').classList.remove('hidden');
         document.getElementById('liq-position-bezeichnung').focus();
     },
@@ -16483,7 +16495,7 @@ const App = {
             notiz: document.getElementById('liq-position-notiz').value.trim()
         };
         if (!data.bezeichnung || isNaN(data.betrag) || !data.start_datum) {
-            this.showToast('warning', 'Unvollständig', 'Bitte Bezeichnung, Betrag und Datum angeben');
+            this.showToast('warning', App.tx('txt.unvollstaendig', "Unvollständig"), App.tx('txt.bitteBezeichnungBetragUndDatumAngeben', "Bitte Bezeichnung, Betrag und Datum angeben"));
             return;
         }
         try {
@@ -16492,25 +16504,25 @@ const App = {
             } else {
                 await ApiClient.createLiquiditaetPosition(data);
             }
-            this.showToast('success', 'Gespeichert', `${data.bezeichnung}: ${this.formatCurrency(data.betrag)}`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${data.bezeichnung}: ${this.formatCurrency(data.betrag)}`);
             this.resetLiquiditaetPositionForm();
             await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Speichern der Planposition:', error);
-            this.showToast('error', 'Fehler', 'Position konnte nicht gespeichert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.positionKonnteNichtGespeichertWerden', "Position konnte nicht gespeichert werden: ") + error.message);
         }
     },
 
     deleteLiquiditaetPosition: async function(id) {
         const p = (this.liqPositionen || []).find(x => x.id === id);
-        if (!confirm(`Planposition "${p ? p.bezeichnung : ''}" wirklich löschen?`)) return;
+        if (!confirm(`${App.tx('txt.planposition', "Planposition \"")}${p ? p.bezeichnung : ''}${App.tx('txt.wirklichLoeschen', "\" wirklich löschen?")}`)) return;
         try {
             await ApiClient.deleteLiquiditaetPosition(id);
-            this.showToast('success', 'Gelöscht', 'Planposition gelöscht');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.planpositionGeloescht', "Planposition gelöscht"));
             await this.loadLiquiditaet();
         } catch (error) {
             console.error('Fehler beim Löschen der Planposition:', error);
-            this.showToast('error', 'Fehler', 'Position konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.positionKonnteNichtGeloeschtWerden', "Position konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -16575,7 +16587,7 @@ const App = {
             // Kategorie
             const katId = v.eintritt_kategorie || 'unbekannt';
             if (!kategorieStats[katId]) {
-                kategorieStats[katId] = { anzahl: 0, einnahmen: 0, name: katMap[katId] || 'Unbekannt' };
+                kategorieStats[katId] = { anzahl: 0, einnahmen: 0, name: katMap[katId] || App.tx('txt.unbekannt', "Unbekannt") };
             }
             kategorieStats[katId].anzahl += anzahl;
             kategorieStats[katId].einnahmen += v.gesamtpreis || 0;
@@ -16617,7 +16629,7 @@ const App = {
         if (katTable) {
             const katArr = Object.values(kategorieStats).sort((a, b) => b.anzahl - a.anzahl);
             if (katArr.length === 0) {
-                katTable.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Keine Eintritte im Zeitraum</td></tr>';
+                katTable.innerHTML = `<tr><td colspan="4" class="text-center text-muted">${App.tx('txt.keineEintritteImZeitraum', "Keine Eintritte im Zeitraum")}</td></tr>`;
             } else {
                 katTable.innerHTML = katArr.map(k => {
                     const anteil = gesamt > 0 ? ((k.anzahl / gesamt) * 100).toFixed(1) : 0;
@@ -16639,7 +16651,7 @@ const App = {
                 .sort((a, b) => a.key.localeCompare(b.key));
 
             if (verlaufArr.length === 0) {
-                verlaufTable.innerHTML = '<tr><td colspan="5" class="text-center text-muted">Keine Daten im Zeitraum</td></tr>';
+                verlaufTable.innerHTML = `<tr><td colspan="5" class="text-center text-muted">${App.tx('txt.keineDatenImZeitraum', "Keine Daten im Zeitraum")}</td></tr>`;
             } else {
                 verlaufTable.innerHTML = verlaufArr.map(v => `<tr>
                     <td>${this.formatBesucherZeitraum(v.key, gruppierung)}</td>
@@ -16720,7 +16732,7 @@ const App = {
             v.datum,
             v.uhrzeit || '',
             v.tageszeit || '',
-            katMap[v.eintritt_kategorie] || 'Unbekannt',
+            katMap[v.eintritt_kategorie] || App.tx('txt.unbekannt', "Unbekannt"),
             v.menge || 1,
             (v.gesamtpreis || 0).toFixed(2).replace('.', ',')
         ]);
@@ -16747,7 +16759,7 @@ const App = {
 
         if (!tbody) return;
 
-        tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem;"><span style="color: #3498db;">Berechne Deckungsbeiträge...</span></td></tr>';
+        tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 2rem;"><span style="color: #3498db;">${App.tx('txt.berechneDeckungsbeitraege', "Berechne Deckungsbeiträge...")}</span></td></tr>`;
 
         try {
             const startDate = `${jahr}-01-01`;
@@ -16761,7 +16773,7 @@ const App = {
 
             const projekte = Object.values(ergebnisse.projekte);
             if (projekte.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="10" style="text-align: center; padding: 2rem; color: #666;">Keine Projekte mit Ausstellungsdaten gefunden. Bitte start_date und end_date in den Projekten setzen.</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineProjekteMitAusstellungsdatenGefunde', "Keine Projekte mit Ausstellungsdaten gefunden. Bitte start_date und end_date in den Projekten setzen.")}</td></tr>`;
                 return;
             }
 
@@ -16829,33 +16841,32 @@ const App = {
                 // Warnung wenn hohe nicht zugeordnete Beträge
                 const warnHtml = (nichtZugeordnetUmsatz > 0 || nichtZugeordnetKosten > 0) ? `
                     <div style="background: #fff3cd; border: 1px solid #ffc107; padding: 0.75rem 1rem; border-radius: 8px; margin-bottom: 1rem;">
-                        <strong style="color: #856404;">Hinweis:</strong> Es gibt Umsätze/Kosten auf projektbezogenen Konten (z.B. Erlöse, Materialkosten),
-                        die keinem Projekt zugeordnet sind. Diese werden NICHT anteilig verteilt, sondern separat ausgewiesen.
-                        <br><small style="color: #856404;">Für korrekte Deckungsbeiträge: DATEV-Buchungen einem Projekt zuordnen (Bewegungen → Projekt-Spalte).</small>
+                        <strong style="color: #856404;">${App.tx('txt.hinweis2', "Hinweis:")}</strong> ${App.tx('txt.esGibtUmsaetzeKostenAufProjektbezogenen', "Es gibt Umsätze/Kosten auf projektbezogenen Konten (z.B. Erlöse, Materialkosten),\n                        die keinem Projekt zugeordnet sind. Diese werden NICHT anteilig verteilt, sondern separat ausgewiesen.")}
+                        <br><small style="color: #856404;">${App.tx('txt.fuerKorrekteDeckungsbeitraegeDatevBuchun', "Für korrekte Deckungsbeiträge: DATEV-Buchungen einem Projekt zuordnen (Bewegungen → Projekt-Spalte).")}</small>
                     </div>
                 ` : '';
 
                 allgemeinContainer.innerHTML = warnHtml + `
                     <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem;">
                         <div style="background: #f8f9fa; padding: 1rem; border-radius: 8px;">
-                            <div style="font-size: 0.875rem; color: #666;">Allg. Einnahmen (verteilt)</div>
+                            <div style="font-size: 0.875rem; color: #666;">${App.tx('txt.allgEinnahmenVerteilt', "Allg. Einnahmen (verteilt)")}</div>
                             <div style="font-size: 1.25rem; font-weight: 600;">${this.formatCurrency(allgUmsatz)}</div>
-                            <div style="font-size: 0.75rem; color: #999;">Mitgliedsbeiträge, Förderungen → anteilig</div>
+                            <div style="font-size: 0.75rem; color: #999;">${App.tx('txt.mitgliedsbeitraegeFoerderungenAnteilig', "Mitgliedsbeiträge, Förderungen → anteilig")}</div>
                         </div>
                         <div style="background: ${nichtZugeordnetUmsatz > 0 ? '#fff3cd' : '#f8f9fa'}; padding: 1rem; border-radius: 8px;">
-                            <div style="font-size: 0.875rem; color: ${nichtZugeordnetUmsatz > 0 ? '#856404' : '#666'};">Umsätze ohne Projekt</div>
+                            <div style="font-size: 0.875rem; color: ${nichtZugeordnetUmsatz > 0 ? '#856404' : '#666'};">${App.tx('txt.umsaetzeOhneProjekt', "Umsätze ohne Projekt")}</div>
                             <div style="font-size: 1.25rem; font-weight: 600; color: ${nichtZugeordnetUmsatz > 0 ? '#856404' : 'inherit'};">${this.formatCurrency(nichtZugeordnetUmsatz)}</div>
-                            <div style="font-size: 0.75rem; color: #999;">Erlöse nicht zugeordnet</div>
+                            <div style="font-size: 0.75rem; color: #999;">${App.tx('txt.erloeseNichtZugeordnet', "Erlöse nicht zugeordnet")}</div>
                         </div>
                         <div style="background: ${nichtZugeordnetKosten > 0 ? '#fff3cd' : '#f8f9fa'}; padding: 1rem; border-radius: 8px;">
-                            <div style="font-size: 0.875rem; color: ${nichtZugeordnetKosten > 0 ? '#856404' : '#666'};">Kosten ohne Projekt</div>
+                            <div style="font-size: 0.875rem; color: ${nichtZugeordnetKosten > 0 ? '#856404' : '#666'};">${App.tx('txt.kostenOhneProjekt', "Kosten ohne Projekt")}</div>
                             <div style="font-size: 1.25rem; font-weight: 600; color: ${nichtZugeordnetKosten > 0 ? '#856404' : 'inherit'};">${this.formatCurrency(nichtZugeordnetKosten)}</div>
-                            <div style="font-size: 0.75rem; color: #999;">Direkte Kosten nicht zugeordnet</div>
+                            <div style="font-size: 0.75rem; color: #999;">${App.tx('txt.direkteKostenNichtZugeordnet', "Direkte Kosten nicht zugeordnet")}</div>
                         </div>
                         <div style="background: ${gesamtDb3 >= 0 ? '#d4edda' : '#f8d7da'}; padding: 1rem; border-radius: 8px;">
-                            <div style="font-size: 0.875rem; color: #666;">Gesamt-DB3</div>
+                            <div style="font-size: 0.875rem; color: #666;">${App.tx('txt.gesamtDb3', "Gesamt-DB3")}</div>
                             <div style="font-size: 1.25rem; font-weight: 600; color: ${gesamtDb3 >= 0 ? '#27ae60' : '#e74c3c'};">${this.formatCurrency(gesamtDb3)}</div>
-                            <div style="font-size: 0.75rem; color: #999;">Nach Abzug aller Gemeinkosten</div>
+                            <div style="font-size: 0.75rem; color: #999;">${App.tx('txt.nachAbzugAllerGemeinkosten', "Nach Abzug aller Gemeinkosten")}</div>
                         </div>
                     </div>
                 `;
@@ -16864,8 +16875,8 @@ const App = {
         } catch (error) {
             console.error('Fehler bei Deckungsbeitragsberechnung:', error);
             tbody.innerHTML = `<tr><td colspan="10" style="text-align: center; padding: 2rem; color: #e74c3c;">
-                Fehler: ${error.message}<br>
-                <small>Bitte prüfen Sie, ob die chart_of_accounts Tabelle existiert (Migration ausführen).</small>
+                ${App.tx('txt.fehler2', "Fehler: ")}${error.message}<br>
+                <small>${App.tx('txt.bittePruefenSieObDieChart', "Bitte prüfen Sie, ob die chart_of_accounts Tabelle existiert (Migration ausführen).")}</small>
             </td></tr>`;
         }
     },
@@ -16875,7 +16886,7 @@ const App = {
      */
     exportDbCsv: function() {
         if (!this.dbErgebnisseCache) {
-            alert('Bitte zuerst die Berechnung starten (Aktualisieren klicken).');
+            alert(App.tx('txt.bitteZuerstDieBerechnungStartenAktualisi', "Bitte zuerst die Berechnung starten (Aktualisieren klicken)."));
             return;
         }
 
@@ -16913,7 +16924,7 @@ const App = {
         const tfoot = document.getElementById('kontenplan-report-footer');
         if (!tbody) return;
 
-        tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem;"><span class="loading"></span> Lade Daten...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem;"><span class="loading"></span> ${App.tx('txt.ladeDaten', "Lade Daten...")}</td></tr>`;
 
         try {
             const jahr = parseInt(document.getElementById('reporting-jahr').value) || new Date().getFullYear();
@@ -16980,14 +16991,14 @@ const App = {
             });
 
             if (sortierteKonten.length === 0 || tbody.children.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">Keine Buchungen ohne Kostenstelle gefunden</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineBuchungenOhneKostenstelleGefunden', "Keine Buchungen ohne Kostenstelle gefunden")}</td></tr>`;
             }
 
             // Footer mit Summen
             const summeDiff = summeAktuell - summeVorjahr;
             tfoot.innerHTML = `
                 <tr>
-                    <td colspan="3">SUMME (${tbody.children.length} Konten)</td>
+                    <td colspan="3">${App.tx('txt.summeKonten', "SUMME ({0} Konten)", [tbody.children.length])}</td>
                     <td style="text-align: right;">${this.formatCurrency(summeAktuell)}</td>
                     <td style="text-align: right;">${this.formatCurrency(summeVorjahr)}</td>
                     <td style="text-align: right; color: ${summeDiff >= 0 ? '#e74c3c' : '#27ae60'};">
@@ -17009,7 +17020,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden des Kontenplan-Reports:', error);
-            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #e74c3c;">Fehler: ${error.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #e74c3c;">${App.tx('txt.fehler2', "Fehler: ")}${error.message}</td></tr>`;
         }
     },
 
@@ -17112,15 +17123,15 @@ const App = {
 
         const bezeichnung = this.kontenplanBezeichnungen[konto] || {};
         let html = `
-            <h3>Konto ${konto}: ${bezeichnung.de || 'Unbekannt'}</h3>
+            <h3>${App.tx('txt.konto2', "Konto {0}:", [konto])} ${bezeichnung.de || App.tx('txt.unbekannt', "Unbekannt")}</h3>
             <p style="color: #666;">${bezeichnung.it || ''}</p>
             <table style="width: 100%; margin-top: 1rem;">
                 <thead>
                     <tr>
-                        <th>Datum</th>
-                        <th>Lieferant</th>
-                        <th>Beleg-Nr.</th>
-                        <th style="text-align: right;">Betrag</th>
+                        <th>${App.tx('txt.datum', "Datum")}</th>
+                        <th>${App.tx('txt.lieferant3', "Lieferant")}</th>
+                        <th>${App.tx('txt.belegNr', "Beleg-Nr.")}</th>
+                        <th style="text-align: right;">${App.tx('txt.betrag2', "Betrag")}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -17141,7 +17152,7 @@ const App = {
                 </tbody>
                 <tfoot>
                     <tr style="font-weight: bold; background: #f5f5f5;">
-                        <td colspan="3">Summe (${kontoData.anzahl} Buchungen)</td>
+                        <td colspan="3">${App.tx('txt.summeBuchungen', "Summe ({0} Buchungen)", [kontoData.anzahl])}</td>
                         <td style="text-align: right;">${this.formatCurrency(kontoData.summe)}</td>
                     </tr>
                 </tfoot>
@@ -17149,7 +17160,7 @@ const App = {
         `;
 
         // Einfaches Modal anzeigen
-        alert(`Konto ${konto}: ${kontoData.anzahl} Buchungen, Summe: ${this.formatCurrency(kontoData.summe)}\n\nDetails werden in Konsole ausgegeben.`);
+        alert(`${App.tx('txt.kontoBuchungenSummeDetailsWerdenIn', "Konto {0}: {1} Buchungen, Summe: {2}\n\nDetails werden in Konsole ausgegeben.", [konto, kontoData.anzahl, this.formatCurrency(kontoData.summe)])}`);
         console.log('Buchungen für Konto ' + konto + ':', kontoData.buchungen);
     },
 
@@ -17158,7 +17169,7 @@ const App = {
      */
     exportKontenplanCsv: function() {
         if (!this.kontenplanReportCache) {
-            alert('Bitte zuerst den Report laden (Aktualisieren klicken).');
+            alert(App.tx('txt.bitteZuerstDenReportLadenAktualisieren', "Bitte zuerst den Report laden (Aktualisieren klicken)."));
             return;
         }
 
@@ -17206,41 +17217,41 @@ const App = {
         return {
             guv: [
                 // A) GESAMTLEISTUNG (Erträge: positiv in DB)
-                { id: 'A', label: 'A) Gesamtleistung', type: 'header', level: 0, color: '#d4edda', borderColor: '#28a745' },
-                { id: 'A1', label: '1) Erträge aus Lieferungen und Leistungen', type: 'group', level: 1, parent: 'A', kontoPattern: ['600'] },
-                { id: 'A5', label: '5) Sonstige betriebliche Erträge', type: 'group', level: 1, parent: 'A', kontoPattern: ['640'] },
-                { id: 'A_SUM', label: 'Summe Gesamtleistung (A)', type: 'sum', level: 0, sumOf: ['A1', 'A5'], color: '#c3e6cb', bold: true },
+                { id: 'A', label: App.tx('txt.aGesamtleistung', "A) Gesamtleistung"), type: 'header', level: 0, color: '#d4edda', borderColor: '#28a745' },
+                { id: 'A1', label: App.tx('txt.t1ErtraegeAusLieferungenUndLeistungen', "1) Erträge aus Lieferungen und Leistungen"), type: 'group', level: 1, parent: 'A', kontoPattern: ['600'] },
+                { id: 'A5', label: App.tx('txt.t5SonstigeBetrieblicheErtraege', "5) Sonstige betriebliche Erträge"), type: 'group', level: 1, parent: 'A', kontoPattern: ['640'] },
+                { id: 'A_SUM', label: App.tx('txt.summeGesamtleistungA', "Summe Gesamtleistung (A)"), type: 'sum', level: 0, sumOf: ['A1', 'A5'], color: '#c3e6cb', bold: true },
 
                 // B) BETRIEBLICHE AUFWENDUNGEN (Aufwendungen: positiv in DB, negieren für GuV!)
-                { id: 'B', label: 'B) Betriebliche Aufwendungen', type: 'header', level: 0, color: '#f8d7da', borderColor: '#dc3545' },
-                { id: 'B6', label: '6) Roh-, Hilfs-, Betriebsstoffe & Waren', type: 'group', level: 1, parent: 'B', kontoPattern: ['680'], negate: true },
-                { id: 'B7', label: '7) Für bezogene Dienstleistungen', type: 'group', level: 1, parent: 'B', kontoPattern: ['690'], negate: true },
-                { id: 'B8', label: '8) Für die Verwendung von Gütern Dritter', type: 'group', level: 1, parent: 'B', kontoPattern: ['700'], negate: true },
-                { id: 'B9', label: '9) Personalaufwand', type: 'group', level: 1, parent: 'B', kontoPattern: ['710'], negate: true },
+                { id: 'B', label: App.tx('txt.bBetrieblicheAufwendungen', "B) Betriebliche Aufwendungen"), type: 'header', level: 0, color: '#f8d7da', borderColor: '#dc3545' },
+                { id: 'B6', label: App.tx('txt.t6RohHilfsBetriebsstoffeWaren', "6) Roh-, Hilfs-, Betriebsstoffe & Waren"), type: 'group', level: 1, parent: 'B', kontoPattern: ['680'], negate: true },
+                { id: 'B7', label: App.tx('txt.t7FuerBezogeneDienstleistungen', "7) Für bezogene Dienstleistungen"), type: 'group', level: 1, parent: 'B', kontoPattern: ['690'], negate: true },
+                { id: 'B8', label: App.tx('txt.t8FuerDieVerwendungVonGuetern', "8) Für die Verwendung von Gütern Dritter"), type: 'group', level: 1, parent: 'B', kontoPattern: ['700'], negate: true },
+                { id: 'B9', label: App.tx('txt.t9Personalaufwand', "9) Personalaufwand"), type: 'group', level: 1, parent: 'B', kontoPattern: ['710'], negate: true },
                 // Abschreibungen: Alle 720er, aber steuerliche (fisc.) werden in der Berechnung gefiltert
-                { id: 'B10', label: '10) Abschreibungen', type: 'group', level: 1, parent: 'B', kontoPattern: ['720'], negate: true, isAbschreibung: true, excludeKategorie: ['fisc', 'Magg'] },
+                { id: 'B10', label: App.tx('txt.t10Abschreibungen', "10) Abschreibungen"), type: 'group', level: 1, parent: 'B', kontoPattern: ['720'], negate: true, isAbschreibung: true, excludeKategorie: ['fisc', 'Magg'] },
                 // Bestandsveränderungen: negate: true wie andere Aufwendungen
-                { id: 'B11', label: '11) Bestandsveränderungen', type: 'group', level: 1, parent: 'B', kontoPattern: ['730'], negate: true },
-                { id: 'B14', label: '14) Sonstige betriebliche Aufwendungen', type: 'group', level: 1, parent: 'B', kontoPattern: ['760'], negate: true },
-                { id: 'B_SUM', label: 'Summe betriebliche Aufwendungen (B)', type: 'sum', level: 0, sumOf: ['B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B14'], color: '#f5c6cb', bold: true },
+                { id: 'B11', label: App.tx('txt.t11Bestandsveraenderungen', "11) Bestandsveränderungen"), type: 'group', level: 1, parent: 'B', kontoPattern: ['730'], negate: true },
+                { id: 'B14', label: App.tx('txt.t14SonstigeBetrieblicheAufwendungen', "14) Sonstige betriebliche Aufwendungen"), type: 'group', level: 1, parent: 'B', kontoPattern: ['760'], negate: true },
+                { id: 'B_SUM', label: App.tx('txt.summeBetrieblicheAufwendungenB', "Summe betriebliche Aufwendungen (B)"), type: 'sum', level: 0, sumOf: ['B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B14'], color: '#f5c6cb', bold: true },
 
                 // EBITDA = A + B + Abschreibungen (B ist negativ, also A - |B| + |Abschr|)
-                { id: 'EBITDA', label: 'EBITDA (A - B + Abschreibungen)', type: 'result', level: 0, color: '#d1ecf1', borderColor: '#17a2b8', bold: true, formula: 'A_SUM + B_SUM - B10' },
+                { id: 'EBITDA', label: App.tx('txt.ebitdaABAbschreibungen', "EBITDA (A - B + Abschreibungen)"), type: 'result', level: 0, color: '#d1ecf1', borderColor: '#17a2b8', bold: true, formula: 'A_SUM + B_SUM - B10' },
 
                 // BETRIEBSERFOLG (EBIT) = A + B (B ist negativ)
-                { id: 'EBIT', label: 'Betriebserfolg / EBIT (A - B)', type: 'result', level: 0, color: '#fff3cd', borderColor: '#ffc107', bold: true, formula: 'A_SUM + B_SUM' },
+                { id: 'EBIT', label: App.tx('txt.betriebserfolgEbitAB', "Betriebserfolg / EBIT (A - B)"), type: 'result', level: 0, color: '#fff3cd', borderColor: '#ffc107', bold: true, formula: 'A_SUM + B_SUM' },
 
                 // C) FINANZERTRÄGE UND -AUFWENDUNGEN
-                { id: 'C', label: 'C) Finanzerträge und -aufwendungen', type: 'header', level: 0, color: '#e2e3e5', borderColor: '#6c757d' },
-                { id: 'C16', label: '16) Sonstige Finanzerträge', type: 'group', level: 1, parent: 'C', kontoPattern: ['840'] },
-                { id: 'C17', label: '17) Zinsen und ähnliche Aufwendungen', type: 'group', level: 1, parent: 'C', kontoPattern: ['850'], negate: true },
-                { id: 'C_SUM', label: 'Summe Finanzerträge/-aufwendungen (C)', type: 'sum', level: 0, sumOf: ['C16', 'C17'], color: '#ced4da' },
+                { id: 'C', label: App.tx('txt.cFinanzertraegeUndAufwendungen', "C) Finanzerträge und -aufwendungen"), type: 'header', level: 0, color: '#e2e3e5', borderColor: '#6c757d' },
+                { id: 'C16', label: App.tx('txt.t16SonstigeFinanzertraege', "16) Sonstige Finanzerträge"), type: 'group', level: 1, parent: 'C', kontoPattern: ['840'] },
+                { id: 'C17', label: App.tx('txt.t17ZinsenUndAehnlicheAufwendungen', "17) Zinsen und ähnliche Aufwendungen"), type: 'group', level: 1, parent: 'C', kontoPattern: ['850'], negate: true },
+                { id: 'C_SUM', label: App.tx('txt.summeFinanzertraegeAufwendungenC', "Summe Finanzerträge/-aufwendungen (C)"), type: 'sum', level: 0, sumOf: ['C16', 'C17'], color: '#ced4da' },
 
                 // ERGEBNIS VOR STEUERN
-                { id: 'EBT', label: 'Ergebnis vor Steuern (EBIT +/- C)', type: 'result', level: 0, color: '#cce5ff', borderColor: '#007bff', bold: true, formula: 'EBIT + C_SUM' },
+                { id: 'EBT', label: App.tx('txt.ergebnisVorSteuernEbitC', "Ergebnis vor Steuern (EBIT +/- C)"), type: 'result', level: 0, color: '#cce5ff', borderColor: '#007bff', bold: true, formula: 'EBIT + C_SUM' },
 
                 // JAHRESERGEBNIS
-                { id: 'JAHRESERGEBNIS', label: 'Jahresüberschuss/-fehlbetrag', type: 'result', level: 0, color: '#1e3a5f', textColor: 'white', borderColor: '#0d47a1', bold: true, formula: 'EBT' }
+                { id: 'JAHRESERGEBNIS', label: App.tx('txt.jahresueberschussFehlbetrag', "Jahresüberschuss/-fehlbetrag"), type: 'result', level: 0, color: '#1e3a5f', textColor: 'white', borderColor: '#0d47a1', bold: true, formula: 'EBT' }
             ]
         };
     },
@@ -17278,13 +17289,13 @@ const App = {
                 endDate = `${jahr}-${String(vorMonat).padStart(2, '0')}-${letzterTagVormonat}`;
                 monate = vorMonat;
             }
-            if (zeitraumInfo) zeitraumInfo.textContent = `(01.01. - ${monatNamen[vorMonat]} ${jahr}, ${monate} Monate)`;
+            if (zeitraumInfo) zeitraumInfo.textContent = `${App.tx('txt.t0101Monate', "(01.01. - {0} {1}, {2} Monate)", [monatNamen[vorMonat], jahr, monate])}`;
         } else if (zeitraum === 'year') {
             // Ganzes Jahr
             startDate = `${jahr}-01-01`;
             endDate = `${jahr}-12-31`;
             monate = 12;
-            if (zeitraumInfo) zeitraumInfo.textContent = '(Ganzes Jahr, 12 Monate)';
+            if (zeitraumInfo) zeitraumInfo.textContent = App.tx('txt.ganzesJahr12Monate', "(Ganzes Jahr, 12 Monate)");
         } else {
             // Einzelner Monat
             const monat = parseInt(zeitraum);
@@ -17306,7 +17317,7 @@ const App = {
                 const selected = (currentSelection && currentSelection < jahr && currentSelection >= minYear)
                     ? (y === currentSelection ? 'selected' : '')
                     : (y === jahr - 1 ? 'selected' : '');
-                html += `<option value="${y}" ${selected}>Vergleich: ${y}</option>`;
+                html += `<option value="${y}" ${selected}>${App.tx('txt.vergleich', "Vergleich: ")}${y}</option>`;
             }
             vergleichsjahrSelect.innerHTML = html;
         }
@@ -17322,7 +17333,7 @@ const App = {
         if (colAktuell) colAktuell.textContent = jahr;
         if (colVorjahr) colVorjahr.textContent = vorjahr;
 
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">Lade Bilanz-Daten...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem;">${App.tx('txt.ladeBilanzDaten', "Lade Bilanz-Daten...")}</td></tr>`;
 
         try {
             // Budget-Einträge für das Jahr laden
@@ -17621,11 +17632,11 @@ const App = {
             document.getElementById('bilanz-gesamtleistung').textContent = this.formatNumber(gesamtleistung) + ' EUR';
             document.getElementById('bilanz-aufwendungen').textContent = this.formatNumber(aufwendungen) + ' EUR';
             document.getElementById('bilanz-ebitda').textContent = this.formatNumber(ebitda) + ' EUR';
-            document.getElementById('bilanz-ebitda-pct').textContent = gesamtleistung ? ((ebitda / gesamtleistung) * 100).toFixed(1) + '% der Gesamtleistung' : '0%';
+            document.getElementById('bilanz-ebitda-pct').textContent = gesamtleistung ? ((ebitda / gesamtleistung) * 100).toFixed(1) + App.tx('txt.derGesamtleistung', "% der Gesamtleistung") : '0%';
             document.getElementById('bilanz-ebit').textContent = this.formatNumber(ebit) + ' EUR';
-            document.getElementById('bilanz-ebit-pct').textContent = gesamtleistung ? ((ebit / gesamtleistung) * 100).toFixed(1) + '% der Gesamtleistung' : '0%';
+            document.getElementById('bilanz-ebit-pct').textContent = gesamtleistung ? ((ebit / gesamtleistung) * 100).toFixed(1) + App.tx('txt.derGesamtleistung', "% der Gesamtleistung") : '0%';
             document.getElementById('bilanz-jahresergebnis').textContent = this.formatNumber(jahresergebnis) + ' EUR';
-            document.getElementById('bilanz-jahresergebnis-pct').textContent = gesamtleistung ? ((jahresergebnis / gesamtleistung) * 100).toFixed(1) + '% der Gesamtleistung' : '0%';
+            document.getElementById('bilanz-jahresergebnis-pct').textContent = gesamtleistung ? ((jahresergebnis / gesamtleistung) * 100).toFixed(1) + App.tx('txt.derGesamtleistung', "% der Gesamtleistung") : '0%';
 
             // Tabelle rendern
             this.renderBilanzTable(struktur, werte, kontenDetails, budgetWerte);
@@ -17633,7 +17644,7 @@ const App = {
         } catch (error) {
             console.error('Fehler beim Laden der Bilanz:', error);
             tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #dc3545;">
-                Fehler beim Laden: ${error.message}
+                ${App.tx('txt.fehlerBeimLaden2', "Fehler beim Laden: ")}${error.message}
             </td></tr>`;
         }
     },
@@ -17763,7 +17774,7 @@ const App = {
                         html += `<tr class="bilanz-buchungen-container" id="buchungen-container-${kontoId}" style="display: none;">
                             <td colspan="8" style="padding: 0; background: #fff;">
                                 <div id="buchungen-content-${kontoId}" style="padding: 0.5rem 1rem 1rem 60px;">
-                                    <div style="text-align: center; padding: 1rem; color: #666;">Lade Buchungen...</div>
+                                    <div style="text-align: center; padding: 1rem; color: #666;">${App.tx('txt.ladeBuchungen', "Lade Buchungen...")}</div>
                                 </div>
                             </td>
                         </tr>`;
@@ -17819,7 +17830,7 @@ const App = {
      */
     exportBilanzCsv: function() {
         if (!this.bilanzReportCache) {
-            alert('Bitte zuerst den Report laden (Aktualisieren klicken).');
+            alert(App.tx('txt.bitteZuerstDenReportLadenAktualisieren', "Bitte zuerst den Report laden (Aktualisieren klicken)."));
             return;
         }
 
@@ -17902,7 +17913,7 @@ const App = {
 
             // Daten laden falls noch nicht geladen
             if (!this.kontoBuchungenLoaded[kontoNr]) {
-                content.innerHTML = '<div style="text-align: center; padding: 1rem; color: #666;">Lade Buchungen...</div>';
+                content.innerHTML = `<div style="text-align: center; padding: 1rem; color: #666;">${App.tx('txt.ladeBuchungen', "Lade Buchungen...")}</div>`;
 
                 try {
                     // Buchungen laden über ApiClient
@@ -17922,7 +17933,7 @@ const App = {
 
                 } catch (error) {
                     console.error('Fehler beim Laden:', error);
-                    content.innerHTML = `<div style="text-align: center; padding: 1rem; color: #dc3545;">Fehler: ${error.message}</div>`;
+                    content.innerHTML = `<div style="text-align: center; padding: 1rem; color: #dc3545;">${App.tx('txt.fehler2', "Fehler: ")}${error.message}</div>`;
                 }
             }
         }
@@ -17986,7 +17997,7 @@ const App = {
         if (!content) return;
 
         if (!buchungen || buchungen.length === 0) {
-            content.innerHTML = '<div style="padding: 0.5rem; color: #666; font-style: italic;">Keine Buchungen im ausgewählten Jahr</div>';
+            content.innerHTML = `<div style="padding: 0.5rem; color: #666; font-style: italic;">${App.tx('txt.keineBuchungenImAusgewaehltenJahr', "Keine Buchungen im ausgewählten Jahr")}</div>`;
             return;
         }
 
@@ -17998,17 +18009,17 @@ const App = {
 
         let html = `
             <div style="margin-bottom: 0.5rem; display: flex; justify-content: space-between; align-items: center; padding: 0.5rem; background: #e3f2fd; border-radius: 4px;">
-                <span style="font-size: 0.8rem; color: #1565c0;">${buchungen.length} Buchung${buchungen.length !== 1 ? 'en' : ''}</span>
-                <span style="font-weight: 600; color: ${total >= 0 ? '#28a745' : '#dc3545'};">Summe: ${this.formatNumber(total)} EUR</span>
+                <span style="font-size: 0.8rem; color: #1565c0;">${buchungen.length}${App.tx('txt.buchung', " Buchung")}${buchungen.length !== 1 ? 'en' : ''}</span>
+                <span style="font-weight: 600; color: ${total >= 0 ? '#28a745' : '#dc3545'};">${App.tx('txt.summeEur', "Summe: {0} EUR", [this.formatNumber(total)])}</span>
             </div>
             <table style="width: 100%; font-size: 0.75rem; border-collapse: collapse;">
                 <thead>
                     <tr style="background: #f1f3f4; text-align: left;">
-                        <th style="padding: 6px 8px; width: 85px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'datum')">Datum${arrow('datum')}</th>
-                        <th style="padding: 6px 8px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'lieferant')">Lieferant${arrow('lieferant')}</th>
-                        <th style="padding: 6px 8px; width: 80px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'dokument')">Dok-Nr${arrow('dokument')}</th>
-                        <th style="padding: 6px 8px;">Beschreibung</th>
-                        <th style="padding: 6px 8px; text-align: right; width: 100px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'betrag')">Betrag${arrow('betrag')}</th>
+                        <th style="padding: 6px 8px; width: 85px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'datum')">${App.tx('txt.datum', "Datum")}${arrow('datum')}</th>
+                        <th style="padding: 6px 8px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'lieferant')">${App.tx('txt.lieferant3', "Lieferant")}${arrow('lieferant')}</th>
+                        <th style="padding: 6px 8px; width: 80px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'dokument')">${App.tx('txt.dokNr', "Dok-Nr")}${arrow('dokument')}</th>
+                        <th style="padding: 6px 8px;">${App.tx('txt.beschreibung', "Beschreibung")}</th>
+                        <th style="padding: 6px 8px; text-align: right; width: 100px; cursor: pointer; user-select: none;" onclick="App.sortInlineBuchungen('${kontoNr}', '${kontoId}', 'betrag')">${App.tx('txt.betrag2', "Betrag")}${arrow('betrag')}</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -18059,7 +18070,7 @@ const App = {
         const subtitle = document.getElementById('konto-buchungen-subtitle');
 
         // Titel setzen
-        title.textContent = `Konto ${kontoNr}`;
+        title.textContent = `${App.tx('txt.konto3', "Konto ")}${kontoNr}`;
         subtitle.textContent = kontoName || '';
 
         // Cache initialisieren
@@ -18070,7 +18081,7 @@ const App = {
 
         // Modal öffnen
         modal.style.display = 'flex';
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem;">Lade Buchungen...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem;">${App.tx('txt.ladeBuchungen', "Lade Buchungen...")}</td></tr>`;
 
         // Suchfeld leeren
         document.getElementById('konto-buchungen-search').value = '';
@@ -18098,7 +18109,7 @@ const App = {
         } catch (error) {
             console.error('Fehler beim Laden der Buchungen:', error);
             tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #dc3545;">
-                Fehler: ${error.message}
+                ${App.tx('txt.fehler2', "Fehler: ")}${error.message}
             </td></tr>`;
         }
     },
@@ -18192,17 +18203,17 @@ const App = {
         const totalEl = document.getElementById('konto-buchungen-total');
 
         if (!buchungen || buchungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #666;">Keine Buchungen gefunden</td></tr>';
-            countEl.textContent = '0 Buchungen';
-            totalEl.textContent = 'Summe: 0,00 EUR';
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineBuchungenGefunden', "Keine Buchungen gefunden")}</td></tr>`;
+            countEl.textContent = App.tx('txt.t0Buchungen', "0 Buchungen");
+            totalEl.textContent = App.tx('txt.summe000Eur', "Summe: 0,00 EUR");
             return;
         }
 
         // Summe berechnen
         const total = buchungen.reduce((sum, b) => sum + (parseFloat(b.betrag) || 0), 0);
 
-        countEl.textContent = `${buchungen.length} Buchung${buchungen.length !== 1 ? 'en' : ''}`;
-        totalEl.textContent = `Summe: ${this.formatNumber(total)} EUR`;
+        countEl.textContent = `${buchungen.length}${App.tx('txt.buchung', " Buchung")}${buchungen.length !== 1 ? 'en' : ''}`;
+        totalEl.textContent = `${App.tx('txt.summeEur', "Summe: {0} EUR", [this.formatNumber(total)])}`;
         totalEl.style.color = total >= 0 ? '#28a745' : '#dc3545';
 
         // Tabelle rendern
@@ -18237,7 +18248,7 @@ const App = {
     exportKontoBuchungenCsv: function() {
         const buchungen = this.kontoBuchungenCache.filtered || [];
         if (buchungen.length === 0) {
-            alert('Keine Buchungen zum Exportieren');
+            alert(App.tx('txt.keineBuchungenZumExportieren', "Keine Buchungen zum Exportieren"));
             return;
         }
 
@@ -18276,7 +18287,7 @@ const App = {
     projektDatevNummer: function(project) {
         const nummer = project.datevId || project.datev_id || '';
         if (nummer) return escapeHtml(nummer);
-        return '<span style="color: #e67e22;" title="Ohne DATEV-Nummer werden keine Buchungen zugeordnet - die IST-Kosten bleiben 0">keine</span>';
+        return `<span style="color: #e67e22;" title="${App.tx('txt.ohneDatevNummerWerdenKeineBuchungen', "Ohne DATEV-Nummer werden keine Buchungen zugeordnet - die IST-Kosten bleiben 0")}">keine</span>`;
     },
 
     loadReportingProjekte: async function(jahr) {
@@ -18284,7 +18295,7 @@ const App = {
         const tfoot = document.getElementById('reporting-projekte-footer');
         if (!tbody) return;
 
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">Lade Projekte...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem;">${App.tx('txt.ladeProjekte', "Lade Projekte...")}</td></tr>`;
 
         try {
             const allProjects = await SupabaseDataAdapter.getProjects();
@@ -18319,7 +18330,7 @@ const App = {
             tbody.innerHTML = '';
 
             if (allProjects.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #666;">Keine Projekte gefunden</td></tr>';
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineProjekteGefunden', "Keine Projekte gefunden")}</td></tr>`;
                 return;
             }
 
@@ -18418,7 +18429,7 @@ const App = {
                   summe.style.background = '#fafafa';
                   summe.innerHTML = `
                       <td></td>
-                      <td colspan="2" style="color: #555;">Zwischensumme ${escapeHtml(abschnitt.titel)}</td>
+                      <td colspan="2" style="color: #555;">${App.tx('txt.zwischensumme', "Zwischensumme ")}${escapeHtml(abschnitt.titel)}</td>
                       <td style="text-align: right; color: #555;">${this.formatCurrency(abschnittBudget)}</td>
                       <td style="text-align: right; color: #555;">${this.formatCurrency(abschnittIst)}</td>
                       <td colspan="3"></td>`;
@@ -18434,9 +18445,8 @@ const App = {
                 trenner.innerHTML = `
                     <td></td>
                     <td colspan="7" style="padding-top: 1.25rem; color: #666; font-size: 0.85rem;">
-                        <strong>Nicht im Projektvergleich</strong>
-                        - Strukturkosten, Shop und andere Projekte mit
-                        "im Reporting ausblenden". Zaehlen nicht in die Summe oben.
+                        <strong>${App.tx('txt.nichtImProjektvergleich', "Nicht im Projektvergleich")}</strong>
+                        ${App.tx('txt.strukturkostenShopUndAndereProjekteMit', "- Strukturkosten, Shop und andere Projekte mit\n                        \"im Reporting ausblenden\". Zaehlen nicht in die Summe oben.")}
                     </td>`;
                 tbody.appendChild(trenner);
 
@@ -18462,7 +18472,7 @@ const App = {
                         <td style="text-align: right;">${this.formatCurrency(ist)}</td>
                         <td style="text-align: right;">-</td>
                         <td style="text-align: right;">-</td>
-                        <td style="color: #999; font-size: 0.8rem;">nicht im Vergleich</td>`;
+                        <td style="color: #999; font-size: 0.8rem;">${App.tx('txt.nichtImVergleich', "nicht im Vergleich")}</td>`;
                     tbody.appendChild(row);
 
                     const detailRow = document.createElement('tr');
@@ -18478,7 +18488,7 @@ const App = {
                 const zeileAusserhalb = nichtImVergleich.length > 0
                     ? `<tr style="background: #fafafa; color: #666;">
                            <td></td>
-                           <td colspan="3">davon nicht im Vergleich (${nichtImVergleich.length})</td>
+                           <td colspan="3">${App.tx('txt.davonNichtImVergleich', "davon nicht im Vergleich ({0})", [nichtImVergleich.length])}</td>
                            <td style="text-align: right;">${this.formatCurrency(summeAusserhalb)}</td>
                            <td colspan="3"></td>
                        </tr>`
@@ -18498,7 +18508,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler beim Laden der Projektübersicht:', error);
-            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #e74c3c;">Fehler: ${error.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #e74c3c;">${App.tx('txt.fehler2', "Fehler: ")}${error.message}</td></tr>`;
         }
     },
 
@@ -18524,7 +18534,7 @@ const App = {
             }
             costs.forEach(c => {
                 // Konto-Nummer: konto_nr ist das Hauptfeld aus DATEV
-                const konto = c.konto_nr || 'Ohne Konto';
+                const konto = c.konto_nr || App.tx('txt.ohneKonto', "Ohne Konto");
 
                 // Bezeichnung: konto_name wird in getProjectCosts aus Kontenplan ergänzt
                 const kontoName = c.konto_name || c.kategorie || c.beschreibung || '-';
@@ -18610,8 +18620,8 @@ const App = {
         let detailHtml = `
             <div style="padding: 1rem; margin: 0.5rem 1rem; background: white; border-radius: 4px; border: 1px solid #ddd;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                    <strong style="color: #333;">Kosten nach Konto für "${cache.project.name}"</strong>
-                    <input type="text" id="${searchInputId}" placeholder="Suche..."
+                    <strong style="color: #333;">${App.tx('txt.kostenNachKontoFuer', "Kosten nach Konto für \"{0}\"", [cache.project.name])}</strong>
+                    <input type="text" id="${searchInputId}" placeholder="${App.tx('txt.suche', "Suche...")}"
                            value="${searchTerm}"
                            style="padding: 0.25rem 0.5rem; border: 1px solid #ddd; border-radius: 4px; font-size: 0.85rem; width: 200px;"
                            oninput="App.filterProjektDetail('${projectId}')">
@@ -18619,10 +18629,10 @@ const App = {
                 <table style="width: 100%; font-size: 0.85rem;">
                     <thead>
                         <tr style="background: #eee;">
-                            <th style="padding: 6px 8px; text-align: left; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'konto')">Konto${sortIndicator('konto')}</th>
-                            <th style="padding: 6px 8px; text-align: left; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'name')">Bezeichnung${sortIndicator('name')}</th>
-                            <th style="padding: 6px 8px; text-align: right; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'count')">Anz.${sortIndicator('count')}</th>
-                            <th style="padding: 6px 8px; text-align: right; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'summe')">Summe${sortIndicator('summe')}</th>
+                            <th style="padding: 6px 8px; text-align: left; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'konto')">${App.tx('txt.konto', "Konto")}${sortIndicator('konto')}</th>
+                            <th style="padding: 6px 8px; text-align: left; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'name')">${App.tx('txt.bezeichnung', "Bezeichnung")}${sortIndicator('name')}</th>
+                            <th style="padding: 6px 8px; text-align: right; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'count')">${App.tx('txt.anz', "Anz.")}${sortIndicator('count')}</th>
+                            <th style="padding: 6px 8px; text-align: right; cursor: pointer;" onclick="App.sortProjektDetail('${projectId}', 'summe')">${App.tx('txt.summe2', "Summe")}${sortIndicator('summe')}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -18640,7 +18650,7 @@ const App = {
         });
 
         if (sorted.length === 0) {
-            detailHtml += '<tr><td colspan="4" style="padding: 8px; color: #666; text-align: center;">Keine Buchungen gefunden</td></tr>';
+            detailHtml += `<tr><td colspan="4" style="padding: 8px; color: #666; text-align: center;">${App.tx('txt.keineBuchungenGefunden', "Keine Buchungen gefunden")}</td></tr>`;
         }
 
         // Summenzeile
@@ -18688,7 +18698,7 @@ const App = {
         const tbody = document.getElementById('db-table-body');
         if (!tbody) return;
 
-        tbody.innerHTML = '<tr><td colspan="8" style="text-align: center; padding: 2rem;">Berechne Deckungsbeitragsrechnung...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem;">${App.tx('txt.berechneDeckungsbeitragsrechnung', "Berechne Deckungsbeitragsrechnung...")}</td></tr>`;
 
         try {
             // Zeitraum-Filter auslesen
@@ -18715,13 +18725,13 @@ const App = {
                     endDate = `${jahr}-${String(vorMonat).padStart(2, '0')}-${letzterTagVormonat}`;
                     monate = vorMonat;
                 }
-                if (zeitraumInfo) zeitraumInfo.textContent = `(01.01. - ${monatNamen[vorMonat]} ${jahr}, ${monate} Monate)`;
+                if (zeitraumInfo) zeitraumInfo.textContent = `${App.tx('txt.t0101Monate', "(01.01. - {0} {1}, {2} Monate)", [monatNamen[vorMonat], jahr, monate])}`;
             } else if (zeitraum === 'year') {
                 // Ganzes Jahr
                 startDate = `${jahr}-01-01`;
                 endDate = `${jahr}-12-31`;
                 monate = 12;
-                if (zeitraumInfo) zeitraumInfo.textContent = '(Ganzes Jahr, 12 Monate)';
+                if (zeitraumInfo) zeitraumInfo.textContent = App.tx('txt.ganzesJahr12Monate', "(Ganzes Jahr, 12 Monate)");
             } else {
                 // Einzelner Monat
                 const monat = parseInt(zeitraum);
@@ -18877,7 +18887,7 @@ const App = {
 
             // Struktur der Deckungsbeitragsrechnung mit echten Daten
             const rows = [
-                { type: 'header', label: '1. UMSÄTZE', konto: '' }
+                { type: 'header', label: App.tx('txt.t1Umsaetze', "1. UMSÄTZE"), konto: '' }
             ];
 
             // Umsatz-Konten dynamisch aus gruppierten Daten
@@ -19047,8 +19057,8 @@ const App = {
         } catch (error) {
             console.error('Fehler beim Laden der Deckungsbeitragsrechnung:', error);
             tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; padding: 2rem; color: #e74c3c;">
-                Fehler: ${error.message}<br>
-                <small>Bitte prüfen Sie, ob die chart_of_accounts Tabelle existiert.</small>
+                ${App.tx('txt.fehler2', "Fehler: ")}${error.message}<br>
+                <small>${App.tx('txt.bittePruefenSieObDieChart2', "Bitte prüfen Sie, ob die chart_of_accounts Tabelle existiert.")}</small>
             </td></tr>`;
         }
     },
@@ -19126,7 +19136,7 @@ const App = {
         // Nach Einzelkonto gruppieren
         const kontoGruppen = {};
         for (const b of buchungen) {
-            const konto = b.konto_nr || 'Unbekannt';
+            const konto = b.konto_nr || App.tx('txt.unbekannt', "Unbekannt");
             if (!kontoGruppen[konto]) {
                 kontoGruppen[konto] = {
                     konto: konto,
@@ -19168,11 +19178,11 @@ const App = {
                     <div style="margin-bottom: 10px; display: flex; gap: 10px; align-items: center;">
                         <input type="text"
                                id="db-detail-search-${safePattern}"
-                               placeholder="Suchen in Buchungstext, Konto..."
+                               placeholder="${App.tx('txt.suchenInBuchungstextKonto', "Suchen in Buchungstext, Konto...")}"
                                value="${searchTerm}"
                                onkeyup="App.filterDbDetails('${pattern}', this.value)"
                                style="flex: 1; padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 0.9em; max-width: 300px;">
-                        <span style="color: #666; font-size: 0.85em;">${konten.length} Konten | Summe: ${this.formatCurrency(summeIst)}</span>
+                        <span style="color: #666; font-size: 0.85em;">${konten.length}${App.tx('txt.kontenSumme', " Konten | Summe: ")}${this.formatCurrency(summeIst)}</span>
                     </div>
 
                     <div style="max-height: 400px; overflow-y: auto;">
@@ -19180,12 +19190,12 @@ const App = {
                             <thead>
                                 <tr style="background: #e0e0e0;">
                                     <th style="padding: 8px; text-align: left; width: 30px;"></th>
-                                    <th style="padding: 8px; text-align: left; width: 120px;">Konto</th>
-                                    <th style="padding: 8px; text-align: left;">Bezeichnung</th>
+                                    <th style="padding: 8px; text-align: left; width: 120px;">${App.tx('txt.konto', "Konto")}</th>
+                                    <th style="padding: 8px; text-align: left;">${App.tx('txt.bezeichnung', "Bezeichnung")}</th>
                                     <th style="padding: 8px; text-align: right; width: 100px;">IST</th>
-                                    <th style="padding: 8px; text-align: right; width: 100px;">Plan</th>
-                                    <th style="padding: 8px; text-align: right; width: 80px;">Abw. €</th>
-                                    <th style="padding: 8px; text-align: right; width: 100px;">Vorjahr</th>
+                                    <th style="padding: 8px; text-align: right; width: 100px;">${App.tx('txt.plan', "Plan")}</th>
+                                    <th style="padding: 8px; text-align: right; width: 80px;">${App.tx('txt.abw', "Abw. €")}</th>
+                                    <th style="padding: 8px; text-align: right; width: 100px;">${App.tx('txt.vorjahr', "Vorjahr")}</th>
                                     <th style="padding: 8px; text-align: right; width: 80px;">VJ %</th>
                                 </tr>
                             </thead>
@@ -19193,7 +19203,7 @@ const App = {
         `;
 
         if (konten.length === 0) {
-            detailHtml += `<tr><td colspan="8" style="padding: 10px; color: #666;">Keine Buchungen gefunden</td></tr>`;
+            detailHtml += `<tr><td colspan="8" style="padding: 10px; color: #666;">${App.tx('txt.keineBuchungenGefunden', "Keine Buchungen gefunden")}</td></tr>`;
         } else {
             for (const k of konten) {
                 const plan = budgetCache[k.konto] || 0;
@@ -19226,9 +19236,9 @@ const App = {
                                 <table style="width: 100%; font-size: 0.8em; border-collapse: collapse;">
                                     <thead>
                                         <tr style="background: #fff3cd;">
-                                            <th style="padding: 4px 6px; text-align: left; width: 90px;">Datum</th>
-                                            <th style="padding: 4px 6px; text-align: left;">Buchungstext</th>
-                                            <th style="padding: 4px 6px; text-align: right; width: 100px;">Betrag</th>
+                                            <th style="padding: 4px 6px; text-align: left; width: 90px;">${App.tx('txt.datum', "Datum")}</th>
+                                            <th style="padding: 4px 6px; text-align: left;">${App.tx('txt.buchungstext', "Buchungstext")}</th>
+                                            <th style="padding: 4px 6px; text-align: right; width: 100px;">${App.tx('txt.betrag2', "Betrag")}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -19319,7 +19329,7 @@ const App = {
         const tbody = document.getElementById('reporting-kategorien-table');
         if (!tbody) return;
 
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 2rem;">Lade Kategorien...</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 2rem;">${App.tx('txt.ladeKategorien', "Lade Kategorien...")}</td></tr>`;
 
         try {
             const startDate = `${jahr}-01-01`;
@@ -19340,13 +19350,13 @@ const App = {
                 const betrag = Math.abs(parseFloat(b.betrag_gesamt || b.betrag) || 0);
 
                 // Kategorie aus Kontenplan finden
-                let kategorie = 'Sonstige';
+                let kategorie = App.tx('txt.sonstige', "Sonstige");
                 let bereich = kontoNr.substring(0, 3) + '*';
 
                 for (const coa of chartOfAccounts) {
                     const pattern = coa.konto_pattern.replace('%', '');
                     if (kontoNr.startsWith(pattern)) {
-                        kategorie = coa.kategorie || coa.konto_name || 'Sonstige';
+                        kategorie = coa.kategorie || coa.konto_name || App.tx('txt.sonstige', "Sonstige");
                         bereich = coa.konto_pattern;
                         break;
                     }
@@ -19373,7 +19383,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Kosten-Kategorien:', error);
-            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 2rem; color: #e74c3c;">Fehler: ${error.message}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 2rem; color: #e74c3c;">${App.tx('txt.fehler2', "Fehler: ")}${error.message}</td></tr>`;
         }
     },
 
@@ -19393,7 +19403,7 @@ const App = {
         }
 
         if (filtered.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; padding: 2rem; color: #666;">Keine Kategorien gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineKategorienGefunden', "Keine Kategorien gefunden")}</td></tr>`;
             this.updateKategorienSortIndicators();
             return;
         }
@@ -19717,17 +19727,17 @@ const App = {
             document.getElementById('einnahmen-gesamt').textContent = this.formatCurrency(totalBudget);
 
             // Labels anpassen
-            document.querySelector('#einnahmen-bestaetigt + .stat-label').textContent = 'Zugesagt';
-            document.querySelector('#einnahmen-erwartet + .stat-label').textContent = 'Offen/Beantragt';
-            document.querySelector('#einnahmen-unsicher + .stat-label').textContent = 'Ausgaben';
-            document.querySelector('#einnahmen-gesamt + .stat-label').textContent = 'Budget Gesamt';
+            document.querySelector('#einnahmen-bestaetigt + .stat-label').textContent = App.tx('txt.zugesagt', "Zugesagt");
+            document.querySelector('#einnahmen-erwartet + .stat-label').textContent = App.tx('txt.offenBeantragt', "Offen/Beantragt");
+            document.querySelector('#einnahmen-unsicher + .stat-label').textContent = App.tx('txt.ausgaben', "Ausgaben");
+            document.querySelector('#einnahmen-gesamt + .stat-label').textContent = App.tx('txt.budgetGesamt', "Budget Gesamt");
 
             this.allEinnahmen = fundingSources;
             this.einnahmenSelectedYear = jahr;
             this.filterEinnahmen();
         } catch (error) {
             console.error('Fehler beim Laden der Einnahmen:', error);
-            this.showToast('error', 'Fehler', 'Einnahmen konnten nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.einnahmenKonntenNichtGeladenWerden', "Einnahmen konnten nicht geladen werden"));
         }
     },
 
@@ -19815,7 +19825,7 @@ const App = {
                     ${anzeige.zusatz ? `<small style="color: #666;">${escapeHtml(anzeige.zusatz)}</small>` : ''}
                 </td>
                 <td>${e.projectId
-                        ? `<a href="#" onclick="App.openProjectFullpage('${e.projectId}'); return false;" style="color: #1976d2; text-decoration: none;">${escapeHtml(projektNamen.get(String(e.projectId)) || 'Projekt nicht gefunden')}</a>`
+                        ? `<a href="#" onclick="App.openProjectFullpage('${e.projectId}'); return false;" style="color: #1976d2; text-decoration: none;">${escapeHtml(projektNamen.get(String(e.projectId)) || App.tx('txt.projektNichtGefunden', "Projekt nicht gefunden"))}</a>`
                         : '<span style="color: #ccc;">-</span>'}</td>
                 <td style="text-align: right;">${this.formatCurrency(e.amount)}</td>
                 <td style="text-align: right; color: #666;">${e.vorjahr ? this.formatCurrency(e.vorjahr) : '-'}</td>
@@ -19824,7 +19834,7 @@ const App = {
                     ${e.rechnungenCount > 0 ?
                         `<a href="#" onclick="App.showEinnahmeRechnungen('${e.id}'); return false;" style="color: #1976d2; text-decoration: none;">
                             ${this.formatCurrency(e.ausgaben)}
-                            <br><small style="color: #666;">${e.rechnungenCount} Rechnungen</small>
+                            <br><small style="color: #666;">${e.rechnungenCount}${App.tx('txt.rechnungen4', " Rechnungen")}</small>
                         </a>` :
                         '<span style="color: #ccc;">-</span>'
                     }
@@ -19838,12 +19848,12 @@ const App = {
                 <td style="text-align: right; white-space: nowrap;">${this.renderEinnahmeRatenCell(e)}</td>
                 <td style="text-align: center;">
                     ${e.isAbgabestelle ?
-                        '<span style="background: #e3f2fd; color: #1976d2; padding: 2px 8px; border-radius: 4px; font-size: 11px;">Aktiv</span>' :
+                        `<span style="background: #e3f2fd; color: #1976d2; padding: 2px 8px; border-radius: 4px; font-size: 11px;">${App.tx('txt.aktiv', "Aktiv")}</span>` :
                         '<span style="color: #ccc;">-</span>'}
                 </td>
                 <td style="text-align: center;">
                     ${e.documentPath ?
-                        `<button class="btn btn-outline btn-sm" onclick="App.showFundingDocument('${e.id}')" title="Dokument anzeigen">${Icons.document}</button>` :
+                        `<button class="btn btn-outline btn-sm" onclick="App.showFundingDocument('${e.id}')" title="${App.tx('txt.dokumentAnzeigen', "Dokument anzeigen")}">${Icons.document}</button>` :
                         '<span style="color: #ccc;">-</span>'}
                 </td>
                 <td title="${auditInfo}" style="font-size: 12px;">
@@ -19911,7 +19921,7 @@ const App = {
         // dazu fuehren, dass die naechste Einnahme dorthin springt.
         this.einnahmeZurueckZumProjekt = null;
 
-        setTxt('einnahme-modal-title', 'Neue Einnahme');
+        setTxt('einnahme-modal-title', App.tx('txt.neueEinnahme', "Neue Einnahme"));
         setVal('einnahme-id', '');
         setVal('einnahme-code', '');
         // Typ bewusst leer ("Bitte wählen..."): er ist Pflicht und soll
@@ -20011,7 +20021,7 @@ const App = {
             return (a.name || '').localeCompare(b.name || '', 'de');
         });
 
-        select.innerHTML = '<option value="">-- Kein Projekt (allgemein) --</option>';
+        select.innerHTML = `<option value="">${App.tx('txt.keinProjektAllgemein', "-- Kein Projekt (allgemein) --")}</option>`;
         sortiert.forEach(p => {
             const hinweis = p.status === 'abgeschlossen' ? ' [abgeschl.]' : '';
             select.innerHTML += `<option value="${escapeHtml(String(p.id))}">${escapeHtml(p.name)}${hinweis}</option>`;
@@ -20022,7 +20032,7 @@ const App = {
         if (ausgewaehlt && !select.querySelector(`option[value="${CSS.escape(String(ausgewaehlt))}"]`)) {
             const option = document.createElement('option');
             option.value = ausgewaehlt;
-            option.textContent = 'Projekt nicht gefunden';
+            option.textContent = App.tx('txt.projektNichtGefunden', "Projekt nicht gefunden");
             select.appendChild(option);
         }
         select.value = ausgewaehlt || '';
@@ -20100,12 +20110,12 @@ const App = {
         try {
             const fs = await DataManager.getFundingSourceById(id);
             if (!fs) {
-                alert('Einnahme nicht gefunden');
+                alert(App.tx('txt.einnahmeNichtGefunden', "Einnahme nicht gefunden"));
                 return;
             }
 
             this.einnahmeZurueckZumProjekt = vomProjekt ? (this.currentProjectId || null) : null;
-            document.getElementById('einnahme-modal-title').textContent = 'Einnahme bearbeiten';
+            document.getElementById('einnahme-modal-title').textContent = App.tx('txt.einnahmeBearbeiten', "Einnahme bearbeiten");
             document.getElementById('einnahme-id').value = fs.id;
             document.getElementById('einnahme-code').value = fs.code || '';
             // Typ und Beitragsart. Bei den vier festen Typen ist der
@@ -20135,8 +20145,8 @@ const App = {
             const vorschau = document.getElementById('einnahme-dokument-vorschau');
             if (fs.document_path) {
                 vorschau.innerHTML = `<div style="padding: 0.5rem; background: #e8f4fd; border-radius: 4px;">
-                    ${Icons.document} <strong>Dokument hinterlegt</strong>
-                    <button type="button" class="btn btn-outline btn-sm" onclick="App.showFundingSourceDocument('${fs.id}')" style="margin-left: 0.5rem;">Anzeigen</button>
+                    ${Icons.document} <strong>${App.tx('txt.dokumentHinterlegt', "Dokument hinterlegt")}</strong>
+                    <button type="button" class="btn btn-outline btn-sm" onclick="App.showFundingSourceDocument('${fs.id}')" style="margin-left: 0.5rem;">${App.tx('txt.anzeigen', "Anzeigen")}</button>
                 </div>`;
             } else {
                 vorschau.innerHTML = '';
@@ -20145,7 +20155,7 @@ const App = {
             this.showModal('einnahme-form-modal');
         } catch (error) {
             console.error('Fehler beim Laden der Einnahme:', error);
-            alert('Fehler beim Laden: ' + error.message);
+            alert(App.tx('txt.fehlerBeimLaden2', "Fehler beim Laden: ") + error.message);
         }
     },
 
@@ -20178,13 +20188,13 @@ const App = {
         // weil eine Einnahme ohne Namen in der Datenbank an NOT NULL
         // scheitert - mit einer Meldung, die niemand einordnen kann.
         if (!typ) {
-            this.showToast('error', 'Typ fehlt', 'Bitte einen Typ wählen.');
+            this.showToast('error', App.tx('txt.typFehlt', "Typ fehlt"), App.tx('txt.bitteEinenTypWaehlen', "Bitte einen Typ wählen."));
             typFeld.focus?.();
             return;
         }
         if (!name) {
-            this.showToast('error', 'Bezeichnung fehlt',
-                'Beim Typ „Anderes“ braucht die Einnahme eine Bezeichnung.');
+            this.showToast('error', App.tx('txt.bezeichnungFehlt', "Bezeichnung fehlt"),
+                App.tx('txt.beimTypAnderesBrauchtDieEinnahme', "Beim Typ „Anderes“ braucht die Einnahme eine Bezeichnung."));
             document.getElementById('einnahme-name')?.focus?.();
             return;
         }
@@ -20214,9 +20224,9 @@ const App = {
         // Code.
         const kollision = this.findeEinnahmeMitCode(fundingSource.code, year, id);
         if (kollision) {
-            this.showToast('error', 'Code gibt es schon',
-                `${fundingSource.code} ist in ${year} schon vergeben: "${kollision.name}". `
-                + 'Bitte einen anderen Code wählen.');
+            this.showToast('error', App.tx('txt.codeGibtEsSchon', "Code gibt es schon"),
+                `${fundingSource.code}${App.tx('txt.istInSchonVergeben', " ist in {0} schon vergeben: \"{1}\".", [year, kollision.name])} `
+                + App.tx('txt.bitteEinenAnderenCodeWaehlen', "Bitte einen anderen Code wählen."));
             document.getElementById('einnahme-code')?.focus();
             return;
         }
@@ -20258,14 +20268,14 @@ const App = {
                 await this.loadEinnahmen();
             }
 
-            this.showToast('success', 'Gespeichert',
-                id ? 'Einnahme aktualisiert' : 'Einnahme angelegt');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"),
+                id ? App.tx('txt.einnahmeAktualisiert', "Einnahme aktualisiert") : App.tx('txt.einnahmeAngelegt', "Einnahme angelegt"));
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
             // Die Maske bleibt offen, damit die Eingaben nicht verloren
             // sind. Vorher hiess es im alert nur "Fehler beim
             // Speichern" plus die rohe Datenbankmeldung.
-            this.showToast('error', 'Nicht gespeichert', this.einnahmeFehlertext(error));
+            this.showToast('error', App.tx('txt.nichtGespeichert', "Nicht gespeichert"), this.einnahmeFehlertext(error));
         }
     },
 
@@ -20298,28 +20308,28 @@ const App = {
 
         // Rohe PostgreSQL-Meldungen, falls die API sie durchlaesst
         if (/funding_sources_code_fiscal_year_key|duplicate key|23505/i.test(text)) {
-            return 'Diesen Code gibt es in dem Jahr schon. Bitte einen anderen wählen.';
+            return App.tx('txt.diesenCodeGibtEsInDem', "Diesen Code gibt es in dem Jahr schon. Bitte einen anderen wählen.");
         }
         if (/Code existiert bereits/i.test(text)) {
-            return text + '. Bitte einen anderen Code wählen.';
+            return text + App.tx('txt.bitteEinenAnderenCodeWaehlen2', ". Bitte einen anderen Code wählen.");
         }
         if (/Projekt existiert nicht/i.test(text)) {
-            return 'Das gewählte Projekt gibt es nicht mehr. Bitte die Liste neu laden.';
+            return App.tx('txt.dasGewaehlteProjektGibtEsNicht', "Das gewählte Projekt gibt es nicht mehr. Bitte die Liste neu laden.");
         }
         if (/Pflichtfeld fehlt/i.test(text)) {
             return text;
         }
-        return text || 'Unbekannter Fehler - bitte in der Konsole nachsehen.';
+        return text || App.tx('txt.unbekannterFehlerBitteInDerKonsole', "Unbekannter Fehler - bitte in der Konsole nachsehen.");
     },
 
     deleteEinnahme: async function(id) {
-        if (confirm('Einnahme wirklich löschen? Verknüpfte Rechnungen werden von dieser Abgabestelle entfernt.')) {
+        if (confirm(App.tx('txt.einnahmeWirklichLoeschenVerknuepfteRechn', "Einnahme wirklich löschen? Verknüpfte Rechnungen werden von dieser Abgabestelle entfernt."))) {
             try {
                 await DataManager.deleteFundingSource(id);
                 await this.loadEinnahmen();
             } catch (error) {
                 console.error('Fehler beim Löschen:', error);
-                alert('Fehler beim Löschen: ' + error.message);
+                alert(App.tx('txt.fehlerBeimLoeschen2', "Fehler beim Löschen: ") + error.message);
             }
         }
     },
@@ -20331,21 +20341,21 @@ const App = {
             const fs = await DataManager.getFundingSourceById(fundingSourceId);
 
             if (!expenses.invoices || expenses.invoices.length === 0) {
-                alert('Keine Rechnungen zugeordnet');
+                alert(App.tx('txt.keineRechnungenZugeordnet', "Keine Rechnungen zugeordnet"));
                 return;
             }
 
             // Erstelle eine einfache Liste der Rechnungen
             let html = `
                 <div style="padding: 1rem;">
-                    <h3 style="margin-bottom: 1rem;">Rechnungen für: ${fs?.name || 'Einnahme'}</h3>
+                    <h3 style="margin-bottom: 1rem;">${App.tx('txt.rechnungenFuer', "Rechnungen für:")} ${fs?.name || App.tx('txt.einnahme', "Einnahme")}</h3>
                     <table style="width: 100%; border-collapse: collapse;">
                         <thead>
                             <tr style="background: #f5f5f5;">
-                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">Datum</th>
-                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">Lieferant</th>
-                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">Rechnungsnr.</th>
-                                <th style="padding: 0.5rem; text-align: right; border-bottom: 1px solid #ddd;">Betrag</th>
+                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">${App.tx('txt.datum', "Datum")}</th>
+                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">${App.tx('txt.lieferant3', "Lieferant")}</th>
+                                <th style="padding: 0.5rem; text-align: left; border-bottom: 1px solid #ddd;">${App.tx('txt.rechnungsnr2', "Rechnungsnr.")}</th>
+                                <th style="padding: 0.5rem; text-align: right; border-bottom: 1px solid #ddd;">${App.tx('txt.betrag2', "Betrag")}</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -20366,13 +20376,13 @@ const App = {
                         </tbody>
                         <tfoot>
                             <tr style="font-weight: bold; background: #f5f5f5;">
-                                <td colspan="3" style="padding: 0.5rem;">Summe (${expenses.count} Rechnungen)</td>
+                                <td colspan="3" style="padding: 0.5rem;">${App.tx('txt.summeRechnungen', "Summe ({0} Rechnungen)", [expenses.count])}</td>
                                 <td style="padding: 0.5rem; text-align: right;">${this.formatCurrency(expenses.totalBrutto)}</td>
                             </tr>
                         </tfoot>
                     </table>
                     <div style="margin-top: 1rem; text-align: right;">
-                        <button class="btn btn-outline" onclick="App.hideModal('einnahme-rechnungen-modal')">Schließen</button>
+                        <button class="btn btn-outline" onclick="App.hideModal('einnahme-rechnungen-modal')">${App.tx('txt.schliessen', "Schließen")}</button>
                     </div>
                 </div>
             `;
@@ -20392,7 +20402,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Rechnungen:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -20400,16 +20410,16 @@ const App = {
         const status = document.getElementById('einnahme-status').value;
         const label = document.getElementById('dokument-label');
         if (status === 'bestaetigt') {
-            label.innerHTML = 'Bestätigungsdokument (E-Mail, Zusage, Vertrag) <span style="color: #e74c3c;">*empfohlen</span>';
+            label.innerHTML = `${App.tx('txt.bestaetigungsdokumentEMailZusageVertrag', "Bestätigungsdokument (E-Mail, Zusage, Vertrag)")} <span style="color: #e74c3c;">*empfohlen</span>`;
         } else {
-            label.innerHTML = 'Bestätigungsdokument (E-Mail, Zusage, Vertrag)';
+            label.innerHTML = App.tx('txt.bestaetigungsdokumentEMailZusageVertrag', "Bestätigungsdokument (E-Mail, Zusage, Vertrag)");
         }
     },
 
     showDokumentPreview: function(einnahmeId) {
         const dok = DataManager.getEinnahmeDokument(einnahmeId);
         if (!dok) {
-            alert('Kein Dokument vorhanden');
+            alert(App.tx('txt.keinDokumentVorhanden', "Kein Dokument vorhanden"));
             return;
         }
 
@@ -20427,7 +20437,7 @@ const App = {
                         <p style="font-size: 48px;"><img src="assets/icons/01-document.svg" alt="" style="width: 48px; height: 48px;"></p>
                         <p><strong>${dok.name}</strong></p>
                         <p>${(dok.size / 1024).toFixed(1)} KB</p>
-                        <a href="${dok.data}" download="${dok.name}" style="color: #3498db;">Herunterladen</a>
+                        <a href="${dok.data}" download="${dok.name}" style="color: #3498db;">${App.tx('txt.herunterladen', "Herunterladen")}</a>
                     </div>
                 </div>
             `;
@@ -20475,26 +20485,26 @@ const App = {
             const wichtig = e.status === 'zugesagt' || e.status === 'beantragt';
             return `<a href="#" onclick="App.showEinnahmeRaten('${e.id}'); return false;"
                 style="color: ${wichtig ? '#e67e22' : '#1976d2'}; text-decoration: none; font-size: 12px;"
-                title="Erwartete Zahlungseingänge mit Datum erfassen (für die Liquiditätsplanung)">+ Raten erfassen</a>`;
+                title="${App.tx('txt.erwarteteZahlungseingaengeMitDatumErfass', "Erwartete Zahlungseingänge mit Datum erfassen (für die Liquiditätsplanung)")}">${App.tx('txt.ratenErfassen', "+ Raten erfassen")}</a>`;
         }
         const s = this.summarizeEinnahmeRaten(raten, e.amount);
-        const naechste = s.naechste ? `nächste ${this.formatIsoDate(s.naechste.faelligAm)}` : 'alles erhalten';
+        const naechste = s.naechste ? `${App.tx('txt.naechste', "nächste ")}${this.formatIsoDate(s.naechste.faelligAm)}` : App.tx('txt.allesErhalten', "alles erhalten");
         const hinweise = [];
         if (s.ueberfaellig > 0) hinweise.push(`<span style="color: #e74c3c;">${s.ueberfaellig} überfällig</span>`);
         if (Math.abs(s.nichtVerplant) >= 0.01) {
             hinweise.push(`<span style="color: #e67e22;">${s.nichtVerplant > 0 ? 'nicht verplant' : 'zu viel verplant'}: ${this.formatCurrency(Math.abs(s.nichtVerplant))}</span>`);
         }
         return `<a href="#" onclick="App.showEinnahmeRaten('${e.id}'); return false;" style="color: #1976d2; text-decoration: none;"
-                title="Erhalten / geplant – klicken für Details">
+                title="${App.tx('txt.erhaltenGeplantKlickenFuerDetails', "Erhalten / geplant – klicken für Details")}">
                 ${this.formatCurrency(s.erhalten)} / ${this.formatCurrency(s.geplant)}
-                <br><small style="color: #666;">${raten.length} ${raten.length === 1 ? 'Rate' : 'Raten'} · ${naechste}</small>
+                <br><small style="color: #666;">${raten.length} ${raten.length === 1 ? App.tx('txt.rate', "Rate") : App.tx('txt.raten', "Raten")} · ${naechste}</small>
             </a>${hinweise.length ? `<br><small>${hinweise.join(' · ')}</small>` : ''}`;
     },
 
     showEinnahmeRaten: async function(fundingSourceId) {
         const fs = (this.allEinnahmen || []).find(e => e.id === fundingSourceId);
         document.getElementById('raten-funding-source-id').value = fundingSourceId;
-        document.getElementById('raten-modal-title').textContent = fs ? `Raten: ${fs.code} – ${fs.name}` : 'Raten';
+        document.getElementById('raten-modal-title').textContent = fs ? `${App.tx('txt.raten2', "Raten: {0} – ", [fs.code])}${fs.name}` : App.tx('txt.raten', "Raten");
         this.resetRateForm();
         this.renderRatenModal(fundingSourceId);
         this.showModal('einnahme-raten-modal');
@@ -20508,7 +20518,7 @@ const App = {
             this.einnahmenRatenBySource[fundingSourceId] = (raten || []).map(r => this.normalizeEinnahmeRate(r));
         } catch (error) {
             console.error('Fehler beim Laden der Raten:', error);
-            this.showToast('error', 'Fehler', 'Raten konnten nicht geladen werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.ratenKonntenNichtGeladenWerden', "Raten konnten nicht geladen werden: ") + error.message);
         }
         this.renderRatenModal(fundingSourceId);
         // Spalte "Zahlungseingang" in der Einnahmen-Tabelle aktualisieren (Filter bleiben)
@@ -20529,10 +20539,10 @@ const App = {
                 `<div><div style="font-size: 0.75rem; color: #666;">${label}</div><div style="font-weight: 600; ${color ? 'color: ' + color + ';' : ''}">${value}</div></div>`;
             summaryEl.innerHTML =
                 item('Budget', this.formatCurrency(budget)) +
-                item('Geplante Raten', this.formatCurrency(s.geplant)) +
-                item('Erhalten', this.formatCurrency(s.erhalten), '#27ae60') +
-                item('Noch offen', this.formatCurrency(s.offen)) +
-                item(s.nichtVerplant >= 0 ? 'Nicht verplant' : 'Zu viel verplant',
+                item(App.tx('txt.geplanteRaten', "Geplante Raten"), this.formatCurrency(s.geplant)) +
+                item(App.tx('txt.erhalten', "Erhalten"), this.formatCurrency(s.erhalten), '#27ae60') +
+                item(App.tx('txt.nochOffen', "Noch offen"), this.formatCurrency(s.offen)) +
+                item(s.nichtVerplant >= 0 ? App.tx('txt.nichtVerplant', "Nicht verplant") : App.tx('txt.zuVielVerplant', "Zu viel verplant"),
                      this.formatCurrency(Math.abs(s.nichtVerplant)),
                      Math.abs(s.nichtVerplant) >= 0.01 ? '#e67e22' : '#27ae60');
         }
@@ -20541,19 +20551,19 @@ const App = {
         if (!tbody) return;
         if (raten.length === 0) {
             tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 1.5rem; color: #666;">
-                Noch keine Raten erfasst. Unten die erwarteten Zahlungseingänge mit Datum anlegen.</td></tr>`;
+                ${App.tx('txt.nochKeineRatenErfasstUntenDie', "Noch keine Raten erfasst. Unten die erwarteten Zahlungseingänge mit Datum anlegen.")}</td></tr>`;
             return;
         }
 
         tbody.innerHTML = raten.map(r => {
             let status;
             if (r.erhalten) {
-                status = `<span style="background: #27ae60; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Erhalten</span>
+                status = `<span style="background: #27ae60; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">${App.tx('txt.erhalten', "Erhalten")}</span>
                     ${r.erhaltenAm ? `<small style="color: #666;"> am ${this.formatIsoDate(r.erhaltenAm)}</small>` : ''}`;
             } else if (r.faelligAm < heute) {
-                status = '<span style="background: #e74c3c; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Überfällig</span>';
+                status = `<span style="background: #e74c3c; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">${App.tx('txt.ueberfaellig', "Überfällig")}</span>`;
             } else {
-                status = '<span style="background: #95a5a6; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">Erwartet</span>';
+                status = `<span style="background: #95a5a6; color: white; padding: 2px 8px; border-radius: 4px; font-size: 12px;">${App.tx('txt.erwartet', "Erwartet")}</span>`;
             }
             return `<tr>
                 <td>${this.formatIsoDate(r.faelligAm)}</td>
@@ -20562,9 +20572,9 @@ const App = {
                 <td>${escapeHtml(r.notiz)}</td>
                 <td>
                     <div style="display: flex; gap: 0.25rem;">
-                        ${!r.erhalten ? `<button class="btn btn-outline btn-sm" onclick="App.markEinnahmeRateErhalten('${r.id}')" title="Als erhalten markieren (heute)" style="color: #27ae60;">${Icons.check}</button>` : ''}
-                        <button class="btn btn-outline btn-sm" onclick="App.editEinnahmeRate('${r.id}')" title="Bearbeiten">${Icons.edit}</button>
-                        <button class="btn btn-outline btn-sm" onclick="App.deleteEinnahmeRate('${r.id}')" style="color: #e74c3c;" title="Löschen">${Icons.delete}</button>
+                        ${!r.erhalten ? `<button class="btn btn-outline btn-sm" onclick="App.markEinnahmeRateErhalten('${r.id}')" title="${App.tx('txt.alsErhaltenMarkierenHeute', "Als erhalten markieren (heute)")}" style="color: #27ae60;">${Icons.check}</button>` : ''}
+                        <button class="btn btn-outline btn-sm" onclick="App.editEinnahmeRate('${r.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.deleteEinnahmeRate('${r.id}')" style="color: #e74c3c;" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>
                     </div>
                 </td>
             </tr>`;
@@ -20584,8 +20594,8 @@ const App = {
         document.getElementById('rate-erhalten-am').value = '';
         document.getElementById('rate-erhalten-am').disabled = true;
         document.getElementById('rate-notiz').value = '';
-        document.getElementById('rate-form-title').textContent = 'Neue Rate';
-        document.getElementById('rate-submit-btn').textContent = 'Rate hinzufügen';
+        document.getElementById('rate-form-title').textContent = App.tx('txt.neueRate', "Neue Rate");
+        document.getElementById('rate-submit-btn').textContent = App.tx('txt.rateHinzufuegen', "Rate hinzufügen");
         document.getElementById('rate-cancel-btn').classList.add('hidden');
     },
 
@@ -20605,7 +20615,7 @@ const App = {
         const andere = ((this.einnahmenRatenBySource || {})[fundingSourceId] || []).filter(r => r.id !== editId);
         const rest = Math.round(((fs ? fs.amount : 0) - andere.reduce((sum, r) => sum + r.betrag, 0)) * 100) / 100;
         if (rest <= 0) {
-            this.showToast('info', 'Kein Rest', 'Das Budget ist schon komplett auf Raten verteilt');
+            this.showToast('info', App.tx('txt.keinRest', "Kein Rest"), App.tx('txt.dasBudgetIstSchonKomplettAuf', "Das Budget ist schon komplett auf Raten verteilt"));
             return;
         }
         document.getElementById('rate-betrag').value = rest.toFixed(2);
@@ -20621,8 +20631,8 @@ const App = {
         document.getElementById('rate-erhalten-am').value = r.erhaltenAm || '';
         document.getElementById('rate-erhalten-am').disabled = !r.erhalten;
         document.getElementById('rate-notiz').value = r.notiz || '';
-        document.getElementById('rate-form-title').textContent = 'Rate bearbeiten';
-        document.getElementById('rate-submit-btn').textContent = 'Änderung speichern';
+        document.getElementById('rate-form-title').textContent = App.tx('txt.rateBearbeiten', "Rate bearbeiten");
+        document.getElementById('rate-submit-btn').textContent = App.tx('txt.aenderungSpeichern', "Änderung speichern");
         document.getElementById('rate-cancel-btn').classList.remove('hidden');
     },
 
@@ -20639,7 +20649,7 @@ const App = {
             notiz: document.getElementById('rate-notiz').value.trim()
         };
         if (!data.faellig_am || isNaN(data.betrag)) {
-            this.showToast('warning', 'Unvollständig', 'Bitte Datum und Betrag angeben');
+            this.showToast('warning', App.tx('txt.unvollstaendig', "Unvollständig"), App.tx('txt.bitteDatumUndBetragAngeben', "Bitte Datum und Betrag angeben"));
             return;
         }
 
@@ -20649,12 +20659,12 @@ const App = {
             } else {
                 await ApiClient.createEinnahmeRate(fundingSourceId, data);
             }
-            this.showToast('success', 'Gespeichert', id ? 'Rate aktualisiert' : 'Rate hinzugefügt');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), id ? App.tx('txt.rateAktualisiert', "Rate aktualisiert") : App.tx('txt.rateHinzugefuegt', "Rate hinzugefügt"));
             this.resetRateForm();
             await this.refreshRatenForSource(fundingSourceId);
         } catch (error) {
             console.error('Fehler beim Speichern der Rate:', error);
-            this.showToast('error', 'Fehler', 'Rate konnte nicht gespeichert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.rateKonnteNichtGespeichertWerden', "Rate konnte nicht gespeichert werden: ") + error.message);
         }
     },
 
@@ -20670,26 +20680,26 @@ const App = {
                 erhalten_am: this.toIsoDate(new Date()),
                 notiz: r.notiz
             });
-            this.showToast('success', 'Erhalten', `${this.formatCurrency(r.betrag)} als erhalten markiert`);
+            this.showToast('success', App.tx('txt.erhalten', "Erhalten"), `${this.formatCurrency(r.betrag)}${App.tx('txt.alsErhaltenMarkiert', " als erhalten markiert")}`);
             await this.refreshRatenForSource(fundingSourceId);
         } catch (error) {
             console.error('Fehler beim Markieren der Rate:', error);
-            this.showToast('error', 'Fehler', 'Rate konnte nicht aktualisiert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.rateKonnteNichtAktualisiertWerden', "Rate konnte nicht aktualisiert werden: ") + error.message);
         }
     },
 
     deleteEinnahmeRate: async function(rateId) {
         const r = this.findEinnahmeRate(rateId);
         const label = r ? `${this.formatCurrency(r.betrag)} am ${this.formatIsoDate(r.faelligAm)}` : '';
-        if (!confirm(`Rate ${label} wirklich löschen?`)) return;
+        if (!confirm(`${App.tx('txt.rateWirklichLoeschen', "Rate {0} wirklich löschen?", [label])}`)) return;
         const fundingSourceId = document.getElementById('raten-funding-source-id').value;
         try {
             await ApiClient.deleteEinnahmeRate(rateId);
-            this.showToast('success', 'Gelöscht', 'Rate gelöscht');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.rateGeloescht', "Rate gelöscht"));
             await this.refreshRatenForSource(fundingSourceId);
         } catch (error) {
             console.error('Fehler beim Löschen der Rate:', error);
-            this.showToast('error', 'Fehler', 'Rate konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.rateKonnteNichtGeloeschtWerden', "Rate konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -20717,7 +20727,7 @@ const App = {
             link.click();
         } catch (error) {
             console.error('Fehler beim Export:', error);
-            alert('Fehler beim Export: ' + error.message);
+            alert(App.tx('txt.fehlerBeimExport', "Fehler beim Export: ") + error.message);
         }
     },
 
@@ -20773,7 +20783,7 @@ const App = {
             this.filterMembers();
         } catch (error) {
             console.error('Fehler beim Laden der Mitglieder:', error);
-            this.showToast('error', 'Fehler', 'Mitglieder konnten nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.mitgliederKonntenNichtGeladenWerden', "Mitglieder konnten nicht geladen werden"));
         }
     },
 
@@ -20812,7 +20822,7 @@ const App = {
         const citySelect = document.getElementById('members-filter-city');
         if (citySelect) {
             const currentValue = citySelect.value;
-            citySelect.innerHTML = '<option value="">Alle Orte</option>';
+            citySelect.innerHTML = `<option value="">${App.tx('txt.alleOrte', "Alle Orte")}</option>`;
             cities.forEach(city => {
                 citySelect.innerHTML += `<option value="${city}">${city}</option>`;
             });
@@ -20824,7 +20834,7 @@ const App = {
         const methodSelect = document.getElementById('members-filter-payment-method');
         if (methodSelect) {
             const currentValue = methodSelect.value;
-            methodSelect.innerHTML = '<option value="">Alle</option>';
+            methodSelect.innerHTML = `<option value="">${App.tx('txt.alle', "Alle")}</option>`;
             methods.forEach(method => {
                 methodSelect.innerHTML += `<option value="${method}">${method}</option>`;
             });
@@ -20839,7 +20849,7 @@ const App = {
         tbody.innerHTML = '';
 
         if (this.filteredMembers.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="12" style="text-align: center; color: #666; padding: 2rem;">Keine Mitglieder gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="12" style="text-align: center; color: #666; padding: 2rem;">${App.tx('txt.keineMitgliederGefunden', "Keine Mitglieder gefunden")}</td></tr>`;
             return;
         }
 
@@ -20851,8 +20861,8 @@ const App = {
             const updatedAtFormatted = m.updated_at ? this.formatDateTime(m.updated_at) : (m.created_at ? this.formatDateTime(m.created_at) : '-');
 
             const paidBadge = m.isPaid
-                ? '<span style="background: #27ae60; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px;">Bezahlt</span>'
-                : '<span style="background: #e74c3c; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px;">Offen</span>';
+                ? `<span style="background: #27ae60; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px;">${App.tx('txt.bezahlt', "Bezahlt")}</span>`
+                : `<span style="background: #e74c3c; color: white; padding: 2px 8px; border-radius: 4px; font-size: 11px;">${App.tx('txt.offen', "Offen")}</span>`;
 
             const paymentDate = m.payment?.payment_date ? this.formatDate(m.payment.payment_date) : '-';
             const datevBuchung = m.payment?.datev_buchungstext
@@ -20860,8 +20870,8 @@ const App = {
                 : '-';
 
             const notesDisplay = m.notes
-                ? `<span class="member-note" onclick="App.editMemberNote('${m.id}')" title="Klicken zum Bearbeiten" style="cursor: pointer; max-width: 150px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${m.notes}</span>`
-                : `<span class="member-note-empty" onclick="App.editMemberNote('${m.id}')" title="Notiz hinzufügen" style="cursor: pointer; color: #999; font-style: italic;">+ Notiz</span>`;
+                ? `<span class="member-note" onclick="App.editMemberNote('${m.id}')" title="${App.tx('txt.klickenZumBearbeiten', "Klicken zum Bearbeiten")}" style="cursor: pointer; max-width: 150px; display: inline-block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${m.notes}</span>`
+                : `<span class="member-note-empty" onclick="App.editMemberNote('${m.id}')" title="${App.tx('txt.notizHinzufuegen', "Notiz hinzufügen")}" style="cursor: pointer; color: #999; font-style: italic;">${App.tx('txt.notiz2', "+ Notiz")}</span>`;
 
             tr.innerHTML = `
                 <td>${m.member_number || index + 1}</td>
@@ -20880,9 +20890,9 @@ const App = {
                 </td>
                 <td>
                     <div style="display: flex; gap: 0.25rem;">
-                        ${!m.isPaid ? `<button class="btn btn-sm btn-success" onclick="App.showPaymentModal('${m.id}')" title="Zahlung zuweisen">€</button>` : ''}
-                        ${m.isPaid ? `<button class="btn btn-sm btn-outline" onclick="App.removeMemberPayment('${m.id}')" title="Zahlung entfernen" style="color: #e74c3c;">${Icons.close}</button>` : ''}
-                        <button class="btn btn-sm btn-outline" onclick="App.editMember('${m.id}')" title="Bearbeiten">${Icons.edit}</button>
+                        ${!m.isPaid ? `<button class="btn btn-sm btn-success" onclick="App.showPaymentModal('${m.id}')" title="${App.tx('txt.zahlungZuweisen', "Zahlung zuweisen")}">€</button>` : ''}
+                        ${m.isPaid ? `<button class="btn btn-sm btn-outline" onclick="App.removeMemberPayment('${m.id}')" title="${App.tx('txt.zahlungEntfernen', "Zahlung entfernen")}" style="color: #e74c3c;">${Icons.close}</button>` : ''}
+                        <button class="btn btn-sm btn-outline" onclick="App.editMember('${m.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>
                     </div>
                 </td>
             `;
@@ -20891,7 +20901,7 @@ const App = {
     },
 
     showNewMemberForm: function() {
-        document.getElementById('member-modal-title').textContent = 'Neues Mitglied';
+        document.getElementById('member-modal-title').textContent = App.tx('txt.neuesMitglied', "Neues Mitglied");
         document.getElementById('member-id').value = '';
         document.getElementById('member-last-name').value = '';
         document.getElementById('member-first-name').value = '';
@@ -20920,11 +20930,11 @@ const App = {
         try {
             const member = await DataManager.getMemberById(id);
             if (!member) {
-                alert('Mitglied nicht gefunden');
+                alert(App.tx('txt.mitgliedNichtGefunden', "Mitglied nicht gefunden"));
                 return;
             }
 
-            document.getElementById('member-modal-title').textContent = 'Mitglied bearbeiten';
+            document.getElementById('member-modal-title').textContent = App.tx('txt.mitgliedBearbeiten', "Mitglied bearbeiten");
             document.getElementById('member-id').value = member.id;
             document.getElementById('member-last-name').value = member.last_name || '';
             document.getElementById('member-first-name').value = member.first_name || '';
@@ -20958,7 +20968,7 @@ const App = {
             this.showModal('member-form-modal');
         } catch (error) {
             console.error('Fehler beim Laden des Mitglieds:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -20990,17 +21000,17 @@ const App = {
         try {
             if (id) {
                 await DataManager.updateMember(id, memberData);
-                this.showToast('success', 'Gespeichert', 'Mitglied wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.mitgliedWurdeAktualisiert', "Mitglied wurde aktualisiert"));
             } else {
                 await DataManager.addMember(memberData);
-                this.showToast('success', 'Erstellt', 'Neues Mitglied wurde angelegt');
+                this.showToast('success', App.tx('txt.erstellt', "Erstellt"), App.tx('txt.neuesMitgliedWurdeAngelegt', "Neues Mitglied wurde angelegt"));
             }
 
             this.hideModal('member-form-modal');
             await this.loadMembers();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -21012,7 +21022,7 @@ const App = {
 
         document.getElementById('payment-member-id').value = memberId;
         document.getElementById('payment-member-name').textContent = `${member.last_name}, ${member.first_name || ''}`;
-        document.getElementById('payment-member-fee').textContent = `Beitrag: ${this.formatCurrency(member.membership_fee || 0)}`;
+        document.getElementById('payment-member-fee').textContent = `${App.tx('txt.beitrag', "Beitrag: ")}${this.formatCurrency(member.membership_fee || 0)}`;
         document.getElementById('payment-year').value = year;
         document.getElementById('payment-amount').value = member.membership_fee || '';
         document.getElementById('payment-date').value = '';
@@ -21026,7 +21036,7 @@ const App = {
 
     populatePaymentDatevDropdown: function() {
         const select = document.getElementById('payment-datev-buchung');
-        select.innerHTML = '<option value="">-- Buchung auswählen --</option>';
+        select.innerHTML = `<option value="">${App.tx('txt.buchungAuswaehlen', "-- Buchung auswählen --")}</option>`;
 
         // DATEV-Buchungen für Mitgliedsbeitrags-Konto holen
         const buchungen = DataManager.getDatevBuchungenForKonto('6401550');
@@ -21038,7 +21048,7 @@ const App = {
 
         availableBuchungen.forEach(b => {
             const datum = this.formatDate(b.buchungsdatum || b.belegdatum);
-            const text = b.buchungstext || b.beschreibung || 'Ohne Text';
+            const text = b.buchungstext || b.beschreibung || App.tx('txt.ohneText', "Ohne Text");
             const betrag = this.formatCurrency(Math.abs(b.betrag || 0));
             select.innerHTML += `<option value="${b.rechnungId}" data-betrag="${Math.abs(b.betrag || 0)}" data-datum="${b.buchungsdatum || b.belegdatum}" data-text="${text}">${datum} | ${text} | ${betrag}</option>`;
         });
@@ -21072,12 +21082,12 @@ const App = {
 
         try {
             await DataManager.addMemberPayment(paymentData);
-            this.showToast('success', 'Gespeichert', 'Zahlung wurde zugewiesen');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.zahlungWurdeZugewiesen', "Zahlung wurde zugewiesen"));
             this.hideModal('member-payment-modal');
             await this.loadMembers();
         } catch (error) {
             console.error('Fehler beim Speichern der Zahlung:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -21085,15 +21095,15 @@ const App = {
         const member = this.membersData.find(m => m.id === memberId);
         if (!member || !member.payment) return;
 
-        if (!confirm(`Zahlung für ${member.last_name} wirklich entfernen?`)) return;
+        if (!confirm(`${App.tx('txt.zahlungFuerWirklichEntfernen', "Zahlung für {0} wirklich entfernen?", [member.last_name])}`)) return;
 
         try {
             await DataManager.deleteMemberPayment(member.payment.id);
-            this.showToast('success', 'Entfernt', 'Zahlung wurde entfernt');
+            this.showToast('success', App.tx('txt.entfernt', "Entfernt"), App.tx('txt.zahlungWurdeEntfernt', "Zahlung wurde entfernt"));
             await this.loadMembers();
         } catch (error) {
             console.error('Fehler beim Entfernen der Zahlung:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -21110,7 +21120,7 @@ const App = {
         const unmatchedBuchungen = buchungen.filter(b => !assignedBuchungIds.has(b.rechnungId));
 
         if (unmatchedBuchungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="4" style="text-align: center; color: #27ae60; padding: 2rem;">Alle Buchungen sind zugewiesen!</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="4" style="text-align: center; color: #27ae60; padding: 2rem;">${App.tx('txt.alleBuchungenSindZugewiesen', "Alle Buchungen sind zugewiesen!")}</td></tr>`;
         } else {
             unmatchedBuchungen.forEach(b => {
                 const tr = document.createElement('tr');
@@ -21124,7 +21134,7 @@ const App = {
                                 data-text="${escapeHtml(b.buchungstext || '')}"
                                 data-betrag="${Math.abs(b.betrag || 0)}"
                                 data-datum="${escapeHtml(b.buchungsdatum || b.belegdatum || '')}">
-                            Zuweisen
+                            ${App.tx('txt.zuweisen', "Zuweisen")}
                         </button>
                     </td>
                 `;
@@ -21163,14 +21173,14 @@ const App = {
             .map(m => `${m.last_name}, ${m.first_name || ''} (${this.formatCurrency(m.membership_fee || 0)})`);
 
         if (memberOptions.length === 0) {
-            alert('Keine Mitglieder mit offenen Zahlungen gefunden.');
+            alert(App.tx('txt.keineMitgliederMitOffenenZahlungenGefund', "Keine Mitglieder mit offenen Zahlungen gefunden."));
             return;
         }
 
         const memberList = this.membersData.filter(m => !m.isPaid);
         let options = memberList.map((m, i) => `${i + 1}. ${m.last_name}, ${m.first_name || ''}`).join('\n');
 
-        const input = prompt(`Buchung: ${buchungstext}\nBetrag: ${this.formatCurrency(betrag)}\n\nMitglied auswählen (Nummer eingeben):\n\n${options}`);
+        const input = prompt(`${App.tx('txt.buchungBetragMitgliedAuswaehlenNummerEin', "Buchung: {0}\nBetrag: {1}\n\nMitglied auswählen (Nummer eingeben):\n\n", [buchungstext, this.formatCurrency(betrag)])}${options}`);
 
         if (input) {
             const index = parseInt(input) - 1;
@@ -21186,10 +21196,10 @@ const App = {
                     datev_buchung_id: buchungId,
                     datev_buchungstext: buchungstext
                 }).then(() => {
-                    this.showToast('success', 'Zugewiesen', `Zahlung wurde ${selectedMember.last_name} zugewiesen`);
+                    this.showToast('success', App.tx('txt.zugewiesen', "Zugewiesen"), `${App.tx('txt.zahlungWurdeZugewiesen2', "Zahlung wurde {0} zugewiesen", [selectedMember.last_name])}`);
                     this.loadMembers();
                 }).catch(err => {
-                    alert('Fehler: ' + err.message);
+                    alert(App.tx('txt.fehler2', "Fehler: ") + err.message);
                 });
             }
         }
@@ -21310,16 +21320,16 @@ const App = {
         const member = this.membersData.find(m => m.id === memberId);
         if (!member) return;
 
-        const newNote = prompt(`Notiz für ${member.last_name}, ${member.first_name || ''}:`, member.notes || '');
+        const newNote = prompt(`${App.tx('txt.notizFuer', "Notiz für {0},", [member.last_name])} ${member.first_name || ''}:`, member.notes || '');
 
         if (newNote !== null) {
             try {
                 await DataManager.updateMember(memberId, { notes: newNote || null });
-                this.showToast('success', 'Gespeichert', 'Notiz wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.notizWurdeAktualisiert', "Notiz wurde aktualisiert"));
                 await this.loadMembers();
             } catch (error) {
                 console.error('Fehler beim Speichern der Notiz:', error);
-                alert('Fehler: ' + error.message);
+                alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
             }
         }
     },
@@ -21358,7 +21368,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Buchungen:', error);
-            this.showToast('error', 'Fehler', 'Buchungen konnten nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.buchungenKonntenNichtGeladenWerden', "Buchungen konnten nicht geladen werden"));
         }
     },
 
@@ -21388,8 +21398,8 @@ const App = {
         if (!container) return;
 
         if (this.filteredBuchungenZuweisung.length === 0) {
-            container.innerHTML = '<p style="padding: 1rem; color: #666; text-align: center;">Keine Buchungen gefunden</p>';
-            document.getElementById('buchungen-count').textContent = '0 Buchungen';
+            container.innerHTML = `<p style="padding: 1rem; color: #666; text-align: center;">${App.tx('txt.keineBuchungenGefunden', "Keine Buchungen gefunden")}</p>`;
+            document.getElementById('buchungen-count').textContent = App.tx('txt.t0Buchungen', "0 Buchungen");
             return;
         }
 
@@ -21402,14 +21412,14 @@ const App = {
             const assignedBadge = b.isAssigned ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">zugewiesen</span>' : '';
             const betrag = b.betrag || 0;
             const isRefund = betrag < 0;
-            const refundBadge = isRefund ? '<span style="background: #e74c3c; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">Rückzahlung</span>' : '';
+            const refundBadge = isRefund ? `<span style="background: #e74c3c; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${App.tx('txt.rueckzahlung', "Rückzahlung")}</span>` : '';
 
             html += `
                 <div onclick="App.selectBuchungForZuweisung('${buchungId}')"
                      style="padding: 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${assignedClass} ${selectedClass}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="flex: 1;">
-                            <strong style="font-size: 0.9rem;">${b.buchungstext || b.beschreibung || 'Ohne Text'}</strong>${assignedBadge}${refundBadge}
+                            <strong style="font-size: 0.9rem;">${b.buchungstext || b.beschreibung || App.tx('txt.ohneText', "Ohne Text")}</strong>${assignedBadge}${refundBadge}
                             <div style="font-size: 0.8rem; color: #666; margin-top: 2px;">
                                 ${this.formatDate(b.buchungsdatum || b.belegdatum)} | ${this.formatCurrency(betrag)}
                             </div>
@@ -21420,7 +21430,7 @@ const App = {
         });
 
         container.innerHTML = html;
-        document.getElementById('buchungen-count').textContent = `${this.filteredBuchungenZuweisung.length} Buchungen`;
+        document.getElementById('buchungen-count').textContent = `${this.filteredBuchungenZuweisung.length}${App.tx('txt.buchungen', " Buchungen")}`;
     },
 
     renderMitgliederZuweisungListe: function() {
@@ -21449,7 +21459,7 @@ const App = {
         });
 
         if (members.length === 0) {
-            container.innerHTML = '<p style="padding: 1rem; color: #666; text-align: center;">Keine Mitglieder gefunden</p>';
+            container.innerHTML = `<p style="padding: 1rem; color: #666; text-align: center;">${App.tx('txt.keineMitgliederGefunden', "Keine Mitglieder gefunden")}</p>`;
             return;
         }
 
@@ -21485,8 +21495,8 @@ const App = {
         const hint = document.getElementById('mitglieder-selection-hint');
         if (hint) {
             hint.textContent = this.selectedMitgliedIds.length === 0
-                ? 'Klicken um auszuwählen (max. 2 bei gemeinsamer Zahlung)'
-                : `${this.selectedMitgliedIds.length} Mitglied(er) ausgewählt`;
+                ? App.tx('txt.klickenUmAuszuwaehlenMax2Bei', "Klicken um auszuwählen (max. 2 bei gemeinsamer Zahlung)")
+                : `${this.selectedMitgliedIds.length}${App.tx('txt.mitgliedErAusgewaehlt', " Mitglied(er) ausgewählt")}`;
         }
     },
 
@@ -21505,7 +21515,7 @@ const App = {
             if (this.selectedBuchungIds.length < 10) {
                 this.selectedBuchungIds.push(buchungId);
             } else {
-                this.showToast('warning', 'Maximum erreicht', 'Maximal 10 Buchungen pro Zuweisung möglich');
+                this.showToast('warning', App.tx('txt.maximumErreicht', "Maximum erreicht"), App.tx('txt.maximal10BuchungenProZuweisungMoeglich', "Maximal 10 Buchungen pro Zuweisung möglich"));
             }
         }
         this.renderBuchungenZuweisungListe();
@@ -21523,7 +21533,7 @@ const App = {
             if (this.selectedMitgliedIds.length < 10) {
                 this.selectedMitgliedIds.push(mitgliedId);
             } else {
-                this.showToast('warning', 'Maximum erreicht', 'Maximal 10 Mitglieder pro Buchung möglich');
+                this.showToast('warning', App.tx('txt.maximumErreicht', "Maximum erreicht"), App.tx('txt.maximal10MitgliederProBuchungMoeglich', "Maximal 10 Mitglieder pro Buchung möglich"));
             }
         }
         this.renderMitgliederZuweisungListe();
@@ -21549,9 +21559,9 @@ const App = {
                 if (buchungen.length === 1) {
                     const b = buchungen[0];
                     const isRefund = (b.betrag || 0) < 0;
-                    buchungenText = `${b.buchungstext || b.beschreibung || 'Ohne Text'} (${this.formatCurrency(b.betrag || 0)})${isRefund ? ' - Rückzahlung' : ''}`;
+                    buchungenText = `${b.buchungstext || b.beschreibung || App.tx('txt.ohneText', "Ohne Text")} (${this.formatCurrency(b.betrag || 0)})${isRefund ? App.tx('txt.rueckzahlung2', " - Rückzahlung") : ''}`;
                 } else {
-                    buchungenText = `${buchungen.length} Buchungen (Gesamt: ${this.formatCurrency(totalBetrag)})`;
+                    buchungenText = `${buchungen.length}${App.tx('txt.buchungenGesamt', " Buchungen (Gesamt: {0})", [this.formatCurrency(totalBetrag)])}`;
                 }
 
                 document.getElementById('selected-buchung-text').textContent = buchungenText;
@@ -21574,7 +21584,7 @@ const App = {
 
     confirmBuchungZuweisung: async function() {
         if (this.selectedBuchungIds.length === 0 || this.selectedMitgliedIds.length === 0) {
-            alert('Bitte wählen Sie mindestens eine Buchung und ein Mitglied aus.');
+            alert(App.tx('txt.bitteWaehlenSieMindestensEineBuchung', "Bitte wählen Sie mindestens eine Buchung und ein Mitglied aus."));
             return;
         }
 
@@ -21584,7 +21594,7 @@ const App = {
         const mitglieder = this.selectedMitgliedIds.map(id => this.membersData.find(m => m.id === id)).filter(Boolean);
 
         if (buchungen.length === 0 || mitglieder.length === 0) {
-            alert('Fehler: Buchung oder Mitglied nicht gefunden.');
+            alert(App.tx('txt.fehlerBuchungOderMitgliedNichtGefunden', "Fehler: Buchung oder Mitglied nicht gefunden."));
             return;
         }
 
@@ -21609,8 +21619,8 @@ const App = {
             }
 
             const namen = mitglieder.map(m => m.last_name).join(' & ');
-            const buchungenText = buchungen.length === 1 ? 'Buchung' : `${buchungen.length} Buchungen`;
-            this.showToast('success', 'Zugewiesen', `${buchungenText} wurde ${namen} zugewiesen`);
+            const buchungenText = buchungen.length === 1 ? App.tx('txt.buchung2', "Buchung") : `${buchungen.length}${App.tx('txt.buchungen', " Buchungen")}`;
+            this.showToast('success', App.tx('txt.zugewiesen', "Zugewiesen"), `${buchungenText}${App.tx('txt.wurdeZugewiesen', " wurde {0} zugewiesen", [namen])}`);
 
             // Zurücksetzen
             this.selectedBuchungIds = [];
@@ -21631,7 +21641,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler bei der Zuweisung:', error);
-            alert('Fehler: ' + error.message);
+            alert(App.tx('txt.fehler2', "Fehler: ") + error.message);
         }
     },
 
@@ -21650,8 +21660,8 @@ const App = {
 
         // Ladeindikator anzeigen
         this.showModal('datev-verknuepfung-modal');
-        document.getElementById('datev-bewegungen-liste').innerHTML = '<p style="padding: 1rem; text-align: center;">Laden...</p>';
-        document.getElementById('pdfs-liste').innerHTML = '<p style="padding: 1rem; text-align: center;">Laden...</p>';
+        document.getElementById('datev-bewegungen-liste').innerHTML = `<p style="padding: 1rem; text-align: center;">${App.tx('txt.laden', "Laden...")}</p>`;
+        document.getElementById('pdfs-liste').innerHTML = `<p style="padding: 1rem; text-align: center;">${App.tx('txt.laden', "Laden...")}</p>`;
 
         try {
             // PDFs (Invoices) laden
@@ -21708,7 +21718,7 @@ const App = {
             this.selectedBewegungForVerknuepfung = null;
             this.selectedPdfForVerknuepfung = null;
             document.getElementById('verknuepfung-preview').style.display = 'none';
-            document.getElementById('pdf-vorschau-container').innerHTML = '<p style="color: #999; text-align: center;">Wählen Sie ein PDF aus der Liste<br>um die Vorschau zu sehen</p>';
+            document.getElementById('pdf-vorschau-container').innerHTML = `<p style="color: #999; text-align: center;">${App.tx('txt.waehlenSieEinPdfAusDer', "Wählen Sie ein PDF aus der Liste")}<br>${App.tx('txt.umDieVorschauZuSehen', "um die Vorschau zu sehen")}</p>`;
 
             // Filter anwenden und rendern
             this.filterDatevBewegungen();
@@ -21716,7 +21726,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Daten:', error);
-            this.showToast('error', 'Fehler', 'Daten konnten nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.datenKonntenNichtGeladenWerden', "Daten konnten nicht geladen werden"));
             this.hideModal('datev-verknuepfung-modal');
         }
     },
@@ -21747,8 +21757,8 @@ const App = {
         if (!container) return;
 
         if (this.filteredDatevBewegungen.length === 0) {
-            container.innerHTML = '<p style="padding: 1rem; color: #666; text-align: center;">Keine Bewegungen gefunden</p>';
-            document.getElementById('datev-bewegungen-count').textContent = '0 Bewegungen';
+            container.innerHTML = `<p style="padding: 1rem; color: #666; text-align: center;">${App.tx('txt.keineBewegungenGefunden', "Keine Bewegungen gefunden")}</p>`;
+            document.getElementById('datev-bewegungen-count').textContent = App.tx('txt.t0Bewegungen', "0 Bewegungen");
             return;
         }
 
@@ -21764,7 +21774,7 @@ const App = {
                      style="padding: 0.5rem 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${pdfClass} ${selectedClass}">
                     <div style="display: flex; justify-content: space-between; align-items: flex-start;">
                         <div style="flex: 1; min-width: 0;">
-                            <strong style="font-size: 0.8rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${b.fornitore_name || 'Unbekannt'}</strong>
+                            <strong style="font-size: 0.8rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${b.fornitore_name || App.tx('txt.unbekannt', "Unbekannt")}</strong>
                             <div style="font-size: 0.7rem; color: #666;">
                                 ${this.formatDate(b.datum)} | ${this.formatCurrency(Math.abs(b.betrag || 0))}${pdfBadge}
                             </div>
@@ -21778,7 +21788,7 @@ const App = {
         });
 
         container.innerHTML = html;
-        document.getElementById('datev-bewegungen-count').textContent = `${this.filteredDatevBewegungen.length} Bewegungen`;
+        document.getElementById('datev-bewegungen-count').textContent = `${this.filteredDatevBewegungen.length}${App.tx('txt.bewegungen', " Bewegungen")}`;
     },
 
     filterPdfsForVerknuepfung: function() {
@@ -21818,7 +21828,7 @@ const App = {
         if (!container) return;
 
         if (this.filteredPdfs.length === 0) {
-            container.innerHTML = '<p style="padding: 1rem; color: #666; text-align: center;">Keine PDFs gefunden</p>';
+            container.innerHTML = `<p style="padding: 1rem; color: #666; text-align: center;">${App.tx('txt.keinePdfsGefunden', "Keine PDFs gefunden")}</p>`;
             document.getElementById('pdfs-count').textContent = '0 PDFs';
             return;
         }
@@ -21829,11 +21839,11 @@ const App = {
             const linkedClass = p.isLinked ? 'background: #f0f0f0; color: #888;' : '';
             const selectedClass = isSelected ? 'background: #e8f5e9; border-left: 3px solid #27ae60;' : '';
             const linkedBadge = p.isLinked
-                ? '<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">verknüpft</span>'
+                ? `<span style="background: #27ae60; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;">${App.tx('txt.verknuepft2', "verknüpft")}</span>`
                 : '';
             const notizText = (p.notes || '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             const notizBadge = p.notes && p.notes.trim()
-                ? `<span style="background: #ff9800; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;" title="${notizText}">Notiz</span>`
+                ? `<span style="background: #ff9800; color: white; padding: 1px 4px; border-radius: 3px; font-size: 10px; margin-left: 4px;" title="${notizText}">${App.tx('txt.notiz3', "Notiz")}</span>`
                 : '';
 
             html += `
@@ -21841,7 +21851,7 @@ const App = {
                      style="padding: 0.5rem 0.75rem; border-bottom: 1px solid #eee; cursor: pointer; ${linkedClass} ${selectedClass}">
                     <div style="display: flex; justify-content: space-between; align-items: center;">
                         <div style="flex: 1; min-width: 0;">
-                            <strong style="font-size: 0.8rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.file_name || 'Unbekannt'}</strong>
+                            <strong style="font-size: 0.8rem; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${p.file_name || App.tx('txt.unbekannt', "Unbekannt")}</strong>
                             <div style="font-size: 0.7rem; color: #666; display: flex; align-items: center; gap: 4px; flex-wrap: wrap;">
                                 ${this.formatDate(p.uploaded_at)}${linkedBadge}${notizBadge}
                             </div>
@@ -21890,7 +21900,7 @@ const App = {
                 container.innerHTML = `<iframe src="${pdfUrl}" style="width: 100%; height: 100%; border: none;"></iframe>`;
             } catch (error) {
                 console.error('Fehler beim Laden der PDF-Vorschau:', error);
-                document.getElementById('pdf-vorschau-container').innerHTML = '<p style="color: #e74c3c; text-align: center;">PDF konnte nicht geladen werden</p>';
+                document.getElementById('pdf-vorschau-container').innerHTML = `<p style="color: #e74c3c; text-align: center;">${App.tx('txt.pdfKonnteNichtGeladenWerden', "PDF konnte nicht geladen werden")}</p>`;
             }
         }
     },
@@ -21898,7 +21908,7 @@ const App = {
     // Notiz für ausgewähltes PDF speichern
     savePdfNotiz: async function() {
         if (!this.selectedPdfForVerknuepfung) {
-            this.showToast('warning', 'Hinweis', 'Bitte zuerst ein PDF auswählen');
+            this.showToast('warning', App.tx('txt.hinweis', "Hinweis"), App.tx('txt.bitteZuerstEinPdfAuswaehlen', "Bitte zuerst ein PDF auswählen"));
             return;
         }
 
@@ -21914,10 +21924,10 @@ const App = {
             if (pdfInList) pdfInList.notes = notiz;
 
             this.renderPdfListe();
-            this.showToast('success', 'Gespeichert', 'Notiz wurde gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.notizWurdeGespeichert', "Notiz wurde gespeichert"));
         } catch (error) {
             console.error('Fehler beim Speichern der Notiz:', error);
-            this.showToast('error', 'Fehler', 'Notiz konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.notizKonnteNichtGespeichertWerden', "Notiz konnte nicht gespeichert werden"));
         }
     },
 
@@ -21929,8 +21939,8 @@ const App = {
             const p = this.selectedPdfForVerknuepfung;
 
             document.getElementById('selected-bewegung-text').textContent =
-                `${b.fornitore_name || 'Unbekannt'} - ${this.formatCurrency(Math.abs(b.betrag || 0))} (${this.formatDate(b.datum)})`;
-            document.getElementById('selected-pdf-text').textContent = p.file_name || 'Unbekannt';
+                `${b.fornitore_name || App.tx('txt.unbekannt', "Unbekannt")} - ${this.formatCurrency(Math.abs(b.betrag || 0))} (${this.formatDate(b.datum)})`;
+            document.getElementById('selected-pdf-text').textContent = p.file_name || App.tx('txt.unbekannt', "Unbekannt");
             preview.style.display = 'block';
         } else {
             preview.style.display = 'none';
@@ -21939,7 +21949,7 @@ const App = {
 
     confirmDatevVerknuepfung: async function() {
         if (!this.selectedBewegungForVerknuepfung || !this.selectedPdfForVerknuepfung) {
-            alert('Bitte wählen Sie eine Bewegung und ein PDF aus.');
+            alert(App.tx('txt.bitteWaehlenSieEineBewegungUnd', "Bitte wählen Sie eine Bewegung und ein PDF aus."));
             return;
         }
 
@@ -21950,7 +21960,7 @@ const App = {
             // Invoice mit DATEV-Buchung verknüpfen (nur in invoices-Tabelle)
             await ApiClient.updateInvoice(pdf.id, { linked_booking_id: bewegung.id });
 
-            this.showToast('success', 'Verknüpft', 'PDF wurde mit DATEV-Bewegung verknüpft');
+            this.showToast('success', App.tx('txt.verknuepft', "Verknüpft"), App.tx('txt.pdfWurdeMitDatevBewegungVerknuepft', "PDF wurde mit DATEV-Bewegung verknüpft"));
 
             // Daten aktualisieren
             bewegung.hasPdf = true;
@@ -21961,7 +21971,7 @@ const App = {
             this.selectedBewegungForVerknuepfung = null;
             this.selectedPdfForVerknuepfung = null;
             document.getElementById('verknuepfung-preview').style.display = 'none';
-            document.getElementById('pdf-vorschau-container').innerHTML = '<p style="color: #999; text-align: center;">Wählen Sie ein PDF aus der Liste<br>um die Vorschau zu sehen</p>';
+            document.getElementById('pdf-vorschau-container').innerHTML = `<p style="color: #999; text-align: center;">${App.tx('txt.waehlenSieEinPdfAusDer', "Wählen Sie ein PDF aus der Liste")}<br>${App.tx('txt.umDieVorschauZuSehen', "um die Vorschau zu sehen")}</p>`;
 
             // Listen neu rendern
             this.filterDatevBewegungen();
@@ -21974,7 +21984,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler bei der Verknüpfung:', error);
-            this.showToast('error', 'Fehler', 'Verknüpfung fehlgeschlagen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verknuepfungFehlgeschlagen', "Verknüpfung fehlgeschlagen: ") + error.message);
         }
     },
 
@@ -22016,7 +22026,7 @@ const App = {
             }
 
             if (headerRowIndex === -1) {
-                alert('Keine Header-Zeile mit "Nachname" gefunden. Bitte prüfen Sie das Excel-Format.');
+                alert(App.tx('txt.keineHeaderZeileMitNachnameGefunden', "Keine Header-Zeile mit \"Nachname\" gefunden. Bitte prüfen Sie das Excel-Format."));
                 return;
             }
 
@@ -22029,7 +22039,7 @@ const App = {
             });
 
             if (json.length === 0) {
-                alert('Die Datei enthält keine Daten.');
+                alert(App.tx('txt.dieDateiEnthaeltKeineDaten', "Die Datei enthält keine Daten."));
                 return;
             }
 
@@ -22090,7 +22100,7 @@ const App = {
             const previewData = this.memberImportData.slice(0, 5);
 
             let tableHtml = '<table style="font-size: 0.8rem;"><thead><tr>';
-            tableHtml += '<th>Nachname</th><th>Vorname</th><th>Ort</th><th>E-Mail</th><th>Beitrag</th>';
+            tableHtml += `<th>${App.tx('txt.nachname', "Nachname")}</th><th>${App.tx('txt.vorname', "Vorname")}</th><th>${App.tx('txt.ort', "Ort")}</th><th>E-Mail</th><th>${App.tx('txt.beitrag2', "Beitrag")}</th>`;
             tableHtml += '</tr></thead><tbody>';
 
             previewData.forEach(m => {
@@ -22105,19 +22115,19 @@ const App = {
             tableHtml += '</tbody></table>';
 
             previewDiv.innerHTML = tableHtml;
-            document.getElementById('member-import-count').textContent = `${this.memberImportData.length} Mitglieder erkannt`;
+            document.getElementById('member-import-count').textContent = `${this.memberImportData.length}${App.tx('txt.mitgliederErkannt', " Mitglieder erkannt")}`;
             document.getElementById('member-import-preview').style.display = 'block';
             document.getElementById('member-import-btn').disabled = false;
 
         } catch (error) {
             console.error('Fehler beim Lesen der Datei:', error);
-            alert('Fehler beim Lesen der Datei: ' + error.message);
+            alert(App.tx('txt.fehlerBeimLesenDerDatei', "Fehler beim Lesen der Datei: ") + error.message);
         }
     },
 
     importMembersFromExcel: async function() {
         if (!this.memberImportData || this.memberImportData.length === 0) {
-            alert('Keine Daten zum Importieren');
+            alert(App.tx('txt.keineDatenZumImportieren', "Keine Daten zum Importieren"));
             return;
         }
 
@@ -22126,8 +22136,8 @@ const App = {
 
             document.getElementById('member-import-result').innerHTML = `
                 <div style="padding: 1rem; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 6px; color: #155724;">
-                    <strong>Import erfolgreich!</strong><br>
-                    ${result.count} Mitglieder wurden importiert.
+                    <strong>${App.tx('txt.importErfolgreich', "Import erfolgreich!")}</strong><br>
+                    ${result.count}${App.tx('txt.mitgliederWurdenImportiert', " Mitglieder wurden importiert.")}
                 </div>
             `;
             document.getElementById('member-import-result').style.display = 'block';
@@ -22143,7 +22153,7 @@ const App = {
             console.error('Fehler beim Import:', error);
             document.getElementById('member-import-result').innerHTML = `
                 <div style="padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; color: #721c24;">
-                    <strong>Import fehlgeschlagen!</strong><br>
+                    <strong>${App.tx('txt.importFehlgeschlagen', "Import fehlgeschlagen!")}</strong><br>
                     ${error.message}
                 </div>
             `;
@@ -22212,12 +22222,12 @@ const App = {
     handleFile: function(file) {
         // Validierung
         if (!file.type.includes('pdf')) {
-            alert('Bitte nur PDF-Dateien hochladen.');
+            alert(App.tx('txt.bitteNurPdfDateienHochladen2', "Bitte nur PDF-Dateien hochladen."));
             return;
         }
 
         if (file.size > 10 * 1024 * 1024) { // 10 MB
-            alert('Datei zu groß. Maximale Größe: 10 MB');
+            alert(App.tx('txt.dateiZuGrossMaximaleGroesse10', "Datei zu groß. Maximale Größe: 10 MB"));
             return;
         }
 
@@ -22296,7 +22306,7 @@ const App = {
         const pdfFiles = files.filter(f => f.type === 'application/pdf' || f.name.endsWith('.pdf'));
 
         if (pdfFiles.length === 0) {
-            alert('Bitte nur PDF-Dateien hochladen.');
+            alert(App.tx('txt.bitteNurPdfDateienHochladen2', "Bitte nur PDF-Dateien hochladen."));
             return;
         }
 
@@ -22392,28 +22402,28 @@ const App = {
                     statusText = `${item.parsed.fornitore} • PIva: ${item.parsed.partitaIva} • Nr: ${item.parsed.invoiceNumber}`;
                 } else {
                     // Altes Format
-                    statusText = `Partita IVA: ${item.parsed.partitaIva} • Rechnung: ${item.parsed.invoiceNumber}`;
+                    statusText = `${App.tx('txt.partitaIvaRechnung', "Partita IVA: {0} • Rechnung: ", [item.parsed.partitaIva])}${item.parsed.invoiceNumber}`;
                 }
             } else {
-                statusText = 'Warnung: Dateiname nicht erkannt';
+                statusText = App.tx('txt.warnungDateinameNichtErkannt', "Warnung: Dateiname nicht erkannt");
             }
 
             return `
                 <div class="file-list-item">
                     <div class="file-list-item-info">
-                        <span class="file-list-item-icon" style="cursor: pointer;" onclick="App.previewPendingPdf(${index})" title="PDF öffnen">${Icons.document}</span>
+                        <span class="file-list-item-icon" style="cursor: pointer;" onclick="App.previewPendingPdf(${index})" title="${App.tx('txt.pdfOeffnen', "PDF öffnen")}">${Icons.document}</span>
                         <div class="file-list-item-details">
                             <div class="file-list-item-name">${item.file.name}</div>
                             <div class="file-list-item-meta ${statusClass}">${statusText} • ${sizeKB} KB</div>
                         </div>
                     </div>
-                    <button class="file-list-item-remove" onclick="App.removePendingFile(${index})" title="Entfernen">${Icons.close}</button>
+                    <button class="file-list-item-remove" onclick="App.removePendingFile(${index})" title="${App.tx('txt.entfernen', "Entfernen")}">${Icons.close}</button>
                 </div>
             `;
         }).join('');
 
         if (filteredFiles.length === 0 && filterText) {
-            fileList.innerHTML = '<div style="text-align: center; color: #666; padding: 1rem;">Keine Dateien gefunden</div>';
+            fileList.innerHTML = `<div style="text-align: center; color: #666; padding: 1rem;">${App.tx('txt.keineDateienGefunden', "Keine Dateien gefunden")}</div>`;
         }
     },
 
@@ -22524,21 +22534,21 @@ const App = {
         progress.style.display = 'none';
 
         // Detaillierte Rückmeldung
-        let message = `${uploaded} neu hochgeladen`;
-        if (alreadyExists > 0) message += `, ${alreadyExists} bereits vorhanden`;
-        if (errors > 0) message += `, ${errors} Fehler`;
+        let message = `${uploaded}${App.tx('txt.neuHochgeladen', " neu hochgeladen")}`;
+        if (alreadyExists > 0) message += `${App.tx('txt.bereitsVorhanden', ", {0} bereits vorhanden", [alreadyExists])}`;
+        if (errors > 0) message += `${App.tx('txt.fehler3', ", {0} Fehler", [errors])}`;
 
         this.showToast(
             'success',
-            'Upload abgeschlossen',
+            App.tx('txt.uploadAbgeschlossen', "Upload abgeschlossen"),
             message
         );
 
         // Automatische Verknüpfung mit DATEV-Buchungen
         const linkResult = await this.autoLinkInvoicesAfterImport();
         if (linkResult.linked > 0) {
-            this.showToast('success', 'Verknüpfungen erstellt',
-                `${linkResult.linked} PDFs automatisch mit DATEV verknüpft`);
+            this.showToast('success', App.tx('txt.verknuepfungenErstellt', "Verknüpfungen erstellt"),
+                `${linkResult.linked}${App.tx('txt.pdfsAutomatischMitDatevVerknuepft', " PDFs automatisch mit DATEV verknüpft")}`);
         }
 
         this.cancelMassUpload();
@@ -22611,7 +22621,7 @@ const App = {
         const pdfFiles = files.filter(f => f.type === 'application/pdf' || f.name.endsWith('.pdf'));
 
         if (pdfFiles.length === 0) {
-            alert('Bitte nur PDF-Dateien hochladen.');
+            alert(App.tx('txt.bitteNurPdfDateienHochladen2', "Bitte nur PDF-Dateien hochladen."));
             return;
         }
 
@@ -22649,27 +22659,27 @@ const App = {
 
             let statusText = '';
             if (item.parsed.valid) {
-                statusText = `Partita IVA: ${item.parsed.partitaIva} • Rechnung: ${item.parsed.invoiceNumber}`;
+                statusText = `${App.tx('txt.partitaIvaRechnung', "Partita IVA: {0} • Rechnung: ", [item.parsed.partitaIva])}${item.parsed.invoiceNumber}`;
             } else {
-                statusText = 'Warnung: Dateiname nicht erkannt';
+                statusText = App.tx('txt.warnungDateinameNichtErkannt', "Warnung: Dateiname nicht erkannt");
             }
 
             return `
                 <div class="file-list-item">
                     <div class="file-list-item-info">
-                        <span class="file-list-item-icon" style="cursor: pointer;" onclick="App.previewImportPdf(${index})" title="PDF öffnen">${Icons.document}</span>
+                        <span class="file-list-item-icon" style="cursor: pointer;" onclick="App.previewImportPdf(${index})" title="${App.tx('txt.pdfOeffnen', "PDF öffnen")}">${Icons.document}</span>
                         <div class="file-list-item-details">
                             <div class="file-list-item-name">${item.file.name}</div>
                             <div class="file-list-item-meta ${statusClass}">${statusText} • ${sizeKB} KB</div>
                         </div>
                     </div>
-                    <button class="file-list-item-remove" onclick="App.removeImportPdfFile(${index})" title="Entfernen">${Icons.close}</button>
+                    <button class="file-list-item-remove" onclick="App.removeImportPdfFile(${index})" title="${App.tx('txt.entfernen', "Entfernen")}">${Icons.close}</button>
                 </div>
             `;
         }).join('');
 
         if (filteredFiles.length === 0 && filterText) {
-            fileList.innerHTML = '<div style="text-align: center; color: #666; padding: 1rem;">Keine Dateien gefunden</div>';
+            fileList.innerHTML = `<div style="text-align: center; color: #666; padding: 1rem;">${App.tx('txt.keineDateienGefunden', "Keine Dateien gefunden")}</div>`;
         }
     },
 
@@ -22768,17 +22778,17 @@ const App = {
         btnText.style.display = 'inline';
         progress.style.display = 'none';
 
-        let message = `${uploaded} neu hochgeladen`;
-        if (alreadyExists > 0) message += `, ${alreadyExists} bereits vorhanden`;
-        if (errors > 0) message += `, ${errors} Fehler`;
+        let message = `${uploaded}${App.tx('txt.neuHochgeladen', " neu hochgeladen")}`;
+        if (alreadyExists > 0) message += `${App.tx('txt.bereitsVorhanden', ", {0} bereits vorhanden", [alreadyExists])}`;
+        if (errors > 0) message += `${App.tx('txt.fehler3', ", {0} Fehler", [errors])}`;
 
-        this.showToast('success', 'Upload abgeschlossen', message);
+        this.showToast('success', App.tx('txt.uploadAbgeschlossen', "Upload abgeschlossen"), message);
 
         // Automatische Verknüpfung mit DATEV-Buchungen
         const linkResult = await this.autoLinkInvoicesAfterImport();
         if (linkResult.linked > 0) {
-            this.showToast('success', 'Verknüpfungen erstellt',
-                `${linkResult.linked} PDFs automatisch mit DATEV verknüpft`);
+            this.showToast('success', App.tx('txt.verknuepfungenErstellt', "Verknüpfungen erstellt"),
+                `${linkResult.linked}${App.tx('txt.pdfsAutomatischMitDatevVerknuepft', " PDFs automatisch mit DATEV verknüpft")}`);
         }
 
         this.cancelImportPdfUpload();
@@ -22800,14 +22810,14 @@ const App = {
         // Wenn invoiceId null/undefined, Fehler zeigen
         if (!invoiceId || invoiceId === 'null' || invoiceId === 'undefined') {
             console.error('❌ Keine gültige Invoice-ID!', invoiceId);
-            this.showToast('error', 'Fehler', 'Keine Invoice verknüpft - Status kann nicht geändert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.keineInvoiceVerknuepftStatusKannNicht', "Keine Invoice verknüpft - Status kann nicht geändert werden"));
             return;
         }
 
         try {
             // Berechtigungen prüfen
             if (newStatus === 'bezahlt' && !DataManager.isAdmin()) {
-                this.showToast('error', 'Keine Berechtigung', 'Nur Admins können Rechnungen als bezahlt markieren');
+                this.showToast('error', App.tx('txt.keineBerechtigung', "Keine Berechtigung"), App.tx('txt.nurAdminsKoennenRechnungenAlsBezahlt', "Nur Admins können Rechnungen als bezahlt markieren"));
                 return;
             }
 
@@ -22816,17 +22826,17 @@ const App = {
 
             // Erfolgsmeldung
             const statusLabels = {
-                'kontrolliert': 'Kontrolliert',
-                'bezahlt': 'Bezahlt'
+                'kontrolliert': App.tx('txt.kontrolliert', "Kontrolliert"),
+                'bezahlt': App.tx('txt.bezahlt', "Bezahlt")
             };
-            this.showToast('success', 'Status geändert', `Rechnung als ${statusLabels[newStatus]} markiert`);
+            this.showToast('success', App.tx('txt.statusGeaendert', "Status geändert"), `${App.tx('txt.rechnungAlsMarkiert', "Rechnung als {0} markiert", [statusLabels[newStatus]])}`);
 
             // Tabelle neu laden
             this.filterRechnungen();
 
         } catch (error) {
             console.error('Fehler beim Ändern des Status:', error);
-            this.showToast('error', 'Fehler', 'Status konnte nicht geändert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.statusKonnteNichtGeaendertWerden', "Status konnte nicht geändert werden"));
         }
     },
 
@@ -22855,13 +22865,13 @@ const App = {
         const resultDiv = document.getElementById('datev-import-result');
 
         if (!fileInput.files || fileInput.files.length === 0) {
-            this.showToast('error', 'Fehler', 'Bitte wählen Sie eine Excel-Datei aus');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEineExcelDatei', "Bitte wählen Sie eine Excel-Datei aus"));
             return;
         }
 
         if (resultDiv) resultDiv.style.display = 'none';
         auswahlDiv.style.display = 'block';
-        auswahlDiv.innerHTML = '<div style="color: #666;">Datei wird durchgesehen...</div>';
+        auswahlDiv.innerHTML = `<div style="color: #666;">${App.tx('txt.dateiWirdDurchgesehen', "Datei wird durchgesehen...")}</div>`;
 
         const analyse = await ExcelImportService.analysiereDatevDatei(fileInput.files[0], {
             onProgress: (prozent, text) => {
@@ -22872,7 +22882,7 @@ const App = {
         if (!analyse.success) {
             auswahlDiv.innerHTML = `
                 <div style="padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; color: #721c24;">
-                    <strong>Datei konnte nicht gelesen werden</strong><br>${escapeHtml(analyse.error || '')}
+                    <strong>${App.tx('txt.dateiKonnteNichtGelesenWerden', "Datei konnte nicht gelesen werden")}</strong><br>${escapeHtml(analyse.error || '')}
                 </div>`;
             return;
         }
@@ -22930,16 +22940,15 @@ const App = {
         auswahlDiv.innerHTML = `
             <div style="padding: 0.75rem; background: #f8f9fa; border: 1px solid #ddd; border-radius: 6px;">
                 <div style="margin-bottom: 0.75rem;">
-                    <strong>${analyse.zeilen} Zeilen</strong> in der Datei,
-                    davon <strong>${analyse.neu}</strong> noch nicht in der Datenbank.
+                    <strong>${analyse.zeilen}${App.tx('txt.zeilen', " Zeilen")}</strong> ${App.tx('txt.inDerDateiDavon', "in der Datei,\n                    davon")} <strong>${analyse.neu}</strong> ${App.tx('txt.nochNichtInDerDatenbank', "noch nicht in der Datenbank.")}
                     ${analyse.ungueltig > 0
-                        ? `<span style="color: #b36b00;">${analyse.ungueltig} Zeilen ohne Datum oder Betrag werden nicht importiert.</span>`
+                        ? `<span style="color: #b36b00;">${analyse.ungueltig}${App.tx('txt.zeilenOhneDatumOderBetragWerden', " Zeilen ohne Datum oder Betrag werden nicht importiert.")}</span>`
                         : ''}
                 </div>
 
                 <div style="display: flex; gap: 1rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
                     <div>
-                        <label class="form-label" style="font-size: 0.75rem;">Zeitraum von</label>
+                        <label class="form-label" style="font-size: 0.75rem;">${App.tx('txt.zeitraumVon', "Zeitraum von")}</label>
                         <input type="date" id="datev-zeitraum-von" class="form-control" style="padding: 0.25rem;"
                                value="${escapeAttr(analyse.datumVon || '')}">
                     </div>
@@ -22949,8 +22958,8 @@ const App = {
                                value="${escapeAttr(analyse.datumBis || '')}">
                     </div>
                     <div style="align-self: flex-end;">
-                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(true)">Alle</button>
-                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(false)">Keine</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(true)">${App.tx('txt.alle', "Alle")}</button>
+                        <button class="btn btn-sm btn-outline" onclick="App.datevKontenAlle(false)">${App.tx('txt.keine2', "Keine")}</button>
                     </div>
                 </div>
 
@@ -22958,11 +22967,11 @@ const App = {
                     <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
                         <thead style="position: sticky; top: 0; background: #f8f9fa;">
                             <tr>
-                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">Konto</th>
-                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">Bezeichnung</th>
-                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">Zeilen</th>
-                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">Summe</th>
-                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">davon neu</th>
+                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">${App.tx('txt.konto', "Konto")}</th>
+                                <th style="padding: 6px; text-align: left; border-bottom: 1px solid #ddd;">${App.tx('txt.bezeichnung', "Bezeichnung")}</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">${App.tx('txt.zeilen2', "Zeilen")}</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">${App.tx('txt.summe2', "Summe")}</th>
+                                <th style="padding: 6px; text-align: right; border-bottom: 1px solid #ddd;">${App.tx('txt.davonNeu', "davon neu")}</th>
                             </tr>
                         </thead>
                         <tbody>${zeilen}</tbody>
@@ -22972,7 +22981,7 @@ const App = {
                 <div id="datev-auswahl-summe" style="margin: 0.75rem 0; color: #555;"></div>
 
                 <button class="btn btn-primary" onclick="App.importDatevBookings(true)">
-                    Auswahl importieren
+                    ${App.tx('txt.auswahlImportieren', "Auswahl importieren")}
                 </button>
             </div>`;
 
@@ -22996,10 +23005,10 @@ const App = {
         const neu = konten.reduce((n, k) => n + k.neu, 0);
 
         anzeige.innerHTML = gewaehlt.length === 0
-            ? '<em>Kein Konto ausgewählt.</em>'
-            : `Ausgewählt: <strong>${konten.length} Konten</strong>, `
-              + `${this.formatCurrency(summe)}, davon <strong>${neu}</strong> neue Buchungen. `
-              + `<span style="color: #666;">Der Zeitraum wird zusätzlich angewendet.</span>`;
+            ? `<em>${App.tx('txt.keinKontoAusgewaehlt', "Kein Konto ausgewählt.")}</em>`
+            : `${App.tx('txt.ausgewaehlt2', "Ausgewählt:")} <strong>${konten.length}${App.tx('txt.konten2', " Konten")}</strong>, `
+              + `${this.formatCurrency(summe)}, davon <strong>${neu}</strong> ${App.tx('txt.neueBuchungen', "neue Buchungen.")} `
+              + `<span style="color: #666;">${App.tx('txt.derZeitraumWirdZusaetzlichAngewendet', "Der Zeitraum wird zusätzlich angewendet.")}</span>`;
     },
 
     /** Die angekreuzten Konten. */
@@ -23014,7 +23023,7 @@ const App = {
         const resultDiv = document.getElementById('datev-import-result');
 
         if (!fileInput.files || fileInput.files.length === 0) {
-            this.showToast('error', 'Fehler', 'Bitte wählen Sie eine Excel-Datei aus');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEineExcelDatei', "Bitte wählen Sie eine Excel-Datei aus"));
             return;
         }
 
@@ -23023,8 +23032,8 @@ const App = {
         if (nurAuswahl) {
             const konten = this.datevGewaehlteKonten();
             if (konten.length === 0) {
-                this.showToast('error', 'Kein Konto ausgewählt',
-                    'Bitte mindestens ein Konto ankreuzen oder "Alles importieren" verwenden.');
+                this.showToast('error', App.tx('txt.keinKontoAusgewaehlt2', "Kein Konto ausgewählt"),
+                    App.tx('txt.bitteMindestensEinKontoAnkreuzenOder', "Bitte mindestens ein Konto ankreuzen oder \"Alles importieren\" verwenden."));
                 return;
             }
             auswahl = {
@@ -23034,8 +23043,8 @@ const App = {
             };
 
             if (auswahl.datumVon && auswahl.datumBis && auswahl.datumVon > auswahl.datumBis) {
-                this.showToast('error', 'Zeitraum verdreht',
-                    'Das Datum "von" liegt nach dem Datum "bis".');
+                this.showToast('error', App.tx('txt.zeitraumVerdreht', "Zeitraum verdreht"),
+                    App.tx('txt.dasDatumVonLiegtNachDem', "Das Datum \"von\" liegt nach dem Datum \"bis\"."));
                 return;
             }
         }
@@ -23056,7 +23065,7 @@ const App = {
                 </div>`;
         };
 
-        updateProgress(0, 'Import wird gestartet...');
+        updateProgress(0, App.tx('txt.importWirdGestartet', "Import wird gestartet..."));
 
         try {
             // Jahr wird automatisch aus dem Datum jeder Buchung erkannt
@@ -23076,18 +23085,18 @@ const App = {
                 // daran denkt.
                 let zuordnung = { zugeordnet: 0, projekte: 0 };
                 if (result.imported > 0) {
-                    updateProgress(97, 'Buchungen den internen Projekten zuordnen...');
+                    updateProgress(97, App.tx('txt.buchungenDenInternenProjektenZuordnen', "Buchungen den internen Projekten zuordnen..."));
                     zuordnung = await this.interneProjekteZuordnen();
                 }
 
                 // Basis-Erfolgsmeldung
                 let resultHtml = `
                     <div style="padding: 1rem; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 6px; color: #155724; margin-bottom: 1rem;">
-                        <strong>${Icons.success} Import erfolgreich</strong><br>
+                        <strong>${Icons.success}${App.tx('txt.importErfolgreich2', " Import erfolgreich")}</strong><br>
                         ${result.message}
                         ${zuordnung.zugeordnet > 0
-                            ? `<br>${zuordnung.zugeordnet} Buchungen wurden über die Bilanzkonten `
-                              + `${zuordnung.projekte} internen Projekt(en) zugeordnet.`
+                            ? `<br>${zuordnung.zugeordnet}${App.tx('txt.buchungenWurdenUeberDieBilanzkonten', " Buchungen wurden über die Bilanzkonten")} `
+                              + `${zuordnung.projekte}${App.tx('txt.internenProjektEnZugeordnet', " internen Projekt(en) zugeordnet.")}`
                             : ''}
                     </div>`;
 
@@ -23104,10 +23113,10 @@ const App = {
                     resultHtml += `
                         <div style="margin-top: 1rem;">
                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
-                                <strong>📋 Übersprungene Zeilen: ${result.skippedRows.length}</strong>
+                                <strong>${App.tx('txt.uebersprungeneZeilen', "📋 Übersprungene Zeilen: ")}${result.skippedRows.length}</strong>
                                 <div>
                                     <select id="skipped-filter" onchange="App.filterSkippedRows()" style="padding: 4px 8px; border-radius: 4px; border: 1px solid #ccc;">
-                                        <option value="">Alle Gründe</option>
+                                        <option value="">${App.tx('txt.alleGruende', "Alle Gründe")}</option>
                                         ${Object.keys(byReason).map(r => `<option value="${r}">${r} (${byReason[r].length})</option>`).join('')}
                                     </select>
                                 </div>
@@ -23116,12 +23125,12 @@ const App = {
                                 <table id="skipped-table" style="width: 100%; border-collapse: collapse; font-size: 12px;">
                                     <thead style="position: sticky; top: 0; background: #f8f9fa;">
                                         <tr>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left; cursor: pointer;" onclick="App.sortSkippedRows('rowNumber')">Zeile ↕</th>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left; cursor: pointer;" onclick="App.sortSkippedRows('reason')">Grund ↕</th>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">Konto</th>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">Lieferant</th>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: right;">Betrag</th>
-                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">Datum</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left; cursor: pointer;" onclick="App.sortSkippedRows('rowNumber')">${App.tx('txt.zeile', "Zeile ↕")}</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left; cursor: pointer;" onclick="App.sortSkippedRows('reason')">${App.tx('txt.grund', "Grund ↕")}</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">${App.tx('txt.konto', "Konto")}</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">${App.tx('txt.lieferant3', "Lieferant")}</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: right;">${App.tx('txt.betrag2', "Betrag")}</th>
+                                            <th style="padding: 6px; border-bottom: 1px solid #ddd; text-align: left;">${App.tx('txt.datum', "Datum")}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
@@ -23147,7 +23156,7 @@ const App = {
                 }
 
                 resultDiv.innerHTML = resultHtml;
-                this.showToast('success', 'Import erfolgreich', result.message);
+                this.showToast('success', App.tx('txt.importErfolgreich3', "Import erfolgreich"), result.message);
 
                 // Statistik aktualisieren
                 await this.loadImportStatistics();
@@ -23155,8 +23164,8 @@ const App = {
                 // Automatische Verknüpfung mit hochgeladenen PDFs
                 const linkResult = await this.autoLinkInvoicesAfterImport();
                 if (linkResult.linked > 0) {
-                    this.showToast('success', 'Verknüpfungen erstellt',
-                        `${linkResult.linked} PDFs automatisch verknüpft`);
+                    this.showToast('success', App.tx('txt.verknuepfungenErstellt', "Verknüpfungen erstellt"),
+                        `${linkResult.linked}${App.tx('txt.pdfsAutomatischVerknuepft', " PDFs automatisch verknüpft")}`);
                 }
 
                 // Datev-Buchungen neu laden (wenn auf Rechnungen-View)
@@ -23170,10 +23179,10 @@ const App = {
             console.error('Import-Fehler:', error);
             resultDiv.innerHTML = `
                 <div style="padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; color: #721c24;">
-                    <strong>${Icons.error} Import fehlgeschlagen</strong><br>
+                    <strong>${Icons.error}${App.tx('txt.importFehlgeschlagen2', " Import fehlgeschlagen")}</strong><br>
                     ${error.message}
                 </div>`;
-            this.showToast('error', 'Import fehlgeschlagen', error.message);
+            this.showToast('error', App.tx('txt.importFehlgeschlagen3', "Import fehlgeschlagen"), error.message);
         } finally {
             // Input zurücksetzen
             fileInput.value = '';
@@ -23250,14 +23259,14 @@ const App = {
         const resultDiv = document.getElementById('supplier-import-result');
 
         if (!fileInput.files || fileInput.files.length === 0) {
-            this.showToast('error', 'Fehler', 'Bitte wählen Sie eine Excel-Datei aus');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEineExcelDatei', "Bitte wählen Sie eine Excel-Datei aus"));
             return;
         }
 
         const file = fileInput.files[0];
 
         resultDiv.style.display = 'block';
-        resultDiv.innerHTML = '<div style="color: #666;">⏳ Import läuft...</div>';
+        resultDiv.innerHTML = `<div style="color: #666;">${App.tx('txt.importLaeuft', "⏳ Import läuft...")}</div>`;
 
         try {
             const result = await ExcelImportService.importSuppliers(file);
@@ -23265,10 +23274,10 @@ const App = {
             if (result.success) {
                 resultDiv.innerHTML = `
                     <div style="padding: 1rem; background: #d4edda; border: 1px solid #c3e6cb; border-radius: 6px; color: #155724;">
-                        <strong>${Icons.success} Import erfolgreich</strong><br>
+                        <strong>${Icons.success}${App.tx('txt.importErfolgreich2', " Import erfolgreich")}</strong><br>
                         ${result.message}
                     </div>`;
-                this.showToast('success', 'Import erfolgreich', result.message);
+                this.showToast('success', App.tx('txt.importErfolgreich3', "Import erfolgreich"), result.message);
 
                 // Statistik aktualisieren
                 await this.loadImportStatistics();
@@ -23279,10 +23288,10 @@ const App = {
             console.error('Import-Fehler:', error);
             resultDiv.innerHTML = `
                 <div style="padding: 1rem; background: #f8d7da; border: 1px solid #f5c6cb; border-radius: 6px; color: #721c24;">
-                    <strong>${Icons.error} Import fehlgeschlagen</strong><br>
+                    <strong>${Icons.error}${App.tx('txt.importFehlgeschlagen2', " Import fehlgeschlagen")}</strong><br>
                     ${error.message}
                 </div>`;
-            this.showToast('error', 'Import fehlgeschlagen', error.message);
+            this.showToast('error', App.tx('txt.importFehlgeschlagen3', "Import fehlgeschlagen"), error.message);
         } finally {
             // Input zurücksetzen
             fileInput.value = '';
@@ -23450,7 +23459,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Budgetplanung:', error);
-            this.showToast('error', 'Fehler', 'Budgetplanung konnte nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.budgetplanungKonnteNichtGeladenWerden', "Budgetplanung konnte nicht geladen werden"));
         }
     },
 
@@ -23469,7 +23478,7 @@ const App = {
 
                 // Primär nach konto_nr gruppieren (für DB-Zuordnung)
                 const kontoNr = b.konto_nr || b.konto || '';
-                const kategorie = b.kategorie || 'Sonstige';
+                const kategorie = b.kategorie || App.tx('txt.sonstige', "Sonstige");
                 const key = kontoNr || kategorie;
 
                 const monat = new Date(b.datum).getMonth(); // 0-11
@@ -23577,7 +23586,7 @@ const App = {
 
         if (alleKonten.size === 0) {
             tbody.innerHTML = `<tr><td colspan="18" style="text-align: center; color: #666; padding: 2rem;">
-                Keine Budget-Einträge oder IST-Daten für ${year}. Klicken Sie auf "+ Budget hinzufügen" um zu beginnen.
+                ${App.tx('txt.keineBudgetEintraegeOderIstDaten', "Keine Budget-Einträge oder IST-Daten für {0}. Klicken Sie auf \"+ Budget hinzufügen\" um zu beginnen.", [year])}
             </td></tr>`;
             return;
         }
@@ -23586,8 +23595,8 @@ const App = {
         // Professionelles Farbschema mit guten Kontrasten
         const createMonthlyObj = () => ({ jan: 0, feb: 0, mar: 0, apr: 0, mai: 0, jun: 0, jul: 0, aug: 0, sep: 0, okt: 0, nov: 0, dez: 0 });
         const dbGruppen = {
-            'UMSATZ': { label: '1. UMSÄTZE', sortOrder: 1, color: '#d4edda', borderColor: '#28a745', textColor: '#155724', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
-            'DB1_KOSTEN': { label: '2. DIREKTE KOSTEN (DB1)', sortOrder: 2, color: '#fff3cd', borderColor: '#ffc107', textColor: '#856404', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
+            'UMSATZ': { label: App.tx('txt.t1Umsaetze', "1. UMSÄTZE"), sortOrder: 1, color: '#d4edda', borderColor: '#28a745', textColor: '#155724', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
+            'DB1_KOSTEN': { label: App.tx('txt.t2DirekteKostenDb1', "2. DIREKTE KOSTEN (DB1)"), sortOrder: 2, color: '#fff3cd', borderColor: '#ffc107', textColor: '#856404', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
             'DB2_KOSTEN': { label: '3. STRUKTURKOSTEN (DB2)', sortOrder: 3, color: '#cce5ff', borderColor: '#007bff', textColor: '#004085', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
             'DB3_KOSTEN': { label: '4. FIXKOSTEN (DB3)', sortOrder: 4, color: '#f8d7da', borderColor: '#dc3545', textColor: '#721c24', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() },
             'SONSTIGE': { label: '5. SONSTIGE', sortOrder: 5, color: '#e2e3e5', borderColor: '#6c757d', textColor: '#383d41', konten: [], budgetSum: 0, istSum: 0, budgetYtd: 0, istYtd: 0, budgetMonthly: createMonthlyObj(), istMonthly: createMonthlyObj() }
@@ -23677,7 +23686,7 @@ const App = {
                     <span id="budget-expand-${gruppenId}" style="display: inline-block; width: 22px; text-align: center; font-size: 1rem; font-weight: bold; background: ${gruppe.borderColor}; color: white; border-radius: 4px; margin-right: 8px; line-height: 22px; height: 22px;">+</span>
                     ${gruppe.label}
                 </td>
-                <td style="font-size: 0.7rem; color: ${gruppe.textColor}; opacity: 0.7; font-weight: 500;">(${gruppe.konten.length} Konten)</td>
+                <td style="font-size: 0.7rem; color: ${gruppe.textColor}; opacity: 0.7; font-weight: 500;">${App.tx('txt.konten3', "({0} Konten)", [gruppe.konten.length])}</td>
                 <td style="text-align: right; font-weight: 700; color: ${gruppe.textColor}; background: rgba(255,255,255,0.5); padding: 14px 10px;">${this.formatNumber(gruppe.budgetYtd)}</td>
                 ${months.map(m => `<td style="text-align: right; font-size: 0.8rem; color: ${gruppe.textColor}; font-weight: 500; padding: 14px 6px;">${this.formatNumber(gruppe.budgetMonthly[m])}</td>`).join('')}
                 <td style="text-align: right; font-weight: 800; color: ${gruppe.textColor}; font-size: 0.95rem; background: rgba(255,255,255,0.4); padding: 14px 10px;">${this.formatNumber(gruppe.budgetSum)}</td>
@@ -23717,10 +23726,10 @@ const App = {
                                value="${data.budgetTotal || ''}"
                                placeholder="0"
                                onchange="App.quickSaveBudget('${keyEscaped}', '${descEscaped}', ${year}, this.value, '${data.id || ''}')"
-                               title="Jahresbudget eingeben - wird gleichmäßig auf 12 Monate verteilt">
+                               title="${App.tx('txt.jahresbudgetEingebenWirdGleichmaessigAuf', "Jahresbudget eingeben - wird gleichmäßig auf 12 Monate verteilt")}">
                     </td>
                     <td><input type="text" class="form-control" style="font-size: 0.7rem; padding: 2px 4px; width: 80px;" placeholder="..." value="${note}" onchange="App.saveBudgetKontoNote('${keyEscaped}', ${year}, this.value)"></td>
-                    <td>${data.hasBudget ? `<button class="btn btn-sm btn-outline" onclick="App.editBudgetEntry('${data.id}')" title="Details bearbeiten">${Icons.edit}</button>` : ''}</td>
+                    <td>${data.hasBudget ? `<button class="btn btn-sm btn-outline" onclick="App.editBudgetEntry('${data.id}')" title="${App.tx('txt.detailsBearbeiten', "Details bearbeiten")}">${Icons.edit}</button>` : ''}</td>
                 </tr>
                 <tr class="gruppe-detail-row" style="display: none; font-size: 0.75rem; color: #666; border-bottom: 1px solid #dee2e6;">
                     <td></td>
@@ -23843,7 +23852,7 @@ const App = {
             console.log('Konto-Notiz gespeichert:', kontoNr, year);
         } catch (error) {
             console.error('Fehler beim Speichern der Konto-Notiz:', error);
-            this.showToast('error', 'Fehler', 'Notiz konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.notizKonnteNichtGespeichertWerden', "Notiz konnte nicht gespeichert werden"));
         }
     },
 
@@ -23868,14 +23877,14 @@ const App = {
                 id: existingId || undefined
             });
 
-            this.showToast('success', 'Gespeichert', `Budget für ${kontoNr} gespeichert`);
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), `${App.tx('txt.budgetFuerGespeichert', "Budget für {0} gespeichert", [kontoNr])}`);
 
             // Tabelle neu laden um Änderungen anzuzeigen
             await this.loadBudgetplanung();
 
         } catch (error) {
             console.error('Fehler beim Speichern des Budgets:', error);
-            this.showToast('error', 'Fehler', 'Budget konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.budgetKonnteNichtGespeichertWerden', "Budget konnte nicht gespeichert werden"));
         }
     },
 
@@ -23918,7 +23927,7 @@ const App = {
                 }
             });
 
-            tbody.innerHTML = html || '<tr><td colspan="7" style="text-align: center; color: #666;">Keine Projekte mit Budget gefunden</td></tr>';
+            tbody.innerHTML = html || `<tr><td colspan="7" style="text-align: center; color: #666;">${App.tx('txt.keineProjekteMitBudgetGefunden', "Keine Projekte mit Budget gefunden")}</td></tr>`;
 
             // Footer aktualisieren
             document.getElementById('budget-projekte-total-budget').textContent = this.formatCurrency(totalBudget);
@@ -23927,7 +23936,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Rendern der Projekt-Budgets:', error);
-            tbody.innerHTML = '<tr><td colspan="7" style="color: red;">Fehler beim Laden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="color: red;">${App.tx('txt.fehlerBeimLaden', "Fehler beim Laden")}</td></tr>`;
         }
     },
 
@@ -23965,7 +23974,7 @@ const App = {
         // Projekte-Dropdown füllen
         const projektSelect = document.getElementById('budget-entry-projekt');
         const projects = await DataManager.getProjects();
-        projektSelect.innerHTML = '<option value="">-- Kein Projekt --</option>' +
+        projektSelect.innerHTML = `<option value="">${App.tx('txt.keinProjekt', "-- Kein Projekt --")}</option>` +
             projects.map(p => `<option value="${p.id}">${p.name}</option>`).join('');
 
         // Event-Listener für automatische Summenberechnung bei Monats-Änderungen
@@ -23974,7 +23983,7 @@ const App = {
         });
 
         if (entryId) {
-            title.textContent = 'Budget-Eintrag bearbeiten';
+            title.textContent = App.tx('txt.budgetEintragBearbeiten', "Budget-Eintrag bearbeiten");
             const entry = await DataManager.getBudgetEntryById(entryId);
             if (entry) {
                 document.getElementById('budget-entry-id').value = entry.id;
@@ -23993,7 +24002,7 @@ const App = {
                 document.getElementById('budget-entry-jahres-total').value = monthSum.toFixed(2);
             }
         } else {
-            title.textContent = 'Neuer Budget-Eintrag';
+            title.textContent = App.tx('txt.neuerBudgetEintrag', "Neuer Budget-Eintrag");
         }
 
         modal.classList.add('active');
@@ -24039,9 +24048,9 @@ const App = {
             const isPositive = deviation > 0;
             deviationEl.innerHTML = `
                 <strong style="color: ${isPositive ? '#e65100' : '#2e7d32'};">
-                    Abweichung: ${isPositive ? '+' : ''}${this.formatCurrency(deviation)}
+                    ${App.tx('txt.abweichung', "Abweichung:")} ${isPositive ? '+' : ''}${this.formatCurrency(deviation)}
                 </strong>
-                <br><small style="color: #666;">Plan: ${this.formatCurrency(jahresTotal)} | Monate: ${this.formatCurrency(monthsSum)}</small>
+                <br><small style="color: #666;">${App.tx('txt.planMonate', "Plan: {0} | Monate: ", [this.formatCurrency(jahresTotal)])}${this.formatCurrency(monthsSum)}</small>
             `;
             deviationEl.style.display = 'block';
             deviationEl.style.background = isPositive ? '#fff3e0' : '#e8f5e9';
@@ -24079,16 +24088,16 @@ const App = {
         try {
             if (entryId) {
                 await DataManager.updateBudgetEntry(entryId, entryData);
-                this.showToast('success', 'Gespeichert', 'Budget-Eintrag wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.budgetEintragWurdeAktualisiert', "Budget-Eintrag wurde aktualisiert"));
             } else {
                 await DataManager.addBudgetEntry(entryData);
-                this.showToast('success', 'Erstellt', 'Budget-Eintrag wurde erstellt');
+                this.showToast('success', App.tx('txt.erstellt', "Erstellt"), App.tx('txt.budgetEintragWurdeErstellt', "Budget-Eintrag wurde erstellt"));
             }
             this.closeBudgetEntryModal();
             await this.loadBudgetplanung();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('error', 'Fehler', 'Budget-Eintrag konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.budgetEintragKonnteNichtGespeichertWerde', "Budget-Eintrag konnte nicht gespeichert werden"));
         }
     },
 
@@ -24097,15 +24106,15 @@ const App = {
     },
 
     deleteBudgetEntry: async function(entryId) {
-        if (!confirm('Möchten Sie diesen Budget-Eintrag wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDiesenBudgetEintragWirklich', "Möchten Sie diesen Budget-Eintrag wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteBudgetEntry(entryId);
-            this.showToast('success', 'Gelöscht', 'Budget-Eintrag wurde gelöscht');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.budgetEintragWurdeGeloescht', "Budget-Eintrag wurde gelöscht"));
             await this.loadBudgetplanung();
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('error', 'Fehler', 'Budget-Eintrag konnte nicht gelöscht werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.budgetEintragKonnteNichtGeloeschtWerden', "Budget-Eintrag konnte nicht gelöscht werden"));
         }
     },
 
@@ -24115,16 +24124,16 @@ const App = {
 
         try {
             await DataManager.saveBudgetNotes(year, notes);
-            this.showToast('success', 'Gespeichert', 'Notizen wurden gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.notizenWurdenGespeichert', "Notizen wurden gespeichert"));
         } catch (error) {
             console.error('Fehler beim Speichern der Notizen:', error);
-            this.showToast('error', 'Fehler', 'Notizen konnten nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.notizenKonntenNichtGespeichertWerden', "Notizen konnten nicht gespeichert werden"));
         }
     },
 
     exportBudgetCSV: function() {
         // TODO: CSV-Export implementieren
-        this.showToast('info', 'Info', 'CSV-Export wird noch implementiert');
+        this.showToast('info', 'Info', App.tx('txt.csvExportWirdNochImplementiert', "CSV-Export wird noch implementiert"));
     },
 
     formatNumber: function(value) {
@@ -24145,7 +24154,7 @@ const App = {
             this.renderWorkspacesList();
         } catch (error) {
             console.error('Fehler beim Laden der Workspaces:', error);
-            this.showToast('error', 'Fehler', 'Workspaces konnten nicht geladen werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.workspacesKonntenNichtGeladenWerden', "Workspaces konnten nicht geladen werden"));
         }
     },
 
@@ -24156,23 +24165,23 @@ const App = {
         if (this.workspacesData.length === 0) {
             container.innerHTML = `
                 <div style="padding: 2rem; text-align: center; color: #666;">
-                    <p>Noch keine Workspaces vorhanden.</p>
-                    <p style="font-size: 0.875rem;">Erstellen Sie einen Workspace, um Benutzerberechtigungen zu verwalten.</p>
+                    <p>${App.tx('txt.nochKeineWorkspacesVorhanden', "Noch keine Workspaces vorhanden.")}</p>
+                    <p style="font-size: 0.875rem;">${App.tx('txt.erstellenSieEinenWorkspaceUmBenutzerbere', "Erstellen Sie einen Workspace, um Benutzerberechtigungen zu verwalten.")}</p>
                 </div>
             `;
             return;
         }
 
         const accessLabels = {
-            access_dashboard: 'Dashboard',
-            access_projekte: 'Projekte',
-            access_rechnungen: 'Rechnungen',
-            access_bewegungen: 'Bewegungen',
-            access_lieferanten: 'Lieferanten',
-            access_mitglieder: 'Mitglieder',
-            access_einnahmen: 'Einnahmen',
-            access_konfiguration: 'Konfiguration',
-            access_zeiterfassung: 'Zeiterfassung'
+            access_dashboard: App.tx('txt.dashboard', "Dashboard"),
+            access_projekte: App.tx('txt.projekte', "Projekte"),
+            access_rechnungen: App.tx('txt.rechnungen', "Rechnungen"),
+            access_bewegungen: App.tx('txt.bewegungen2', "Bewegungen"),
+            access_lieferanten: App.tx('txt.lieferanten', "Lieferanten"),
+            access_mitglieder: App.tx('txt.mitglieder', "Mitglieder"),
+            access_einnahmen: App.tx('txt.einnahmen', "Einnahmen"),
+            access_konfiguration: App.tx('txt.konfiguration', "Konfiguration"),
+            access_zeiterfassung: App.tx('txt.zeiterfassung', "Zeiterfassung")
         };
 
         container.innerHTML = this.workspacesData.map(ws => {
@@ -24180,7 +24189,7 @@ const App = {
                 .filter(([key]) => ws[key])
                 .map(([, label]) => label);
 
-            const accessText = accessList.length > 0 ? accessList.join(', ') : 'Kein Zugriff';
+            const accessText = accessList.length > 0 ? accessList.join(', ') : App.tx('txt.keinZugriff', "Kein Zugriff");
 
             // Audit-Info für Geändert-Anzeige
             const auditInfo = formatAuditInfo(ws.created_by, ws.created_at, ws.updated_by, ws.updated_at);
@@ -24196,23 +24205,23 @@ const App = {
                         </div>
                         ${ws.description ? `<div style="font-size: 0.875rem; color: #666; margin-bottom: 0.25rem;">${escapeHtml(ws.description)}</div>` : ''}
                         <div style="font-size: 0.75rem; color: #888;">
-                            Zugriff: ${accessText}
-                            ${ws.rechnungen_nur_zugewiesene ? ' | Nur zugewiesene Rechnungen' : ''}
+                            ${App.tx('txt.zugriff', "Zugriff: ")}${accessText}
+                            ${ws.rechnungen_nur_zugewiesene ? App.tx('txt.nurZugewieseneRechnungen', " | Nur zugewiesene Rechnungen") : ''}
                             ${ws.projekt_budget_aendern ? ' | ' + escapeHtml(this.plText('modals.workspaceBudgetRight', 'Projektbudget ändern')) : ''}
                         </div>
                         <div style="font-size: 0.7rem; color: #aaa; margin-top: 0.25rem;">
-                            Geändert: ${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
+                            ${App.tx('txt.geaendert', "Geändert: ")}${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
                         </div>
                     </div>
                     <div style="display: flex; gap: 0.5rem;">
-                        <button class="btn btn-sm btn-outline" onclick="App.showWorkspaceUsersModal('${ws.id}')" title="Benutzer verwalten">
-                            Benutzer
+                        <button class="btn btn-sm btn-outline" onclick="App.showWorkspaceUsersModal('${ws.id}')" title="${App.tx('txt.benutzerVerwalten', "Benutzer verwalten")}">
+                            ${App.tx('txt.benutzer', "Benutzer")}
                         </button>
-                        <button class="btn btn-sm btn-outline" onclick="App.editWorkspace('${ws.id}')" title="Bearbeiten">
-                            Bearbeiten
+                        <button class="btn btn-sm btn-outline" onclick="App.editWorkspace('${ws.id}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            ${App.tx('txt.bearbeiten', "Bearbeiten")}
                         </button>
-                        <button class="btn btn-sm btn-outline" onclick="App.deleteWorkspace('${ws.id}')" title="Löschen" style="color: #dc3545;">
-                            Löschen
+                        <button class="btn btn-sm btn-outline" onclick="App.deleteWorkspace('${ws.id}')" title="${App.tx('txt.loeschen', "Löschen")}" style="color: #dc3545;">
+                            ${App.tx('txt.loeschen', "Löschen")}
                         </button>
                     </div>
                 </div>
@@ -24262,7 +24271,7 @@ const App = {
         });
 
         if (workspaceId) {
-            title.textContent = 'Workspace bearbeiten';
+            title.textContent = App.tx('txt.workspaceBearbeiten', "Workspace bearbeiten");
             const ws = this.workspacesData.find(w => w.id === workspaceId);
             if (ws) {
                 document.getElementById('workspace-id').value = ws.id;
@@ -24285,7 +24294,7 @@ const App = {
                 });
             }
         } else {
-            title.textContent = 'Neuer Workspace';
+            title.textContent = App.tx('txt.neuerWorkspace', "Neuer Workspace");
         }
 
         modal.classList.add('active');
@@ -24333,17 +24342,17 @@ const App = {
         try {
             if (workspaceId) {
                 await DataManager.updateWorkspace(workspaceId, workspaceData);
-                this.showToast('success', 'Gespeichert', 'Workspace wurde aktualisiert');
+                this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.workspaceWurdeAktualisiert', "Workspace wurde aktualisiert"));
             } else {
                 await DataManager.addWorkspace(workspaceData);
-                this.showToast('success', 'Erstellt', 'Workspace wurde erstellt');
+                this.showToast('success', App.tx('txt.erstellt', "Erstellt"), App.tx('txt.workspaceWurdeErstellt', "Workspace wurde erstellt"));
             }
 
             this.hideModal('workspace-form-modal');
             await this.loadWorkspaces();
         } catch (error) {
             console.error('Fehler beim Speichern des Workspace:', error);
-            this.showToast('error', 'Fehler', 'Workspace konnte nicht gespeichert werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.workspaceKonnteNichtGespeichertWerden', "Workspace konnte nicht gespeichert werden"));
         }
     },
 
@@ -24351,17 +24360,17 @@ const App = {
         const ws = this.workspacesData.find(w => w.id === workspaceId);
         if (!ws) return;
 
-        if (!confirm(`Möchten Sie den Workspace "${ws.name}" wirklich löschen?\n\nAlle Benutzer werden aus diesem Workspace entfernt.`)) {
+        if (!confirm(`${App.tx('txt.moechtenSieDenWorkspaceWirklichLoeschen', "Möchten Sie den Workspace \"{0}\" wirklich löschen?\n\nAlle Benutzer werden aus diesem Workspace entfernt.", [ws.name])}`)) {
             return;
         }
 
         try {
             await DataManager.deleteWorkspace(workspaceId);
-            this.showToast('success', 'Gelöscht', 'Workspace wurde gelöscht');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.workspaceWurdeGeloescht', "Workspace wurde gelöscht"));
             await this.loadWorkspaces();
         } catch (error) {
             console.error('Fehler beim Löschen des Workspace:', error);
-            this.showToast('error', 'Fehler', 'Workspace konnte nicht gelöscht werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.workspaceKonnteNichtGeloeschtWerden', "Workspace konnte nicht gelöscht werden"));
         }
     },
 
@@ -24369,7 +24378,7 @@ const App = {
         this.currentWorkspaceId = workspaceId;
         const ws = this.workspacesData.find(w => w.id === workspaceId);
 
-        document.getElementById('workspace-users-title').textContent = `Benutzer in "${ws?.name || 'Workspace'}"`;
+        document.getElementById('workspace-users-title').textContent = `${App.tx('txt.benutzerIn', "Benutzer in \"")}${ws?.name || 'Workspace'}"`;
         document.getElementById('workspace-add-user-email').value = '';
 
         // User-Liste laden
@@ -24387,7 +24396,7 @@ const App = {
             if (userWorkspaces.length === 0) {
                 container.innerHTML = `
                     <div style="padding: 1rem; text-align: center; color: #666; background: #f9f9f9; border-radius: 4px;">
-                        Keine Benutzer zugewiesen
+                        ${App.tx('txt.keineBenutzerZugewiesen', "Keine Benutzer zugewiesen")}
                     </div>
                 `;
                 return;
@@ -24408,14 +24417,14 @@ const App = {
                             ${uw.is_admin ? '<span style="font-size: 0.75rem; color: #007bff;">Workspace-Admin</span>' : ''}
                         </div>
                         <button class="btn btn-sm btn-outline" onclick="App.removeUserFromWorkspace('${uw.user_id}', '${workspaceId}')" style="color: #dc3545;">
-                            Entfernen
+                            ${App.tx('txt.entfernen', "Entfernen")}
                         </button>
                     </div>
                 `;
             }).join('');
         } catch (error) {
             console.error('Fehler beim Laden der Workspace-User:', error);
-            container.innerHTML = '<div style="color: red; padding: 1rem;">Fehler beim Laden</div>';
+            container.innerHTML = `<div style="color: red; padding: 1rem;">${App.tx('txt.fehlerBeimLaden', "Fehler beim Laden")}</div>`;
         }
     },
 
@@ -24424,12 +24433,12 @@ const App = {
         const email = emailInput.value.trim();
 
         if (!email) {
-            this.showToast('warning', 'Hinweis', 'Bitte geben Sie eine E-Mail-Adresse ein');
+            this.showToast('warning', App.tx('txt.hinweis', "Hinweis"), App.tx('txt.bitteGebenSieEineEMail', "Bitte geben Sie eine E-Mail-Adresse ein"));
             return;
         }
 
         if (!this.currentWorkspaceId) {
-            this.showToast('error', 'Fehler', 'Kein Workspace ausgewählt');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.keinWorkspaceAusgewaehlt', "Kein Workspace ausgewählt"));
             return;
         }
 
@@ -24439,36 +24448,36 @@ const App = {
             const user = users.find(u => u.email?.toLowerCase() === email.toLowerCase());
 
             if (!user) {
-                this.showToast('error', 'Nicht gefunden', 'Benutzer mit dieser E-Mail wurde nicht gefunden. Der Benutzer muss sich zuerst anmelden.');
+                this.showToast('error', App.tx('txt.nichtGefunden', "Nicht gefunden"), App.tx('txt.benutzerMitDieserEMailWurde', "Benutzer mit dieser E-Mail wurde nicht gefunden. Der Benutzer muss sich zuerst anmelden."));
                 return;
             }
 
             await DataManager.addUserToWorkspace(user.id, this.currentWorkspaceId, false);
-            this.showToast('success', 'Hinzugefügt', `${email} wurde zum Workspace hinzugefügt`);
+            this.showToast('success', App.tx('txt.hinzugefuegt', "Hinzugefügt"), `${email}${App.tx('txt.wurdeZumWorkspaceHinzugefuegt', " wurde zum Workspace hinzugefügt")}`);
             emailInput.value = '';
             await this.loadWorkspaceUsers(this.currentWorkspaceId);
         } catch (error) {
             console.error('Fehler beim Hinzufügen des Users:', error);
             if (error.message?.includes('duplicate') || error.code === '23505') {
-                this.showToast('warning', 'Bereits vorhanden', 'Dieser Benutzer ist bereits im Workspace');
+                this.showToast('warning', App.tx('txt.bereitsVorhanden2', "Bereits vorhanden"), App.tx('txt.dieserBenutzerIstBereitsImWorkspace', "Dieser Benutzer ist bereits im Workspace"));
             } else {
-                this.showToast('error', 'Fehler', 'Benutzer konnte nicht hinzugefügt werden');
+                this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.benutzerKonnteNichtHinzugefuegtWerden', "Benutzer konnte nicht hinzugefügt werden"));
             }
         }
     },
 
     removeUserFromWorkspace: async function(userId, workspaceId) {
-        if (!confirm('Möchten Sie diesen Benutzer wirklich aus dem Workspace entfernen?')) {
+        if (!confirm(App.tx('txt.moechtenSieDiesenBenutzerWirklichAus', "Möchten Sie diesen Benutzer wirklich aus dem Workspace entfernen?"))) {
             return;
         }
 
         try {
             await DataManager.removeUserFromWorkspace(userId, workspaceId);
-            this.showToast('success', 'Entfernt', 'Benutzer wurde aus dem Workspace entfernt');
+            this.showToast('success', App.tx('txt.entfernt', "Entfernt"), App.tx('txt.benutzerWurdeAusDemWorkspaceEntfernt', "Benutzer wurde aus dem Workspace entfernt"));
             await this.loadWorkspaceUsers(workspaceId);
         } catch (error) {
             console.error('Fehler beim Entfernen des Users:', error);
-            this.showToast('error', 'Fehler', 'Benutzer konnte nicht entfernt werden');
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.benutzerKonnteNichtEntferntWerden', "Benutzer konnte nicht entfernt werden"));
         }
     },
 
@@ -24487,6 +24496,20 @@ const App = {
     },
 
     showToast: function(type, title, message) {
+        // Viele Aufrufe uebergeben den Typ zuletzt, z.B. showToast('Gespeichert', 'success')
+        // oder showToast('Fehler', 'Text', 'error'). Dann wird umsortiert, damit Typ,
+        // Titel und Meldung stimmen und nicht "success" als Titel erscheint.
+        const TOAST_TYPEN = ['success', 'error', 'warning', 'info'];
+        if (!TOAST_TYPEN.includes(type)) {
+            const args = [type, title, message];
+            const stelle = args.findIndex(a => TOAST_TYPEN.includes(a));
+            if (stelle > 0) {
+                const rest = args.filter((a, i) => i !== stelle && a !== undefined);
+                type = args[stelle];
+                title = rest[0];
+                message = rest[1];
+            }
+        }
         const container = document.getElementById('toast-container');
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
@@ -24640,13 +24663,13 @@ const App = {
     loadShopKommission: async function() {
         const tabelle = document.getElementById('kom-tabelle');
         if (!tabelle) return;
-        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #666;">${App.tx('txt.ladeListe', "Lade Liste...")}</td></tr></tbody>`;
         document.getElementById('kom-neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
         try {
             this.komDaten = await ApiClient.getShopKommission();
         } catch (error) {
             console.error('Fehler beim Laden der Kommission-Liste:', error);
-            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">${App.tx('txt.listeKonnteNichtGeladenWerden', "Liste konnte nicht geladen werden ({0}).", [escapeHtml(error.message)])}</td></tr></tbody>`;
             return;
         }
         this.renderShopKommission();
@@ -24723,22 +24746,22 @@ const App = {
         }
 
         const imBlatt = this.komDaten.filter(z => z.blatt === this.komBlatt).sort((a, b) => a.position - b.position);
-        this.shopFuelleFilter('kom-filter-kuenstler', imBlatt.map(z => z.kuenstler_gruppe), 'Alle Kunsthandwerker*innen');
-        this.shopFuelleFilter('kom-filter-abrechnung', imBlatt.map(z => z.abrechnung), 'Alle Abrechnungen',
+        this.shopFuelleFilter('kom-filter-kuenstler', imBlatt.map(z => z.kuenstler_gruppe), App.tx('txt.alleKunsthandwerkerInnen', "Alle Kunsthandwerker*innen"));
+        this.shopFuelleFilter('kom-filter-abrechnung', imBlatt.map(z => z.abrechnung), App.tx('txt.alleAbrechnungen', "Alle Abrechnungen"),
             (w) => this.komAbrechnungText(w));
 
         const zeilen = imBlatt.filter(this.komFilter());
 
         const SPALTEN = [
-            { titel: 'Objekt' },
-            { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von geliefert (G = E − F)' },
-            { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte F)' },
-            { titel: 'Einkauf/St.', klasse: 'zahl', hinweis: 'Künstlerpreis pro Stück (Spalte H)' },
-            { titel: 'Totale Künstler', klasse: 'zahl', hinweis: 'Einkauf: Künstlerpreis × verkaufte Stück (J = H × F)' },
-            { titel: 'Verkaufspreis', klasse: 'zahl', hinweis: 'vereinbart (M), sonst berechnet (L)' },
-            { titel: 'Totale VK', klasse: 'zahl', hinweis: 'Verkaufspreis × verkaufte Stück (N)' },
-            { titel: 'Abrechnung' },
-            { titel: 'Fotos' }
+            { titel: App.tx('txt.objekt', "Objekt") },
+            { titel: App.tx('txt.bestand', "Bestand"), klasse: 'zahl', hinweis: App.tx('txt.imDepotVonGeliefertGE', "im Depot von geliefert (G = E − F)") },
+            { titel: App.tx('txt.verkauft', "Verkauft"), klasse: 'zahl', hinweis: App.tx('txt.verkaufteStueckSpalteF', "verkaufte Stück (Spalte F)") },
+            { titel: App.tx('txt.einkaufSt', "Einkauf/St."), klasse: 'zahl', hinweis: App.tx('txt.kuenstlerpreisProStueckSpalteH', "Künstlerpreis pro Stück (Spalte H)") },
+            { titel: App.tx('txt.totaleKuenstler', "Totale Künstler"), klasse: 'zahl', hinweis: App.tx('txt.einkaufKuenstlerpreisVerkaufteStueckJH', "Einkauf: Künstlerpreis × verkaufte Stück (J = H × F)") },
+            { titel: App.tx('txt.verkaufspreis', "Verkaufspreis"), klasse: 'zahl', hinweis: App.tx('txt.vereinbartMSonstBerechnetL', "vereinbart (M), sonst berechnet (L)") },
+            { titel: App.tx('txt.totaleVk', "Totale VK"), klasse: 'zahl', hinweis: App.tx('txt.verkaufspreisVerkaufteStueckN', "Verkaufspreis × verkaufte Stück (N)") },
+            { titel: App.tx('txt.abrechnung', "Abrechnung") },
+            { titel: App.tx('txt.fotos', "Fotos") }
         ];
 
         let html = '<thead><tr>' + SPALTEN.map(sp =>
@@ -24746,14 +24769,14 @@ const App = {
         ).join('') + '</tr></thead><tbody>';
 
         if (!zeilen.length) {
-            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? App.tx('txt.keineTrefferFuerDenFilter', "Keine Treffer für den Filter.") : App.tx('txt.nochKeineEintraege', "Noch keine Einträge.")}</td></tr>`;
         }
 
         // Nach Kunsthandwerker*in gruppieren, Reihenfolge wie in der Liste
         const gruppen = [];
         const nachName = new Map();
         zeilen.forEach(z => {
-            const name = z.kuenstler_gruppe || '(ohne Namen)';
+            const name = z.kuenstler_gruppe || App.tx('txt.ohneNamen', "(ohne Namen)");
             if (!nachName.has(name)) { nachName.set(name, { name, zeilen: [] }); gruppen.push(nachName.get(name)); }
             nachName.get(name).zeilen.push(z);
         });
@@ -24767,7 +24790,7 @@ const App = {
             const gVerkauft = gWerte.reduce((sum, b) => sum + (b.N || 0), 0);
             html += `<tr class="shop-gruppe"><td colspan="${SPALTEN.length}">
                 <span class="shop-gruppe-name">${escapeHtml(gruppe.name)}</span>
-                <span class="shop-leise">${gruppe.zeilen.length} ${gruppe.zeilen.length === 1 ? 'Objekt' : 'Objekte'}${gVerkauftStk ? ` · verkauft ${S.format(gVerkauftStk, 'allgemein')} Stk. für ${S.format(gVerkauft, 'eur2')}` : ''}${totaleKuenstler ? ` · Totale Künstler ${S.format(totaleKuenstler, 'eur2')}` : ''}</span>
+                <span class="shop-leise">${gruppe.zeilen.length} ${gruppe.zeilen.length === 1 ? App.tx('txt.objekt', "Objekt") : App.tx('txt.objekte', "Objekte")}${gVerkauftStk ? ` · verkauft ${S.format(gVerkauftStk, 'allgemein')} ${App.tx('txt.stkFuer', "Stk. für")} ${S.format(gVerkauft, 'eur2')}` : ''}${totaleKuenstler ? ` ${App.tx('txt.totaleKuenstler2', "· Totale Künstler")} ${S.format(totaleKuenstler, 'eur2')}` : ''}</span>
             </td></tr>`;
 
             gruppe.zeilen.forEach(z => {
@@ -24778,7 +24801,7 @@ const App = {
                 const bilder = fotos.slice(0, 3).map((f, i) =>
                     `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">`).join('')
                     + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3)">+${fotos.length - 3}</span>` : '')
-                    + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto</button>` : '');
+                    + (kannSchreiben ? `<button class="kom-foto-neu" title="${App.tx('txt.fotoAufnehmenOderHinzufuegen', "Foto aufnehmen oder hinzufügen")}" onclick="App.waehleKommissionFoto('${z.id}')">${App.tx('txt.foto', "+ Foto")}</button>` : '');
 
                 const depot = S.format(b.G, 'allgemein');
                 const bestand = b.E ? `<strong>${depot}</strong> <span class="shop-leise">von ${S.format(b.E, 'allgemein')}</span>` : depot;
@@ -24791,8 +24814,8 @@ const App = {
                 const zusatz = [z.beschreibung, z.info].filter(Boolean).join(' · ');
 
                 html += `<tr data-id="${z.id}">
-                    <td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf, Verschieben">
-                        <span class="shop-objekt">${escapeHtml(z.objekt || 'ohne Namen')}</span>
+                    <td class="shop-haupt" title="${App.tx('txt.klickAlleFelderFotosVerkaufVerschieben', "Klick: alle Felder, Fotos, Verkauf, Verschieben")}">
+                        <span class="shop-objekt">${escapeHtml(z.objekt || App.tx('txt.ohneNamen2', "ohne Namen"))}</span>
                         ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
                     </td>
                     <td class="zahl">${bestand}</td>
@@ -24814,7 +24837,7 @@ const App = {
         const info = document.getElementById('kom-zaehler');
         if (info) {
             const f = (v, art) => S.format(v, art);
-            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen · ${gruppen.length} Kunsthandwerker*innen · Depot <strong>${f(summen.G, 'allgemein')}</strong> Stk. · verkauft <strong>${f(summen.F, 'allgemein')}</strong> Stk. · Totale Künstler (Einkauf) <strong>${f(summen.J, 'eur2')}</strong> · Verkauf <strong>${f(summen.N, 'eur2')}</strong>`;
+            info.innerHTML = `${zeilen.length}${App.tx('txt.vonEintraegenKunsthandwerkerInnenDepot', " von {0} Einträgen · {1} Kunsthandwerker*innen · Depot", [imBlatt.length, gruppen.length])} <strong>${f(summen.G, 'allgemein')}</strong> ${App.tx('txt.stkVerkauft', "Stk. · verkauft")} <strong>${f(summen.F, 'allgemein')}</strong> ${App.tx('txt.stkTotaleKuenstlerEinkauf', "Stk. · Totale Künstler (Einkauf)")} <strong>${f(summen.J, 'eur2')}</strong> ${App.tx('txt.verkauf', "· Verkauf")} <strong>${f(summen.N, 'eur2')}</strong>`;
         }
 
         tabelle.onclick = (ev) => {
@@ -24844,14 +24867,14 @@ const App = {
         const zahlText = (feld) => z ? (z[feld + '_formel'] || (z.text_zellen || {})[ShopListen.KOMMISSION_SPALTEN.find(s => s.feld === feld).col] ||
             (z[feld] !== null && z[feld] !== undefined ? String(S.zahl(z[feld])).replace('.', ',') : '')) : '';
 
-        document.getElementById('kom-form-titel').textContent = z ? (z.objekt || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('kom-form-titel').textContent = z ? (z.objekt || App.tx('txt.eintrag', "Eintrag")) : App.tx('txt.neueZeile', "Neue Zeile");
         document.getElementById('kom-form-herkunft').textContent = z
-            ? `${S.KOMMISSION_BLAETTER.find(b => b.key === z.blatt).titel}${z.excel_herkunft ? ' · aus Excel: ' + z.excel_herkunft : ''}`
-            : `${S.KOMMISSION_BLAETTER.find(b => b.key === this.komBlatt).titel}${vorlage ? ' · unter „' + (vorlage.objekt || '') + '“' : ' · am Ende'}`;
+            ? `${S.KOMMISSION_BLAETTER.find(b => b.key === z.blatt).titel}${z.excel_herkunft ? App.tx('txt.ausExcel', " · aus Excel: ") + z.excel_herkunft : ''}`
+            : `${S.KOMMISSION_BLAETTER.find(b => b.key === this.komBlatt).titel}${vorlage ? ' · unter „' + (vorlage.objekt || '') + '“' : App.tx('txt.amEnde', " · am Ende")}`;
         setze('kom-id', z ? z.id : '');
         setze('kom-nach-id', nachId || '');
         setze('kom-kuenstler', z ? (z.kuenstler || z.kuenstler_gruppe) : (vorlage ? '' : ''));
-        document.getElementById('kom-kuenstler').placeholder = vorlage ? `${vorlage.kuenstler_gruppe || ''} (leer lassen = gleiche Gruppe)` : 'z.B. Dietl Brigitte';
+        document.getElementById('kom-kuenstler').placeholder = vorlage ? `${vorlage.kuenstler_gruppe || ''} ${App.tx('txt.leerLassenGleicheGruppe', "(leer lassen = gleiche Gruppe)")}` : App.tx('txt.zBDietlBrigitte', "z.B. Dietl Brigitte");
         ['objekt', 'beschreibung', 'lieferdatum', 'kontakt', 'datum_letzte_rechnung', 'datum_rueckgabe_verkauf', 'info']
             .forEach(f => setze(`kom-${f}`, z ? z[f] : ''));
         // Abrechnung steht in der Excel in jeder Schreibweise ("Re-IVA",
@@ -24896,16 +24919,16 @@ const App = {
         const el = document.getElementById('kom-form-fotos');
         if (!el) return;
         if (!z) {
-            el.innerHTML = '<small style="color: #666;">Fotos kannst du nach dem ersten Speichern hinzufügen.</small>';
+            el.innerHTML = `<small style="color: #666;">${App.tx('txt.fotosKannstDuNachDemErsten', "Fotos kannst du nach dem ersten Speichern hinzufügen.")}</small>`;
             return;
         }
         const kannSchreiben = this.komKannSchreiben();
         el.innerHTML = (z.fotos || []).map((f, i) => `
             <span style="position: relative; display: inline-block; margin: 0 6px 6px 0;">
                 <img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" style="width: 72px; height: 72px;" onclick="App.zeigeKommissionFoto('${z.id}', ${i})">
-                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen" onclick="App.loescheKommissionFoto('${z.id}', '${f.id}')">×</button>` : ''}
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="${App.tx('txt.fotoLoeschen', "Foto löschen")}" onclick="App.loescheKommissionFoto('${z.id}', '${f.id}')">×</button>` : ''}
             </span>`).join('') +
-            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleKommissionFoto('${z.id}')">+ Foto aufnehmen / hinzufügen</button>` : '');
+            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleKommissionFoto('${z.id}')">${App.tx('txt.fotoAufnehmenHinzufuegen', "+ Foto aufnehmen / hinzufügen")}</button>` : '');
     },
 
     // Live-Vorschau der Rechenspalten im Formular
@@ -24918,7 +24941,7 @@ const App = {
         const b = S.berechneKommission(z);
         el.innerHTML = ['G', 'I', 'J', 'K', 'L', 'N'].map(col => {
             const sp = S.KOMMISSION_SPALTEN.find(s => s.col === col);
-            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #B0741A;">(fest eingetippt)</em>' : ''}</span>`;
+            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ` <em style="color: #B0741A;">${App.tx('txt.festEingetippt', "(fest eingetippt)")}</em>` : ''}</span>`;
         }).join(' ');
     },
 
@@ -24949,17 +24972,17 @@ const App = {
             if (p.fehler) { fehler.push(`${name}: ${p.fehler}`); return null; }
             return p.wert;
         };
-        daten.i_faktor = zahl('kom-i-faktor', 'I-Faktor');
+        daten.i_faktor = zahl('kom-i-faktor', App.tx('txt.iFaktor', "I-Faktor"));
         daten.j_basis = wert('kom-j-basis') || null;
         daten.k_basis = wert('kom-k-basis') || null;
-        daten.k_faktor = zahl('kom-k-faktor', 'Marge-Faktor');
-        daten.l_faktor = zahl('kom-l-faktor', 'IVA-Faktor');
+        daten.k_faktor = zahl('kom-k-faktor', App.tx('txt.margeFaktor', "Marge-Faktor"));
+        daten.l_faktor = zahl('kom-l-faktor', App.tx('txt.ivaFaktor', "IVA-Faktor"));
         daten.n_basis = wert('kom-n-basis') || null;
         daten.depot_fest = zahl('kom-depot-fest', 'G fest');
         ['i', 'j', 'k', 'l', 'n'].forEach(k => { daten[`${k}_fest`] = zahl(`kom-${k}-fest`, `${k.toUpperCase()} fest`); });
         daten.text_zellen = textZellen;
         if (fehler.length && !vorschau) {
-            this.showToast('warning', 'Bitte prüfen', fehler.join(' · '));
+            this.showToast('warning', App.tx('txt.bittePruefen', "Bitte prüfen"), fehler.join(' · '));
             return null;
         }
         return daten;
@@ -24992,11 +25015,11 @@ const App = {
             } else {
                 neu = await ApiClient.createShopKommission({ ...daten, blatt: this.komBlatt, nach_id: nachId || null });
             }
-            this.showToast('success', 'Gespeichert', neu.objekt || 'Eintrag gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), neu.objekt || App.tx('txt.eintragGespeichert', "Eintrag gespeichert"));
             this.hideModal('kommission-form-modal');
             await this.loadShopKommission();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtSpeichern', "Konnte nicht speichern: ") + error.message);
         }
     },
 
@@ -25010,16 +25033,16 @@ const App = {
         const id = document.getElementById('kom-id').value;
         const menge = ShopListen.parseZahl(document.getElementById('kom-verkauf-menge').value).wert;
         const iso = document.getElementById('kom-verkauf-datum').value;
-        if (!menge || menge <= 0) { this.showToast('warning', 'Menge fehlt', 'Bitte eine Menge größer 0 angeben'); return; }
+        if (!menge || menge <= 0) { this.showToast('warning', App.tx('txt.mengeFehlt', "Menge fehlt"), App.tx('txt.bitteEineMengeGroesser0Angeben', "Bitte eine Menge größer 0 angeben")); return; }
         const datum = iso ? iso.split('-').reverse().join('.') : null;
         try {
             const neu = await ApiClient.verkaufShopKommission(id, menge, datum);
             this.komZeileErsetzen(neu);
-            this.showToast('success', 'Verkauf erfasst', `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
+            this.showToast('success', App.tx('txt.verkaufErfasst', "Verkauf erfasst"), `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
             this.hideModal('kommission-form-modal');
             this.renderShopKommission();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Verkauf konnte nicht erfasst werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verkaufKonnteNichtErfasstWerden', "Verkauf konnte nicht erfasst werden: ") + error.message);
         }
     },
 
@@ -25027,28 +25050,28 @@ const App = {
         const id = document.getElementById('kom-id').value;
         const ziel = document.getElementById('kom-verschieben-ziel').value;
         const titel = ShopListen.KOMMISSION_BLAETTER.find(b => b.key === ziel).titel;
-        if (!confirm(`Eintrag nach „${titel}“ verschieben?`)) return;
+        if (!confirm(`${App.tx('txt.eintragNachVerschieben', "Eintrag nach „{0}“ verschieben?", [titel])}`)) return;
         try {
             await ApiClient.verschiebeShopKommission(id, ziel);
-            this.showToast('success', 'Verschoben', `nach „${titel}“`);
+            this.showToast('success', App.tx('txt.verschoben', "Verschoben"), `nach „${titel}“`);
             this.hideModal('kommission-form-modal');
             await this.loadShopKommission();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht verschieben: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtVerschieben', "Konnte nicht verschieben: ") + error.message);
         }
     },
 
     loescheKommission: async function() {
         const id = document.getElementById('kom-id').value;
         const z = this.komDaten.find(x => x.id === id);
-        if (!confirm(`„${z ? z.objekt : 'Eintrag'}“ wirklich löschen? Fotos werden mit gelöscht.\n\nTipp: Statt löschen kann man ins Archiv verschieben.`)) return;
+        if (!confirm(`„${z ? z.objekt : App.tx('txt.eintrag', "Eintrag")}${App.tx('txt.wirklichLoeschenFotosWerdenMitGeloescht', "“ wirklich löschen? Fotos werden mit gelöscht.\n\nTipp: Statt löschen kann man ins Archiv verschieben.")}`)) return;
         try {
             await ApiClient.deleteShopKommission(id);
-            this.showToast('success', 'Gelöscht', z ? z.objekt : '');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), z ? z.objekt : '');
             this.hideModal('kommission-form-modal');
             await this.loadShopKommission();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht löschen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtLoeschen', "Konnte nicht löschen: ") + error.message);
         }
     },
 
@@ -25075,13 +25098,13 @@ const App = {
         } catch (e) {
             // Browser kann das Format nicht lesen (z.B. HEIC am PC) – Original nur, wenn es JPG/PNG/WebP ist
             if (['image/jpeg', 'image/png', 'image/webp'].includes(datei.type)) return datei;
-            throw new Error('Dieses Bildformat kann nicht gelesen werden – bitte als JPG speichern');
+            throw new Error(App.tx('txt.diesesBildformatKannNichtGelesenWerden', "Dieses Bildformat kann nicht gelesen werden – bitte als JPG speichern"));
         }
     },
 
     ladeKommissionFotosHoch: async function(id, dateien) {
         if (!dateien.length) return;
-        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        this.showToast('info', App.tx('txt.fotos', "Fotos"), `${dateien.length}${App.tx('txt.fotoSWerdenHochgeladen', " Foto(s) werden hochgeladen…")}`);
         let ok = 0;
         for (const datei of dateien) {
             try {
@@ -25089,24 +25112,24 @@ const App = {
                 await ApiClient.uploadShopFoto('kommission', id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
                 ok++;
             } catch (error) {
-                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+                this.showToast('error', App.tx('txt.foto2', "Foto"), `${datei.name}: ${error.message}`);
             }
         }
         await this.loadShopKommission();
         const z = this.komDaten.find(x => x.id === id);
         if (document.getElementById('kommission-form-modal')?.classList.contains('show')) this.renderKommissionFormFotos(z);
-        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+        if (ok) this.showToast('success', App.tx('txt.fotos', "Fotos"), `${ok}${App.tx('txt.fotoSGespeichert', " Foto(s) gespeichert")}`);
     },
 
     loescheKommissionFoto: async function(eintragId, fotoId) {
-        if (!confirm('Foto löschen?')) return;
+        if (!confirm(App.tx('txt.fotoLoeschen2', "Foto löschen?"))) return;
         try {
             await ApiClient.deleteShopFoto(fotoId);
             await this.loadShopKommission();
             this.renderKommissionFormFotos(this.komDaten.find(x => x.id === eintragId));
             if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.fotoKonnteNichtGeloeschtWerden', "Foto konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -25142,7 +25165,7 @@ const App = {
         const liste = this.komLightbox.liste;
         const f = z.fotos[this.komLightbox.index];
         // Buecher heissen "titel", Kunsthandwerk "objekt"
-        document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || z.titel || ''} – Foto ${this.komLightbox.index + 1} von ${z.fotos.length}`;
+        document.getElementById('kom-lightbox-titel').textContent = `${z.objekt || z.titel || ''} ${App.tx('txt.fotoVon', "– Foto {0} von ", [this.komLightbox.index + 1])}${z.fotos.length}`;
         document.getElementById('kom-lightbox-bild').src = this.komFotoUrl(f.pfad);
         document.getElementById('kom-lightbox-loeschen').classList.toggle('hidden', !this.komKannSchreiben());
         document.getElementById('kom-lightbox-loeschen').onclick = () => {
@@ -25154,7 +25177,7 @@ const App = {
 
     // ---------- Excel-Export: alle drei Blätter, Spalten wie im Original ----------
     exportShopKommission: function() {
-        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', App.tx('txt.excelBibliothekNichtGeladen', "Excel-Bibliothek nicht geladen")); return; }
         const S = ShopListen;
         const wb = XLSX.utils.book_new();
         // Exportiert wird, was auch in der Liste steht: Suche, Kunsthandwerker*in
@@ -25183,7 +25206,7 @@ const App = {
                     if (sp.typ === 'text') return z[sp.feld] || '';
                     if (sp.typ === 'zahl') { const v = S.zahl(z[sp.feld]); return v === null ? '' : v; }
                     if (sp.typ === 'rechnung') return b[sp.col] === null ? '' : Math.round(b[sp.col] * 10000) / 10000;
-                    if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length} Foto(s) im Portal` : '';
+                    if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length}${App.tx('txt.fotoSImPortal', " Foto(s) im Portal")}` : '';
                     return '';
                 });
                 vorher = z.kuenstler_gruppe;
@@ -25193,10 +25216,10 @@ const App = {
             ws['!cols'] = S.KOMMISSION_SPALTEN.map(sp => ({ wpx: sp.breite }));
             XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
         });
-        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
-        const name = `Kunsthandwerk und Objekte auf Kommission${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`;
+        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', App.tx('txt.derFilterTrifftAufKeineZeile', "Der Filter trifft auf keine Zeile zu.")); return; }
+        const name = `${App.tx('txt.kunsthandwerkUndObjekteAufKommission', "Kunsthandwerk und Objekte auf Kommission")}${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`;
         XLSX.writeFile(wb, name);
-        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
+        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? App.tx('txt.zeile2', "Zeile") : App.tx('txt.zeilen2', "Zeilen")} exportiert.`);
     },
 
     // ==========================================
@@ -25212,13 +25235,13 @@ const App = {
     loadShopBesitz: async function() {
         const tabelle = document.getElementById('bes-tabelle');
         if (!tabelle) return;
-        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #666;">${App.tx('txt.ladeListe', "Lade Liste...")}</td></tr></tbody>`;
         document.getElementById('bes-neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
         try {
             this.besDaten = await ApiClient.getShopBesitz();
         } catch (error) {
             console.error('Fehler beim Laden der Besitz-Liste:', error);
-            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">${App.tx('txt.listeKonnteNichtGeladenWerden', "Liste konnte nicht geladen werden ({0}).", [escapeHtml(error.message)])}</td></tr></tbody>`;
             return;
         }
         this.renderShopBesitz();
@@ -25291,26 +25314,26 @@ const App = {
         const kannSchreiben = this.komKannSchreiben();
         const alle = [...this.besDaten].sort((a, b) => a.position - b.position);
 
-        this.shopFuelleFilter('bes-filter-hersteller', alle.map(z => z.hersteller), 'Alle Hersteller*innen');
-        this.shopFuelleFilter('bes-filter-besitz', alle.map(z => z.besitz), 'Art: alle',
+        this.shopFuelleFilter('bes-filter-hersteller', alle.map(z => z.hersteller), App.tx('txt.alleHerstellerInnen', "Alle Hersteller*innen"));
+        this.shopFuelleFilter('bes-filter-besitz', alle.map(z => z.besitz), App.tx('txt.artAlle', "Art: alle"),
             (w) => this.besKlartext(this.BES_ART, w));
-        this.shopFuelleFilter('bes-filter-standort', alle.map(z => z.standort), 'Alle Standorte', null, true);
+        this.shopFuelleFilter('bes-filter-standort', alle.map(z => z.standort), App.tx('txt.alleStandorte', "Alle Standorte"), null, true);
 
         const zeilen = alle.filter(this.besFilter());
 
         const SPALTEN = [
-            { titel: 'Objekt' },
-            { titel: 'Hersteller*in' },
-            { titel: 'Art', hinweis: 'im eigenen Besitz oder auf Kommission' },
-            { titel: 'Bestand', klasse: 'zahl', hinweis: 'im Depot von Stückzahl (F = D − E)' },
-            { titel: 'Verkauft', klasse: 'zahl', hinweis: 'verkaufte Stück (Spalte E)' },
-            { titel: 'EP/St.', klasse: 'zahl', hinweis: 'Einkaufspreis pro Stück inkl. IVA (Spalte H)' },
-            { titel: 'Totale EP', klasse: 'zahl', hinweis: 'Einkauf gesamt: Stückzahl × EP (I = D × H)' },
-            { titel: 'VP/St.', klasse: 'zahl', hinweis: 'Verkaufspreis inkl. IVA (Spalte J)' },
-            { titel: 'Totale VP', klasse: 'zahl', hinweis: 'Verkauf gesamt: VP × verkaufte Stück (K = J × E)' },
-            { titel: 'Warenwert', klasse: 'zahl', hinweis: 'im Depot: Depot × EP (L = F × H)' },
-            { titel: 'Standort' },
-            { titel: 'Fotos' }
+            { titel: App.tx('txt.objekt', "Objekt") },
+            { titel: App.tx('txt.herstellerIn', "Hersteller*in") },
+            { titel: App.tx('txt.art', "Art"), hinweis: App.tx('txt.imEigenenBesitzOderAufKommission', "im eigenen Besitz oder auf Kommission") },
+            { titel: App.tx('txt.bestand', "Bestand"), klasse: 'zahl', hinweis: App.tx('txt.imDepotVonStueckzahlFD', "im Depot von Stückzahl (F = D − E)") },
+            { titel: App.tx('txt.verkauft', "Verkauft"), klasse: 'zahl', hinweis: App.tx('txt.verkaufteStueckSpalteE', "verkaufte Stück (Spalte E)") },
+            { titel: 'EP/St.', klasse: 'zahl', hinweis: App.tx('txt.einkaufspreisProStueckInklIvaSpalte', "Einkaufspreis pro Stück inkl. IVA (Spalte H)") },
+            { titel: App.tx('txt.totaleEp', "Totale EP"), klasse: 'zahl', hinweis: App.tx('txt.einkaufGesamtStueckzahlEpID', "Einkauf gesamt: Stückzahl × EP (I = D × H)") },
+            { titel: 'VP/St.', klasse: 'zahl', hinweis: App.tx('txt.verkaufspreisInklIvaSpalteJ', "Verkaufspreis inkl. IVA (Spalte J)") },
+            { titel: App.tx('txt.totaleVp', "Totale VP"), klasse: 'zahl', hinweis: App.tx('txt.verkaufGesamtVpVerkaufteStueckK', "Verkauf gesamt: VP × verkaufte Stück (K = J × E)") },
+            { titel: App.tx('txt.warenwert', "Warenwert"), klasse: 'zahl', hinweis: App.tx('txt.imDepotDepotEpLF', "im Depot: Depot × EP (L = F × H)") },
+            { titel: App.tx('txt.standort', "Standort") },
+            { titel: App.tx('txt.fotos', "Fotos") }
         ];
 
         let html = '<thead><tr>' + SPALTEN.map(sp =>
@@ -25318,7 +25341,7 @@ const App = {
         ).join('') + '</tr></thead><tbody>';
 
         if (!zeilen.length) {
-            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${alle.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${alle.length ? App.tx('txt.keineTrefferFuerDenFilter', "Keine Treffer für den Filter.") : App.tx('txt.nochKeineEintraege', "Noch keine Einträge.")}</td></tr>`;
         }
 
         const summen = { D: 0, E: 0, F: 0, I: 0, K: 0, L: 0 };
@@ -25330,7 +25353,7 @@ const App = {
             const bilder = fotos.slice(0, 3).map((f, i) =>
                 `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">`).join('')
                 + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, 'besitz')">+${fotos.length - 3}</span>` : '')
-                + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto</button>` : '');
+                + (kannSchreiben ? `<button class="kom-foto-neu" title="${App.tx('txt.fotoAufnehmenOderHinzufuegen', "Foto aufnehmen oder hinzufügen")}" onclick="App.waehleBesitzFoto('${z.id}')">${App.tx('txt.foto', "+ Foto")}</button>` : '');
 
             // Bestand als eine Zelle: "3 von 5" liest sich schneller als
             // drei Spalten, die man im Kopf verrechnen muss.
@@ -25340,8 +25363,8 @@ const App = {
             const zusatz = [z.beschreibung, ...Object.values(z.notizen_rechts || {})].filter(Boolean).join(' · ');
 
             html += `<tr data-id="${z.id}">
-                <td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf erfassen">
-                    <span class="shop-objekt">${escapeHtml(z.objekt || 'ohne Namen')}</span>
+                <td class="shop-haupt" title="${App.tx('txt.klickAlleFelderFotosVerkaufErfassen', "Klick: alle Felder, Fotos, Verkauf erfassen")}">
+                    <span class="shop-objekt">${escapeHtml(z.objekt || App.tx('txt.ohneNamen2', "ohne Namen"))}</span>
                     ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
                 </td>
                 <td>${escapeHtml(z.hersteller || '')}</td>
@@ -25365,7 +25388,7 @@ const App = {
         const info = document.getElementById('bes-zaehler');
         if (info) {
             const f = (v, art) => S.format(v, art);
-            info.innerHTML = `${zeilen.length} von ${alle.length} Einträgen · Depot <strong>${f(summen.F, 'allgemein')}</strong> Stk. · verkauft <strong>${f(summen.E, 'allgemein')}</strong> Stk. · Totale EP (Einkauf) <strong>${f(summen.I, 'eur2')}</strong> · Totale VP (Verkauf) <strong>${f(summen.K, 'eur2')}</strong> · Warenwert <strong>${f(summen.L, 'eur2')}</strong>`;
+            info.innerHTML = `${zeilen.length}${App.tx('txt.vonEintraegenDepot', " von {0} Einträgen · Depot", [alle.length])} <strong>${f(summen.F, 'allgemein')}</strong> ${App.tx('txt.stkVerkauft', "Stk. · verkauft")} <strong>${f(summen.E, 'allgemein')}</strong> ${App.tx('txt.stkTotaleEpEinkauf', "Stk. · Totale EP (Einkauf)")} <strong>${f(summen.I, 'eur2')}</strong> ${App.tx('txt.totaleVpVerkauf', "· Totale VP (Verkauf)")} <strong>${f(summen.K, 'eur2')}</strong> ${App.tx('txt.warenwert2', "· Warenwert")} <strong>${f(summen.L, 'eur2')}</strong>`;
         }
 
         // Die ganze Zeile oeffnet die Maske, nicht nur das Objekt: in
@@ -25456,10 +25479,10 @@ const App = {
             return zahlOderLeer(z[feld]);
         };
 
-        document.getElementById('bes-form-titel').textContent = z ? (z.objekt || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('bes-form-titel').textContent = z ? (z.objekt || App.tx('txt.eintrag', "Eintrag")) : App.tx('txt.neueZeile', "Neue Zeile");
         document.getElementById('bes-form-herkunft').textContent = z
-            ? (z.excel_herkunft ? `aus Excel: Zeile ${z.excel_herkunft.split('!')[1]}` : 'im Portal angelegt')
-            : (vorlage ? `unter „${vorlage.objekt || ''}“` : 'am Ende der Liste');
+            ? (z.excel_herkunft ? `${App.tx('txt.ausExcelZeile', "aus Excel: Zeile")} ${z.excel_herkunft.split('!')[1]}` : App.tx('txt.imPortalAngelegt', "im Portal angelegt"))
+            : (vorlage ? `unter „${vorlage.objekt || ''}“` : App.tx('txt.amEndeDerListe', "am Ende der Liste"));
         setze('bes-id', z ? z.id : '');
         setze('bes-nach-id', nachId || '');
         const quelle = z || vorlage;   // neue Zeile darunter: Hersteller, Besitz, Standort usw. vorbelegen
@@ -25500,16 +25523,16 @@ const App = {
         const el = document.getElementById('bes-form-fotos');
         if (!el) return;
         if (!z) {
-            el.innerHTML = '<small style="color: #666;">Fotos kannst du nach dem ersten Speichern hinzufügen.</small>';
+            el.innerHTML = `<small style="color: #666;">${App.tx('txt.fotosKannstDuNachDemErsten', "Fotos kannst du nach dem ersten Speichern hinzufügen.")}</small>`;
             return;
         }
         const kannSchreiben = this.komKannSchreiben();
         el.innerHTML = (z.fotos || []).map((f, i) => `
             <span style="position: relative; display: inline-block; margin: 0 6px 6px 0;">
                 <img src="${this.komFotoUrl(f.pfad)}" class="kom-foto" style="width: 72px; height: 72px;" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, 'besitz')">
-                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen" onclick="App.loescheBesitzFoto('${z.id}', '${f.id}')">×</button>` : ''}
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="${App.tx('txt.fotoLoeschen', "Foto löschen")}" onclick="App.loescheBesitzFoto('${z.id}', '${f.id}')">×</button>` : ''}
             </span>`).join('') +
-            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleBesitzFoto('${z.id}')">+ Foto aufnehmen / hinzufügen</button>` : '');
+            (kannSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.waehleBesitzFoto('${z.id}')">${App.tx('txt.fotoAufnehmenHinzufuegen', "+ Foto aufnehmen / hinzufügen")}</button>` : '');
     },
 
     aktualisiereBesitzVorschau: function() {
@@ -25523,7 +25546,7 @@ const App = {
             const sp = S.BESITZ_SPALTEN.find(s => s.col === col);
             // Ohne den Excel-Spaltenbuchstaben: in der Maske steht, was
             // gerechnet wird, nicht wo es in der Datei stand.
-            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ' <em style="color: #B0741A;">(fest eingetippt)</em>' : ''}</span>`;
+            return `<span style="white-space: nowrap; margin-right: 1rem;">${escapeHtml(sp.titel)}: <strong>${S.format(b[col], sp.format) || '–'}</strong>${b.fest[col] ? ` <em style="color: #B0741A;">${App.tx('txt.festEingetippt', "(fest eingetippt)")}</em>` : ''}</span>`;
         }).join(' ');
     },
 
@@ -25555,11 +25578,11 @@ const App = {
         daten.depot_fest = zahl('bes-depot-fest', 'F fest');
         daten.i_fest = zahl('bes-i-fest', 'I fest');
         daten.k_fest = zahl('bes-k-fest', 'K fest');
-        daten.k_korrektur = zahl('bes-k-korrektur', 'K Korrektur');
+        daten.k_korrektur = zahl('bes-k-korrektur', App.tx('txt.kKorrektur', "K Korrektur"));
         daten.l_fest = zahl('bes-l-fest', 'L fest');
         daten.text_zellen = textZellen;
         if (fehler.length && !vorschau) {
-            this.showToast('warning', 'Bitte prüfen', fehler.join(' · '));
+            this.showToast('warning', App.tx('txt.bittePruefen', "Bitte prüfen"), fehler.join(' · '));
             return null;
         }
         return daten;
@@ -25599,11 +25622,11 @@ const App = {
             const neu = z
                 ? await ApiClient.updateShopBesitz(z.id, daten)
                 : await ApiClient.createShopBesitz({ ...daten, nach_id: nachId || null });
-            this.showToast('success', 'Gespeichert', neu.objekt || 'Eintrag gespeichert');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), neu.objekt || App.tx('txt.eintragGespeichert', "Eintrag gespeichert"));
             this.hideModal('besitz-form-modal');
             await this.loadShopBesitz();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht speichern: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtSpeichern', "Konnte nicht speichern: ") + error.message);
         }
     },
 
@@ -25617,30 +25640,30 @@ const App = {
         const id = document.getElementById('bes-id').value;
         const menge = ShopListen.parseZahl(document.getElementById('bes-verkauf-menge').value).wert;
         const iso = document.getElementById('bes-verkauf-datum').value;
-        if (!menge || menge <= 0) { this.showToast('warning', 'Menge fehlt', 'Bitte eine Menge größer 0 angeben'); return; }
+        if (!menge || menge <= 0) { this.showToast('warning', App.tx('txt.mengeFehlt', "Menge fehlt"), App.tx('txt.bitteEineMengeGroesser0Angeben', "Bitte eine Menge größer 0 angeben")); return; }
         const datum = iso ? iso.split('-').reverse().join('.') : null;
         try {
             const neu = await ApiClient.verkaufShopBesitz(id, menge, datum);
             this.besZeileErsetzen(neu);
-            this.showToast('success', 'Verkauf erfasst', `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
+            this.showToast('success', App.tx('txt.verkaufErfasst', "Verkauf erfasst"), `${String(menge).replace('.', ',')} × ${neu.objekt || ''}`);
             this.hideModal('besitz-form-modal');
             this.renderShopBesitz();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Verkauf konnte nicht erfasst werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verkaufKonnteNichtErfasstWerden', "Verkauf konnte nicht erfasst werden: ") + error.message);
         }
     },
 
     loescheBesitz: async function() {
         const id = document.getElementById('bes-id').value;
         const z = this.besDaten.find(x => x.id === id);
-        if (!confirm(`„${z ? z.objekt : 'Eintrag'}“ wirklich löschen? Fotos werden mit gelöscht.`)) return;
+        if (!confirm(`„${z ? z.objekt : App.tx('txt.eintrag', "Eintrag")}${App.tx('txt.wirklichLoeschenFotosWerdenMitGeloescht2', "“ wirklich löschen? Fotos werden mit gelöscht.")}`)) return;
         try {
             await ApiClient.deleteShopBesitz(id);
-            this.showToast('success', 'Gelöscht', z ? z.objekt : '');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), z ? z.objekt : '');
             this.hideModal('besitz-form-modal');
             await this.loadShopBesitz();
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht löschen: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtLoeschen', "Konnte nicht löschen: ") + error.message);
         }
     },
 
@@ -25653,7 +25676,7 @@ const App = {
 
     ladeBesitzFotosHoch: async function(id, dateien) {
         if (!dateien.length) return;
-        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        this.showToast('info', App.tx('txt.fotos', "Fotos"), `${dateien.length}${App.tx('txt.fotoSWerdenHochgeladen', " Foto(s) werden hochgeladen…")}`);
         let ok = 0;
         for (const datei of dateien) {
             try {
@@ -25661,38 +25684,38 @@ const App = {
                 await ApiClient.uploadShopFoto('besitz', id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
                 ok++;
             } catch (error) {
-                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+                this.showToast('error', App.tx('txt.foto2', "Foto"), `${datei.name}: ${error.message}`);
             }
         }
         await this.loadShopBesitz();
         if (document.getElementById('besitz-form-modal')?.classList.contains('show')) {
             this.renderBesitzFormFotos(this.besDaten.find(x => x.id === id));
         }
-        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+        if (ok) this.showToast('success', App.tx('txt.fotos', "Fotos"), `${ok}${App.tx('txt.fotoSGespeichert', " Foto(s) gespeichert")}`);
     },
 
     loescheBesitzFoto: async function(eintragId, fotoId) {
-        if (!confirm('Foto löschen?')) return;
+        if (!confirm(App.tx('txt.fotoLoeschen2', "Foto löschen?"))) return;
         try {
             await ApiClient.deleteShopFoto(fotoId);
             await this.loadShopBesitz();
             this.renderBesitzFormFotos(this.besDaten.find(x => x.id === eintragId));
             if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.fotoKonnteNichtGeloeschtWerden', "Foto konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
     // ---------- Excel-Export: Blatt "2026", Spalten wie im Original ----------
     exportShopBesitz: function() {
-        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', App.tx('txt.excelBibliothekNichtGeladen', "Excel-Bibliothek nicht geladen")); return; }
         const S = ShopListen;
         // Exportiert wird, was auch in der Liste steht (Suche, Hersteller*in,
         // Art, Standort, "nur mit Depot"). Ohne Filter die ganze Liste.
         const filter = this.besFilter();
         const gefiltert = this.besFilterAktiv();
         const zeilen = this.besDaten.filter(filter).sort((a, b) => a.position - b.position);
-        if (gefiltert && !zeilen.length) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
+        if (gefiltert && !zeilen.length) { this.showToast('warning', 'Export', App.tx('txt.derFilterTrifftAufKeineZeile', "Der Filter trifft auf keine Zeile zu.")); return; }
         const daten = zeilen.map(z => {
             const b = S.berechneBesitz(z);
             const tz = z.text_zellen || {};
@@ -25704,7 +25727,7 @@ const App = {
                 }
                 if (sp.typ === 'zahl') { const v = S.zahl(z[sp.feld]); return v === null ? '' : v; }
                 if (sp.typ === 'rechnung') return b[sp.col] === null ? '' : Math.round(b[sp.col] * 10000) / 10000;
-                if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length} Foto(s) im Portal` : '';
+                if (sp.typ === 'fotos') return (z.fotos || []).length ? `${z.fotos.length}${App.tx('txt.fotoSImPortal', " Foto(s) im Portal")}` : '';
                 return '';
             });
         });
@@ -25712,8 +25735,8 @@ const App = {
         const ws = XLSX.utils.aoa_to_sheet([S.BESITZ_SPALTEN.map(sp => sp.titel), ...daten]);
         ws['!cols'] = S.BESITZ_SPALTEN.map(sp => ({ wpx: sp.breite }));
         XLSX.utils.book_append_sheet(wb, ws, '2026');
-        XLSX.writeFile(wb, `Kunsthandwerk und Objekte im Besitz${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`);
-        if (gefiltert) this.showToast('success', 'Export', `${zeilen.length} gefilterte ${zeilen.length === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
+        XLSX.writeFile(wb, `${App.tx('txt.kunsthandwerkUndObjekteImBesitz', "Kunsthandwerk und Objekte im Besitz")}${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`);
+        if (gefiltert) this.showToast('success', 'Export', `${zeilen.length} gefilterte ${zeilen.length === 1 ? App.tx('txt.zeile2', "Zeile") : App.tx('txt.zeilen2', "Zeilen")} exportiert.`);
     },
 
     // ==========================================
@@ -25839,13 +25862,13 @@ const App = {
     loadShopBuecher: async function(liste) {
         const tabelle = this.buEl(liste, 'tabelle');
         if (!tabelle) return;
-        tabelle.innerHTML = '<tbody><tr><td style="padding: 1.5rem; color: #666;">Lade Liste...</td></tr></tbody>';
+        tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #666;">${App.tx('txt.ladeListe', "Lade Liste...")}</td></tr></tbody>`;
         this.buEl(liste, 'neu-btn')?.classList.toggle('hidden', !this.komKannSchreiben());
         try {
             this.buDaten[liste] = await ApiClient.getShopBuecher(this.buKonfig(liste).api);
         } catch (error) {
             console.error(`Fehler beim Laden der Liste ${liste}:`, error);
-            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">Liste konnte nicht geladen werden (${escapeHtml(error.message)}).</td></tr></tbody>`;
+            tabelle.innerHTML = `<tbody><tr><td style="padding: 1.5rem; color: #e74c3c;">${App.tx('txt.listeKonnteNichtGeladenWerden', "Liste konnte nicht geladen werden ({0}).", [escapeHtml(error.message)])}</td></tr></tbody>`;
             return;
         }
         this.renderShopBuecher(liste);
@@ -25907,14 +25930,14 @@ const App = {
         ).join('') + '</tr></thead><tbody>';
 
         if (!zeilen.length) {
-            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? 'Keine Treffer für den Filter.' : 'Noch keine Einträge.'}</td></tr>`;
+            html += `<tr><td colspan="${SPALTEN.length}" class="shop-leer">${imBlatt.length ? App.tx('txt.keineTrefferFuerDenFilter', "Keine Treffer für den Filter.") : App.tx('txt.nochKeineEintraege', "Noch keine Einträge.")}</td></tr>`;
         }
 
         // Gruppen (Bücher im Besitz: Eigenproduktionen / Andere / Turris Babel)
         const gruppen = [];
         const nachName = new Map();
         zeilen.forEach(z => {
-            const name = k.gruppeFeld ? (z[k.gruppeFeld] || '(ohne Gruppe)') : '';
+            const name = k.gruppeFeld ? (z[k.gruppeFeld] || App.tx('txt.ohneGruppe2', "(ohne Gruppe)")) : '';
             if (!nachName.has(name)) { nachName.set(name, { name, zeilen: [] }); gruppen.push(nachName.get(name)); }
             nachName.get(name).zeilen.push(z);
         });
@@ -25925,7 +25948,7 @@ const App = {
                 const ek = gruppe.zeilen.reduce((sum, z) => sum + (k.berechne(z)[k.ekFeld] || 0), 0);
                 html += `<tr class="shop-gruppe"><td colspan="${SPALTEN.length}">
                     <span class="shop-gruppe-name">${escapeHtml(gruppe.name)}</span>
-                    <span class="shop-leise">${gruppe.zeilen.length} Titel${ek ? ` · Totale EP ${S.format(ek, 'eur2')}` : ''}</span>
+                    <span class="shop-leise">${gruppe.zeilen.length}${App.tx('txt.titel', " Titel")}${ek ? ` ${App.tx('txt.totaleEp2', "· Totale EP")} ${S.format(ek, 'eur2')}` : ''}</span>
                 </td></tr>`;
             }
 
@@ -25936,8 +25959,8 @@ const App = {
                 html += `<tr data-id="${z.id}">` + SPALTEN.map(sp => {
                     if (sp.typ === 'haupt') {
                         const zusatz = sp.zusatz.map(f => z[f]).filter(Boolean).join(' · ');
-                        return `<td class="shop-haupt" title="Klick: alle Felder, Fotos, Verkauf erfassen">
-                            <span class="shop-objekt">${escapeHtml(z[sp.haupt] || 'ohne Titel')}</span>
+                        return `<td class="shop-haupt" title="${App.tx('txt.klickAlleFelderFotosVerkaufErfassen', "Klick: alle Felder, Fotos, Verkauf erfassen")}">
+                            <span class="shop-objekt">${escapeHtml(z[sp.haupt] || App.tx('txt.ohneTitel', "ohne Titel"))}</span>
                             ${zusatz ? `<span class="shop-leise">${escapeHtml(zusatz)}</span>` : ''}
                         </td>`;
                     }
@@ -25953,8 +25976,8 @@ const App = {
 
         const info = this.buEl(liste, 'zaehler');
         if (info) {
-            info.innerHTML = `${zeilen.length} von ${imBlatt.length} Einträgen`
-                + (k.gruppeFeld ? ` · ${gruppen.length} Gruppen` : '')
+            info.innerHTML = `${zeilen.length}${App.tx('txt.vonEintraegen', " von {0} Einträgen", [imBlatt.length])}`
+                + (k.gruppeFeld ? ` ${App.tx('txt.gruppen', "· {0} Gruppen", [gruppen.length])}` : '')
                 + k.summen.map(sp => ` · ${sp.titel} <strong>${S.format(summen[sp.feld] || 0, sp.art)}${sp.einheit || ''}</strong>`).join('');
         }
 
@@ -25970,7 +25993,7 @@ const App = {
         return fotos.slice(0, 3).map((f, i) =>
             `<img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt="" onclick="App.zeigeKommissionFoto('${z.id}', ${i}, '${liste}')">`).join('')
             + (fotos.length > 3 ? `<span class="kom-foto-mehr" onclick="App.zeigeKommissionFoto('${z.id}', 3, '${liste}')">+${fotos.length - 3}</span>` : '')
-            + (kannSchreiben ? `<button class="kom-foto-neu" title="Foto aufnehmen oder hinzufügen" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">+ Foto</button>` : '');
+            + (kannSchreiben ? `<button class="kom-foto-neu" title="${App.tx('txt.fotoAufnehmenOderHinzufuegen', "Foto aufnehmen oder hinzufügen")}" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">${App.tx('txt.foto', "+ Foto")}</button>` : '');
     },
 
     // ---------- Maske: aus den Spalten der Excel erzeugt ----------
@@ -25995,9 +26018,9 @@ const App = {
             return (z[feld] !== null && z[feld] !== undefined) ? String(S.zahl(z[feld])).replace('.', ',') : '';
         };
 
-        document.getElementById('buecher-form-titel').textContent = z ? (z.titel || 'Eintrag') : 'Neue Zeile';
+        document.getElementById('buecher-form-titel').textContent = z ? (z.titel || App.tx('txt.eintrag', "Eintrag")) : App.tx('txt.neueZeile', "Neue Zeile");
         document.getElementById('buecher-form-herkunft').textContent =
-            `${k.titel}${z && z.excel_herkunft ? ` · aus Excel: ${z.excel_herkunft}` : ''}`;
+            `${k.titel}${z && z.excel_herkunft ? ` ${App.tx('txt.ausExcel2', "· aus Excel: ")}${z.excel_herkunft}` : ''}`;
 
         const felder = k.spalten().filter(sp => sp.feld && sp.typ !== 'fotos');
         const feldHtml = felder.map(sp => {
@@ -26021,39 +26044,39 @@ const App = {
             }
             const v = (z && z[r.feld] !== null && z[r.feld] !== undefined) ? String(S.zahl(z[r.feld])).replace('.', ',') : '';
             return `<label class="form-label" style="margin:0;">${escapeHtml(r.titel)}</label>
-                <input type="text" id="bu-r-${r.feld}" class="form-control" value="${escapeAttr(v)}" placeholder="leer = rechnen">
-                <span class="shop-leise">fest eingetippt</span><span></span>`;
+                <input type="text" id="bu-r-${r.feld}" class="form-control" value="${escapeAttr(v)}" placeholder="${App.tx('txt.leerRechnen', "leer = rechnen")}">
+                <span class="shop-leise">${App.tx('txt.festEingetippt2', "fest eingetippt")}</span><span></span>`;
         }).join('');
 
         const blattWahl = (k.blaetter && z) ? `
             <div>
-                <span>Blatt:</span>
+                <span>${App.tx('txt.blatt', "Blatt:")}</span>
                 ${k.blaetter().filter(b => b.key !== z.blatt).map(b =>
-                    `<button type="button" class="btn btn-sm btn-outline" onclick="App.verschiebeBuecher('${b.key}')">nach &bdquo;${escapeHtml(b.titel)}&ldquo; verschieben</button>`).join('')}
+                    `<button type="button" class="btn btn-sm btn-outline" onclick="App.verschiebeBuecher('${b.key}')">${App.tx('txt.nachBdquoLdquoVerschieben', "nach &bdquo;{0}&ldquo; verschieben", [escapeHtml(b.titel)])}</button>`).join('')}
             </div>` : '';
 
         document.getElementById('buecher-form-body').innerHTML = `
             <div class="form-row">${feldHtml}</div>
             <details class="kom-aktionen" style="margin-top: 4px;">
-                <summary style="cursor: pointer; font-weight: 600;">Rechenspalten &ndash; Regel dieser Zeile (wie die Formel in der Excel)</summary>
+                <summary style="cursor: pointer; font-weight: 600;">${App.tx('txt.rechenspaltenNdashRegelDieserZeileWie', "Rechenspalten &ndash; Regel dieser Zeile (wie die Formel in der Excel)")}</summary>
                 <div class="kom-regeln-grid" style="margin-top: 8px;">${regeln}</div>
             </details>
             <div class="kom-vorschau" id="bu-vorschau"></div>
             <div style="margin-top: 10px;">
-                <label class="form-label">Fotodokumentation</label>
+                <label class="form-label">${App.tx('txt.fotodokumentation', "Fotodokumentation")}</label>
                 <div id="bu-fotos"></div>
             </div>
             ${(z && kannSchreiben) ? `
             <div class="kom-aktionen">
                 <div>
-                    <span>Verkauf erfassen:</span>
-                    <input type="text" id="bu-verkauf-menge" class="form-control" style="width: 80px;" placeholder="Stück">
+                    <span>${App.tx('txt.verkaufErfassen', "Verkauf erfassen:")}</span>
+                    <input type="text" id="bu-verkauf-menge" class="form-control" style="width: 80px;" placeholder="${App.tx('txt.stueck', "Stück")}">
                     <input type="text" id="bu-verkauf-datum" class="form-control" style="width: 120px;" placeholder="${escapeAttr(this.buDatumHeute())}">
                     <button type="button" class="btn btn-sm btn-primary" onclick="App.verkaufBuecher()">eintragen</button>
                 </div>
                 ${blattWahl}
                 <div>
-                    <button type="button" class="btn btn-sm btn-outline" onclick="App.showBuecherForm('${liste}', null, '${z.id}')">neue Zeile direkt darunter</button>
+                    <button type="button" class="btn btn-sm btn-outline" onclick="App.showBuecherForm('${liste}', null, '${z.id}')">${App.tx('txt.neueZeileDirektDarunter', "neue Zeile direkt darunter")}</button>
                 </div>
             </div>` : ''}
         `;
@@ -26117,7 +26140,7 @@ const App = {
             const roh = el.value.trim();
             if (!roh) { daten[r.feld] = null; return; }
             const ergebnis = S.parseZahl(roh);
-            if (ergebnis.wert === null) { fehler = fehler || `${r.titel}: ${ergebnis.fehler || 'keine gültige Zahl'}`; return; }
+            if (ergebnis.wert === null) { fehler = fehler || `${r.titel}: ${ergebnis.fehler || App.tx('txt.keineGueltigeZahl', "keine gültige Zahl")}`; return; }
             daten[r.feld] = ergebnis.wert;
         });
 
@@ -26146,7 +26169,7 @@ const App = {
         const { liste, id, nachId } = this.buAktuell;
         const k = this.buKonfig(liste);
         const { daten, fehler } = this.buLiesMaske();
-        if (fehler) { this.showToast('error', 'Eingabe', fehler); return; }
+        if (fehler) { this.showToast('error', App.tx('txt.eingabe', "Eingabe"), fehler); return; }
         try {
             if (id) {
                 await ApiClient.updateShopBuecher(k.api, id, daten);
@@ -26157,9 +26180,9 @@ const App = {
             }
             this.hideModal('buecher-form-modal');
             await this.loadShopBuecher(liste);
-            this.showToast('success', 'Gespeichert', id ? 'Zeile aktualisiert' : 'Zeile angelegt');
+            this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), id ? App.tx('txt.zeileAktualisiert', "Zeile aktualisiert") : App.tx('txt.zeileAngelegt', "Zeile angelegt"));
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht gespeichert werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtGespeichertWerden', "Konnte nicht gespeichert werden: ") + error.message);
         }
     },
 
@@ -26167,15 +26190,15 @@ const App = {
         const { liste, id } = this.buAktuell;
         const k = this.buKonfig(liste);
         const menge = ShopListen.parseZahl(document.getElementById('bu-verkauf-menge').value).wert;
-        if (!menge || menge <= 0) { this.showToast('warning', 'Verkauf', 'Bitte die Stückzahl eintragen'); return; }
+        if (!menge || menge <= 0) { this.showToast('warning', App.tx('txt.verkauf2', "Verkauf"), App.tx('txt.bitteDieStueckzahlEintragen', "Bitte die Stückzahl eintragen")); return; }
         const datum = document.getElementById('bu-verkauf-datum').value.trim() || this.buDatumHeute();
         try {
             await ApiClient.verkaufShopBuecher(k.api, id, menge, datum);
             this.hideModal('buecher-form-modal');
             await this.loadShopBuecher(liste);
-            this.showToast('success', 'Verkauf', `${menge} Stück eingetragen`);
+            this.showToast('success', App.tx('txt.verkauf2', "Verkauf"), `${menge}${App.tx('txt.stueckEingetragen', " Stück eingetragen")}`);
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Verkauf konnte nicht eingetragen werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.verkaufKonnteNichtEingetragenWerden', "Verkauf konnte nicht eingetragen werden: ") + error.message);
         }
     },
 
@@ -26187,9 +26210,9 @@ const App = {
             await ApiClient.verschiebeShopBuecher(k.api, id, ziel);
             this.hideModal('buecher-form-modal');
             await this.loadShopBuecher(liste);
-            this.showToast('success', 'Verschoben', `Zeile steht jetzt in "${titel}"`);
+            this.showToast('success', App.tx('txt.verschoben', "Verschoben"), `${App.tx('txt.zeileStehtJetztIn', "Zeile steht jetzt in \"{0}\"", [titel])}`);
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht verschoben werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtVerschobenWerden', "Konnte nicht verschoben werden: ") + error.message);
         }
     },
 
@@ -26197,14 +26220,14 @@ const App = {
         const { liste, id } = this.buAktuell;
         const k = this.buKonfig(liste);
         const z = this.buDaten[liste].find(x => x.id === id);
-        if (!confirm(`"${(z && z.titel) || 'Eintrag'}" löschen?\n\nDer Eintrag wandert in den Papierkorb.`)) return;
+        if (!confirm(`"${(z && z.titel) || App.tx('txt.eintrag', "Eintrag")}${App.tx('txt.loeschenDerEintragWandertInDen', "\" löschen?\n\nDer Eintrag wandert in den Papierkorb.")}`)) return;
         try {
             await ApiClient.deleteShopBuecher(k.api, id);
             this.hideModal('buecher-form-modal');
             await this.loadShopBuecher(liste);
-            this.showToast('success', 'Gelöscht', 'Eintrag ist im Papierkorb');
+            this.showToast('success', App.tx('txt.geloescht', "Gelöscht"), App.tx('txt.eintragIstImPapierkorb', "Eintrag ist im Papierkorb"));
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.konnteNichtGeloeschtWerden', "Konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -26219,7 +26242,7 @@ const App = {
     ladeBuecherFotosHoch: async function(liste, id, dateien) {
         if (!dateien.length) return;
         const k = this.buKonfig(liste);
-        this.showToast('info', 'Fotos', `${dateien.length} Foto(s) werden hochgeladen…`);
+        this.showToast('info', App.tx('txt.fotos', "Fotos"), `${dateien.length}${App.tx('txt.fotoSWerdenHochgeladen', " Foto(s) werden hochgeladen…")}`);
         let ok = 0;
         for (const datei of dateien) {
             try {
@@ -26227,25 +26250,25 @@ const App = {
                 await ApiClient.uploadShopFoto(k.fotoListe, id, blob, (datei.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg');
                 ok++;
             } catch (error) {
-                this.showToast('error', 'Foto', `${datei.name}: ${error.message}`);
+                this.showToast('error', App.tx('txt.foto2', "Foto"), `${datei.name}: ${error.message}`);
             }
         }
         await this.loadShopBuecher(liste);
         if (document.getElementById('buecher-form-modal')?.classList.contains('show')) {
             this.renderBuecherFormFotos(this.buDaten[liste].find(x => x.id === id));
         }
-        if (ok) this.showToast('success', 'Fotos', `${ok} Foto(s) gespeichert`);
+        if (ok) this.showToast('success', App.tx('txt.fotos', "Fotos"), `${ok}${App.tx('txt.fotoSGespeichert', " Foto(s) gespeichert")}`);
     },
 
     loescheBuecherFoto: async function(liste, eintragId, fotoId) {
-        if (!confirm('Foto löschen?')) return;
+        if (!confirm(App.tx('txt.fotoLoeschen2', "Foto löschen?"))) return;
         try {
             await ApiClient.deleteShopFoto(fotoId);
             await this.loadShopBuecher(liste);
             this.renderBuecherFormFotos(this.buDaten[liste].find(x => x.id === eintragId));
             if (document.getElementById('kom-lightbox')?.classList.contains('show')) this.hideModal('kom-lightbox');
         } catch (error) {
-            this.showToast('error', 'Fehler', 'Foto konnte nicht gelöscht werden: ' + error.message);
+            this.showToast('error', App.tx('txt.fehler', "Fehler"), App.tx('txt.fotoKonnteNichtGeloeschtWerden', "Foto konnte nicht gelöscht werden: ") + error.message);
         }
     },
 
@@ -26255,7 +26278,7 @@ const App = {
         const { liste } = this.buAktuell;
         const kannSchreiben = this.komKannSchreiben();
         if (!z) {
-            el.innerHTML = '<span class="shop-leise">Fotos können hinzugefügt werden, sobald die Zeile gespeichert ist.</span>';
+            el.innerHTML = `<span class="shop-leise">${App.tx('txt.fotosKoennenHinzugefuegtWerdenSobaldDie', "Fotos können hinzugefügt werden, sobald die Zeile gespeichert ist.")}</span>`;
             return;
         }
         const fotos = z.fotos || [];
@@ -26263,16 +26286,16 @@ const App = {
             <span style="position: relative; display: inline-block; margin: 2px;">
                 <img src="${escapeAttr(this.komFotoUrl(f.pfad))}" class="kom-foto" loading="lazy" alt=""
                      onclick="App.zeigeKommissionFoto('${z.id}', ${i}, '${liste}')">
-                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="Foto löschen"
+                ${kannSchreiben ? `<button type="button" class="kom-foto-weg" title="${App.tx('txt.fotoLoeschen', "Foto löschen")}"
                      onclick="App.loescheBuecherFoto('${liste}', '${z.id}', '${f.id}')">&times;</button>` : ''}
             </span>`).join('')
-            + (kannSchreiben ? `<button type="button" class="kom-foto-neu" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">+ Foto</button>` : '')
-            + ((!fotos.length && !kannSchreiben) ? '<span class="shop-leise">keine Fotos</span>' : '');
+            + (kannSchreiben ? `<button type="button" class="kom-foto-neu" onclick="App.waehleBuecherFoto('${liste}', '${z.id}')">${App.tx('txt.foto', "+ Foto")}</button>` : '')
+            + ((!fotos.length && !kannSchreiben) ? `<span class="shop-leise">${App.tx('txt.keineFotos', "keine Fotos")}</span>` : '');
     },
 
     // ---------- Excel-Export: Spalten wie im Original, Filter greift ----------
     exportShopBuecher: function(liste) {
-        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', 'Excel-Bibliothek nicht geladen'); return; }
+        if (typeof XLSX === 'undefined') { this.showToast('error', 'Export', App.tx('txt.excelBibliothekNichtGeladen', "Excel-Bibliothek nicht geladen")); return; }
         const S = ShopListen;
         const k = this.buKonfig(liste);
         // Die Fotospalte steht nicht in der Excel - sie bleibt auch im
@@ -26308,9 +26331,9 @@ const App = {
             ws['!cols'] = spalten.map(sp => ({ wpx: sp.breite }));
             XLSX.utils.book_append_sheet(wb, ws, blatt.titel.substring(0, 31));
         });
-        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', 'Der Filter trifft auf keine Zeile zu.'); return; }
+        if (gefiltert && !anzahl) { this.showToast('warning', 'Export', App.tx('txt.derFilterTrifftAufKeineZeile', "Der Filter trifft auf keine Zeile zu.")); return; }
         XLSX.writeFile(wb, `${k.datei}${gefiltert ? '_gefiltert' : ''}_${this.toIsoDate(new Date())}.xlsx`);
-        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? 'Zeile' : 'Zeilen'} exportiert.`);
+        if (gefiltert) this.showToast('success', 'Export', `${anzahl} gefilterte ${anzahl === 1 ? App.tx('txt.zeile2', "Zeile") : App.tx('txt.zeilen2', "Zeilen")} exportiert.`);
     },
 
     // ==========================================
@@ -26341,7 +26364,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden des Shops:', error);
-            this.showToast('Fehler', 'Shop konnte nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.shopKonnteNichtGeladenWerden', "Shop konnte nicht geladen werden"), 'error');
         }
     },
 
@@ -26434,7 +26457,7 @@ const App = {
     populateShopArtikelFilter: function(artikeltypen) {
         const typFilter = document.getElementById('shop-filter-typ');
         if (typFilter) {
-            typFilter.innerHTML = '<option value="">Alle Typen</option>';
+            typFilter.innerHTML = `<option value="">${App.tx('txt.alleTypen', "Alle Typen")}</option>`;
             artikeltypen.forEach(typ => {
                 typFilter.innerHTML += `<option value="${escapeHtml(typ.code)}">${escapeHtml(typ.name)}</option>`;
             });
@@ -26449,7 +26472,7 @@ const App = {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="10" class="text-center text-muted" style="padding: 3rem;">
-                        Keine Artikel vorhanden. Klicken Sie auf "Neuer Artikel" oder importieren Sie Daten aus Excel.
+                        ${App.tx('txt.keineArtikelVorhandenKlickenSieAuf', "Keine Artikel vorhanden. Klicken Sie auf \"Neuer Artikel\" oder importieren Sie Daten aus Excel.")}
                     </td>
                 </tr>
             `;
@@ -26484,11 +26507,11 @@ const App = {
                 </td>
                 <td>
                     <div class="action-buttons">
-                        <button class="btn btn-icon btn-sm" onclick="App.editShopArtikel(${art.id})" title="Bearbeiten">
-                            <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.editShopArtikel(${art.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                         </button>
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteShopArtikel(${art.id})" title="Löschen">
-                            <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteShopArtikel(${art.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                         </button>
                     </div>
                 </td>
@@ -26498,20 +26521,20 @@ const App = {
 
     getArtikelTypLabel: function(typ) {
         const typen = {
-            'buch': 'Buch',
-            'katalog': 'Katalog',
-            'poster': 'Poster',
-            'objekt': 'Objekt/Gadget',
-            'schmuck': 'Schmuck',
-            'sonstiges': 'Sonstiges'
+            'buch': App.tx('txt.buch', "Buch"),
+            'katalog': App.tx('txt.katalog', "Katalog"),
+            'poster': App.tx('txt.poster', "Poster"),
+            'objekt': App.tx('txt.objektGadget', "Objekt/Gadget"),
+            'schmuck': App.tx('txt.schmuck', "Schmuck"),
+            'sonstiges': App.tx('txt.sonstiges', "Sonstiges")
         };
-        return typen[typ] || typ || 'Sonstiges';
+        return typen[typ] || typ || App.tx('txt.sonstiges', "Sonstiges");
     },
 
     getMwstLabel: function(satz) {
         if (satz === '4' || satz === 4) return '4%';
         if (satz === '22' || satz === 22) return '22%';
-        if (satz === 'art74') return 'Art. 74';
+        if (satz === 'art74') return App.tx('txt.art74', "Art. 74");
         return satz || '22%';
     },
 
@@ -26541,7 +26564,7 @@ const App = {
     },
 
     showNewShopArtikelForm: async function() {
-        document.getElementById('shop-artikel-modal-title').textContent = 'Neuer Artikel';
+        document.getElementById('shop-artikel-modal-title').textContent = App.tx('txt.neuerArtikel', "Neuer Artikel");
         document.getElementById('shop-artikel-form').reset();
         document.getElementById('shop-artikel-form-id').value = '';
 
@@ -26565,7 +26588,7 @@ const App = {
         const artikel = await DataManager.getShopArtikelById(id);
         if (!artikel) return;
 
-        document.getElementById('shop-artikel-modal-title').textContent = 'Artikel bearbeiten';
+        document.getElementById('shop-artikel-modal-title').textContent = App.tx('txt.artikelBearbeiten', "Artikel bearbeiten");
         document.getElementById('shop-artikel-form-id').value = artikel.id;
         document.getElementById('shop-artikel-nr').value = artikel.artikelnr || '';
         document.getElementById('shop-artikel-name').value = artikel.name || '';
@@ -26609,7 +26632,7 @@ const App = {
         };
 
         if (!artikelData.name || !artikelData.verkaufspreis) {
-            this.showToast('Fehler', 'Name und Verkaufspreis sind Pflichtfelder', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nameUndVerkaufspreisSindPflichtfelder', "Name und Verkaufspreis sind Pflichtfelder"), 'error');
             return;
         }
 
@@ -26620,24 +26643,24 @@ const App = {
         try {
             await DataManager.saveShopArtikel(artikelData);
             this.closeModal('shop-artikel-form-modal');
-            this.showToast('Erfolg', id ? 'Artikel aktualisiert' : 'Artikel erstellt', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), id ? App.tx('txt.artikelAktualisiert', "Artikel aktualisiert") : App.tx('txt.artikelErstellt', "Artikel erstellt"), 'success');
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Artikel konnte nicht gespeichert werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.artikelKonnteNichtGespeichertWerden', "Artikel konnte nicht gespeichert werden"), 'error');
         }
     },
 
     deleteShopArtikel: async function(id) {
-        if (!confirm('Möchten Sie diesen Artikel wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDiesenArtikelWirklichLoeschen', "Möchten Sie diesen Artikel wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteShopArtikel(id);
-            this.showToast('Erfolg', 'Artikel gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.artikelGeloescht', "Artikel gelöscht"), 'success');
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('Fehler', 'Artikel konnte nicht gelöscht werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.artikelKonnteNichtGeloeschtWerden', "Artikel konnte nicht gelöscht werden"), 'error');
         }
     },
 
@@ -26670,7 +26693,7 @@ const App = {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="9" class="text-center text-muted" style="padding: 3rem;">
-                        Keine Verkäufe vorhanden.
+                        ${App.tx('txt.keineVerkaeufeVorhanden', "Keine Verkäufe vorhanden.")}
                     </td>
                 </tr>
             `;
@@ -26682,19 +26705,19 @@ const App = {
             let beschreibung = '';
 
             if (v.typ === 'artikel') {
-                typBadge = '<span class="badge badge-primary">Artikel</span>';
-                beschreibung = v.artikel_name || `Artikel #${v.artikel_id}`;
+                typBadge = `<span class="badge badge-primary">${App.tx('txt.artikel', "Artikel")}</span>`;
+                beschreibung = v.artikel_name || `${App.tx('txt.artikel2', "Artikel #")}${v.artikel_id}`;
             } else if (v.typ === 'eintritt') {
-                typBadge = '<span class="badge badge-success">Eintritt</span>';
+                typBadge = `<span class="badge badge-success">${App.tx('txt.eintritt', "Eintritt")}</span>`;
                 const tageszeitLabel = v.tageszeit === 'nachmittag' ? 'NM' : (v.tageszeit === 'vormittag' ? 'VM' : '');
                 beschreibung = this.getEintrittKategorieLabel(v.eintritt_kategorie) + (tageszeitLabel ? ` (${tageszeitLabel})` : '');
             } else if (v.typ === 'mitglied') {
-                typBadge = '<span class="badge badge-warning">Mitglied</span>';
+                typBadge = `<span class="badge badge-warning">${App.tx('txt.mitglied', "Mitglied")}</span>`;
                 beschreibung = `${this.getMitgliedKategorieLabel(v.mitglied_kategorie)}${v.mitglied_name ? ': ' + v.mitglied_name : ''}`;
             }
 
             const zahlungsartBadge = v.zahlungsart === 'bar'
-                ? '<span class="badge badge-outline">Bar</span>'
+                ? `<span class="badge badge-outline">${App.tx('txt.bar', "Bar")}</span>`
                 : '<span class="badge badge-info">POS</span>';
 
             return `
@@ -26709,13 +26732,13 @@ const App = {
                     <td>${zahlungsartBadge}</td>
                     <td>
                         ${v.storniert
-                            ? '<span class="badge badge-danger">Storniert</span>'
+                            ? `<span class="badge badge-danger">${App.tx('txt.storniert', "Storniert")}</span>`
                             : `<div class="action-buttons">
-                                <button class="btn btn-icon btn-sm" onclick="App.editShopVerkauf(${v.id})" title="Bearbeiten">
-                                    <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                                <button class="btn btn-icon btn-sm" onclick="App.editShopVerkauf(${v.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                                    <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                                 </button>
-                                <button class="btn btn-icon btn-sm" onclick="App.stornoShopVerkauf(${v.id})" title="Stornieren">
-                                    <img src="assets/icons/12-delete.svg" alt="Storno" class="icon-sm">
+                                <button class="btn btn-icon btn-sm" onclick="App.stornoShopVerkauf(${v.id})" title="${App.tx('txt.stornieren', "Stornieren")}">
+                                    <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.storno', "Storno")}" class="icon-sm">
                                 </button>
                                </div>`
                         }
@@ -26748,9 +26771,9 @@ const App = {
                 const artikel = await DataManager.getShopArtikel() || [];
                 const select = document.getElementById('shop-verkauf-artikel-select');
                 if (select) {
-                    select.innerHTML = '<option value="">-- Artikel wählen --</option>' +
+                    select.innerHTML = `<option value="">${App.tx('txt.artikelWaehlen', "-- Artikel wählen --")}</option>` +
                         artikel.filter(a => (a.bestandAktuell || a.bestand_aktuell || 0) > 0)
-                            .map(a => `<option value="${a.id}" data-preis="${a.verkaufspreis || 0}" data-mwst="${a.mwstSatz || a.mwst_satz || '22'}">${a.artikelnr || 'Art.'} - ${a.name} (${a.bestandAktuell || a.bestand_aktuell || 0} Stk.)</option>`)
+                            .map(a => `<option value="${a.id}" data-preis="${a.verkaufspreis || 0}" data-mwst="${a.mwstSatz || a.mwst_satz || '22'}">${a.artikelnr || App.tx('txt.art2', "Art.")} ${App.tx('txt.stk', "- {0} ({1} Stk.)", [a.name, a.bestandAktuell || a.bestand_aktuell || 0])}</option>`)
                             .join('');
                 }
                 this.openModal('shop-verkauf-artikel-modal');
@@ -26772,7 +26795,7 @@ const App = {
                 const kategorien = alleKategorien.filter(k => k.is_active !== false);
                 const select = document.getElementById('shop-verkauf-eintritt-kat');
                 if (select) {
-                    select.innerHTML = '<option value="">-- Kategorie wählen --</option>' +
+                    select.innerHTML = `<option value="">${App.tx('txt.kategorieWaehlen', "-- Kategorie wählen --")}</option>` +
                         kategorien.map(k => `<option value="${k.code}" data-preis="${k.preis}" data-mwst="${k.mwstSatz || k.mwst_satz || 22}">${k.name} (${this.formatCurrency(k.preis)})</option>`)
                         .join('');
                 }
@@ -26790,7 +26813,7 @@ const App = {
                 const kategorien = alleKategorien.filter(k => k.is_active !== false);
                 const select = document.getElementById('shop-verkauf-mitglied-kat');
                 if (select) {
-                    select.innerHTML = '<option value="">-- Kategorie wählen --</option>' +
+                    select.innerHTML = `<option value="">${App.tx('txt.kategorieWaehlen', "-- Kategorie wählen --")}</option>` +
                         kategorien.map(k => `<option value="${k.code}" data-betrag="${k.betrag}">${k.name} (${this.formatCurrency(k.betrag)})</option>`)
                         .join('');
                 }
@@ -26800,7 +26823,7 @@ const App = {
             }
         } catch (error) {
             console.error('Fehler in showShopVerkaufForm:', error);
-            this.showToast('Fehler', 'Formular konnte nicht geöffnet werden: ' + error.message, 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.formularKonnteNichtGeoeffnetWerden', "Formular konnte nicht geöffnet werden: ") + error.message, 'error');
         }
     },
 
@@ -26849,7 +26872,7 @@ const App = {
         const mwstSatz = option?.dataset.mwst || '22';
 
         if (!artikelId) {
-            this.showToast('Fehler', 'Bitte wählen Sie einen Artikel', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEinenArtikel', "Bitte wählen Sie einen Artikel"), 'error');
             return;
         }
 
@@ -26867,10 +26890,10 @@ const App = {
         try {
             if (editId) {
                 await DataManager.updateShopVerkauf(editId, daten);
-                this.showToast('Erfolg', 'Verkauf aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.verkaufAktualisiert', "Verkauf aktualisiert"), 'success');
             } else {
                 await DataManager.addShopVerkauf(daten);
-                this.showToast('Erfolg', 'Verkauf erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.verkaufErfasst', "Verkauf erfasst"), 'success');
             }
 
             if (form) delete form.dataset.editId;
@@ -26880,7 +26903,7 @@ const App = {
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Verkauf konnte nicht erfasst werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.verkaufKonnteNichtErfasstWerden2', "Verkauf konnte nicht erfasst werden"), 'error');
         }
     },
 
@@ -26913,10 +26936,10 @@ const App = {
         try {
             if (editId) {
                 await DataManager.updateShopVerkauf(editId, daten);
-                this.showToast('Erfolg', 'Eintritt aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.eintrittAktualisiert', "Eintritt aktualisiert"), 'success');
             } else {
                 await DataManager.addShopVerkauf(daten);
-                this.showToast('Erfolg', 'Eintritt erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.eintrittErfasst', "Eintritt erfasst"), 'success');
             }
 
             if (form) delete form.dataset.editId;
@@ -26925,7 +26948,7 @@ const App = {
             await this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Eintritt konnte nicht erfasst werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.eintrittKonnteNichtErfasstWerden', "Eintritt konnte nicht erfasst werden"), 'error');
         }
     },
 
@@ -26956,10 +26979,10 @@ const App = {
         try {
             if (editId) {
                 await DataManager.updateShopVerkauf(editId, daten);
-                this.showToast('Erfolg', 'Mitgliedsbeitrag aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.mitgliedsbeitragAktualisiert', "Mitgliedsbeitrag aktualisiert"), 'success');
             } else {
                 await DataManager.addShopVerkauf(daten);
-                this.showToast('Erfolg', 'Mitgliedsbeitrag erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.mitgliedsbeitragErfasst', "Mitgliedsbeitrag erfasst"), 'success');
             }
 
             if (form) delete form.dataset.editId;
@@ -26968,22 +26991,22 @@ const App = {
             await this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Mitgliedsbeitrag konnte nicht erfasst werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.mitgliedsbeitragKonnteNichtErfasstWerden', "Mitgliedsbeitrag konnte nicht erfasst werden"), 'error');
         }
     },
 
     stornoShopVerkauf: async function(id) {
-        if (!confirm('Möchten Sie diesen Verkauf wirklich stornieren?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDiesenVerkaufWirklichStornier', "Möchten Sie diesen Verkauf wirklich stornieren?"))) return;
 
         try {
             await DataManager.stornoShopVerkauf(id);
-            this.showToast('Erfolg', 'Verkauf storniert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.verkaufStorniert', "Verkauf storniert"), 'success');
             await this.loadShopVerkaeufe();
             await this.loadShopStatistiken();
             await this.loadShopInventar(); // Bestand zurückgeben
         } catch (error) {
             console.error('Fehler beim Stornieren:', error);
-            this.showToast('Fehler', 'Storno fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.stornoFehlgeschlagen', "Storno fehlgeschlagen"), 'error');
         }
     },
 
@@ -26991,7 +27014,7 @@ const App = {
         // Verkauf direkt aus Supabase laden
         const verkauf = await DataManager.getShopVerkaufById(id);
         if (!verkauf) {
-            this.showToast('Fehler', 'Verkauf nicht gefunden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.verkaufNichtGefunden', "Verkauf nicht gefunden"), 'error');
             return;
         }
 
@@ -27052,7 +27075,7 @@ const App = {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="7" class="text-center text-muted" style="padding: 3rem;">
-                        Keine Einkäufe vorhanden.
+                        ${App.tx('txt.keineEinkaeufeVorhanden', "Keine Einkäufe vorhanden.")}
                     </td>
                 </tr>
             `;
@@ -27066,7 +27089,7 @@ const App = {
             // Artikel-ID kann artikelId oder artikel_id sein
             const artId = e.artikelId || e.artikel_id;
             const art = artikelListe.find(a => a.id === artId);
-            const artikelName = art ? art.name : (e.artikel_name || `Artikel #${artId}`);
+            const artikelName = art ? art.name : (e.artikel_name || `${App.tx('txt.artikel2', "Artikel #")}${artId}`);
 
             return `
                 <tr>
@@ -27079,11 +27102,11 @@ const App = {
                     <td>${e.rechnungNr || e.rechnung_nr || '-'}</td>
                     <td>
                         <div class="action-buttons">
-                            <button class="btn btn-icon btn-sm" onclick="App.editShopEinkauf(${e.id})" title="Bearbeiten">
-                                <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                            <button class="btn btn-icon btn-sm" onclick="App.editShopEinkauf(${e.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                                <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                             </button>
-                            <button class="btn btn-icon btn-sm" onclick="App.deleteShopEinkauf(${e.id})" title="Löschen">
-                                <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                            <button class="btn btn-icon btn-sm" onclick="App.deleteShopEinkauf(${e.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                                <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                             </button>
                         </div>
                     </td>
@@ -27096,8 +27119,8 @@ const App = {
         const artikel = await DataManager.getShopArtikel() || [];
         const select = document.getElementById('shop-einkauf-artikel');
         if (select) {
-            select.innerHTML = '<option value="">-- Artikel wählen --</option>' +
-                artikel.map(a => `<option value="${a.id}">${a.artikelnr || 'Art.'} - ${a.name}</option>`).join('');
+            select.innerHTML = `<option value="">${App.tx('txt.artikelWaehlen', "-- Artikel wählen --")}</option>` +
+                artikel.map(a => `<option value="${a.id}">${a.artikelnr || App.tx('txt.art2', "Art.")} - ${a.name}</option>`).join('');
         }
 
         const form = document.getElementById('shop-einkauf-form');
@@ -27124,7 +27147,7 @@ const App = {
         const notizen = document.getElementById('shop-einkauf-notizen').value.trim();
 
         if (!artikelId || !menge) {
-            this.showToast('Fehler', 'Artikel und Menge sind Pflichtfelder', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.artikelUndMengeSindPflichtfelder', "Artikel und Menge sind Pflichtfelder"), 'error');
             return;
         }
 
@@ -27141,7 +27164,7 @@ const App = {
                     rechnungNr: rechnungNr,
                     notizen: notizen
                 });
-                this.showToast('Erfolg', 'Einkauf aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.einkaufAktualisiert', "Einkauf aktualisiert"), 'success');
             } else {
                 // Neuen Einkauf anlegen
                 await DataManager.addShopEinkauf({
@@ -27154,7 +27177,7 @@ const App = {
                     rechnungNr: rechnungNr,
                     notizen: notizen
                 });
-                this.showToast('Erfolg', 'Einkauf erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.einkaufErfasst', "Einkauf erfasst"), 'success');
             }
 
             // Edit-ID zurücksetzen
@@ -27165,7 +27188,7 @@ const App = {
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', error.message || 'Einkauf konnte nicht erfasst werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.einkaufKonnteNichtErfasstWerden', "Einkauf konnte nicht erfasst werden"), 'error');
         }
     },
 
@@ -27173,7 +27196,7 @@ const App = {
         const einkaeufe = await DataManager.getShopEinkaeufe() || [];
         const einkauf = einkaeufe.find(e => e.id === id);
         if (!einkauf) {
-            this.showToast('Fehler', 'Einkauf nicht gefunden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.einkaufNichtGefunden', "Einkauf nicht gefunden"), 'error');
             return;
         }
 
@@ -27194,16 +27217,16 @@ const App = {
     },
 
     deleteShopEinkauf: async function(id) {
-        if (!confirm('Möchten Sie diesen Einkauf wirklich löschen? Der Bestand wird entsprechend angepasst.')) return;
+        if (!confirm(App.tx('txt.moechtenSieDiesenEinkaufWirklichLoeschen', "Möchten Sie diesen Einkauf wirklich löschen? Der Bestand wird entsprechend angepasst."))) return;
 
         try {
             await DataManager.deleteShopEinkauf(id);
-            this.showToast('Erfolg', 'Einkauf gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.einkaufGeloescht', "Einkauf gelöscht"), 'success');
             await this.loadShopEinkaeufe();
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('Fehler', 'Einkauf konnte nicht gelöscht werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.einkaufKonnteNichtGeloeschtWerden', "Einkauf konnte nicht gelöscht werden"), 'error');
         }
     },
 
@@ -27255,7 +27278,7 @@ const App = {
         if (!tbody) return;
 
         if (shopRechnungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted">Keine Rechnungen für Shop gefunden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" class="text-center text-muted">${App.tx('txt.keineRechnungenFuerShopGefunden', "Keine Rechnungen für Shop gefunden")}</td></tr>`;
             return;
         }
 
@@ -27269,11 +27292,11 @@ const App = {
             // Verknüpften Einkauf finden
             const verknuepfterEinkauf = einkaeufe.find(e => e.rechnungId === r.id || e.rechnungNr === r.rechnungsnummer);
 
-            let statusBadge = '<span class="badge">Offen</span>';
+            let statusBadge = `<span class="badge">${App.tx('txt.offen', "Offen")}</span>`;
             if (status.bezahlt) {
-                statusBadge = '<span class="badge badge-success">Bezahlt</span>';
+                statusBadge = `<span class="badge badge-success">${App.tx('txt.bezahlt', "Bezahlt")}</span>`;
             } else if (status.kontrolliert) {
-                statusBadge = '<span class="badge badge-warning">Kontrolliert</span>';
+                statusBadge = `<span class="badge badge-warning">${App.tx('txt.kontrolliert', "Kontrolliert")}</span>`;
             }
 
             return `
@@ -27285,15 +27308,15 @@ const App = {
                     <td style="text-align: center;">${statusBadge}</td>
                     <td>
                         ${verknuepfterEinkauf
-                            ? `<span class="badge badge-info">Einkauf #${verknuepfterEinkauf.id}</span>`
-                            : `<button class="btn btn-outline btn-sm" onclick="App.verknuepfeRechnungMitEinkauf('${r.id}')">Verknüpfen</button>`
+                            ? `<span class="badge badge-info">${App.tx('txt.einkauf', "Einkauf #")}${verknuepfterEinkauf.id}</span>`
+                            : `<button class="btn btn-outline btn-sm" onclick="App.verknuepfeRechnungMitEinkauf('${r.id}')">${App.tx('txt.verknuepfen', "Verknüpfen")}</button>`
                         }
                     </td>
                     <td>
                         <div style="display: flex; gap: 0.25rem;">
-                            ${!status.kontrolliert ? `<button class="btn btn-outline btn-sm" onclick="App.setShopRechnungKontrolliert('${r.id}')" title="Als kontrolliert markieren">✓</button>` : ''}
-                            ${!status.bezahlt ? `<button class="btn btn-outline btn-sm" onclick="App.setShopRechnungBezahlt('${r.id}')" title="Als bezahlt markieren">€</button>` : ''}
-                            ${r.pdfExists || r.filePath ? `<button class="btn btn-outline btn-sm" onclick="App.showPdfPreview('${r.partitaIva || ''}', '${r.dokumentNr || ''}', '${r.filePath || ''}')" title="PDF anzeigen">👁</button>` : ''}
+                            ${!status.kontrolliert ? `<button class="btn btn-outline btn-sm" onclick="App.setShopRechnungKontrolliert('${r.id}')" title="${App.tx('txt.alsKontrolliertMarkieren', "Als kontrolliert markieren")}">✓</button>` : ''}
+                            ${!status.bezahlt ? `<button class="btn btn-outline btn-sm" onclick="App.setShopRechnungBezahlt('${r.id}')" title="${App.tx('txt.alsBezahltMarkieren', "Als bezahlt markieren")}">€</button>` : ''}
+                            ${r.pdfExists || r.filePath ? `<button class="btn btn-outline btn-sm" onclick="App.showPdfPreview('${r.partitaIva || ''}', '${r.dokumentNr || ''}', '${r.filePath || ''}')" title="${App.tx('txt.pdfAnzeigen', "PDF anzeigen")}">👁</button>` : ''}
                         </div>
                     </td>
                 </tr>
@@ -27304,7 +27327,7 @@ const App = {
     setShopRechnungKontrolliert: function(rechnungId) {
         if (DataManager.setRechnungStatus) {
             DataManager.setRechnungStatus(rechnungId, { kontrolliert: true, kontrolliertAt: new Date().toISOString() });
-            this.showToast('Erfolg', 'Rechnung als kontrolliert markiert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.rechnungAlsKontrolliertMarkiert', "Rechnung als kontrolliert markiert"), 'success');
             this.loadShopRechnungen();
         }
     },
@@ -27312,7 +27335,7 @@ const App = {
     setShopRechnungBezahlt: function(rechnungId) {
         if (DataManager.setRechnungStatus) {
             DataManager.setRechnungStatus(rechnungId, { bezahlt: true, bezahltAt: new Date().toISOString() });
-            this.showToast('Erfolg', 'Rechnung als bezahlt markiert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.rechnungAlsBezahltMarkiert', "Rechnung als bezahlt markiert"), 'success');
             this.loadShopRechnungen();
         }
     },
@@ -27325,7 +27348,7 @@ const App = {
             const rechnung = alleRechnungen.find(r => String(r.id) === String(rechnungId));
 
             if (!rechnung) {
-                this.showToast('Fehler', 'Rechnung nicht gefunden', 'error');
+                this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.rechnungNichtGefunden', "Rechnung nicht gefunden"), 'error');
                 return;
             }
 
@@ -27343,49 +27366,49 @@ const App = {
             content.innerHTML = `
                 <div class="details-grid" style="display: grid; gap: 1rem;">
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Lieferant</span>
-                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt')}</strong>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.lieferant3', "Lieferant")}</span>
+                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || App.tx('txt.unbekannt', "Unbekannt"))}</strong>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Partita IVA</span>
                         <span>${partitaIva || '-'}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Dokument-Nr.</span>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.dokumentNr', "Dokument-Nr.")}</span>
                         <span>${dokumentNr || '-'}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Datum</span>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.datum', "Datum")}</span>
                         <span>${this.formatDate(rechnung.datum)}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Betrag (Netto)</span>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.betragNetto', "Betrag (Netto)")}</span>
                         <strong style="${betrag < 0 ? 'color: var(--error-color);' : ''}">${this.formatCurrency(betrag)}</strong>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Projekt-ID</span>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.projektId', "Projekt-ID")}</span>
                         <span>${rechnung.projektId || rechnung.projekt_id || '-'}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
-                        <span style="color: var(--text-secondary);">Beschreibung</span>
+                        <span style="color: var(--text-secondary);">${App.tx('txt.beschreibung', "Beschreibung")}</span>
                         <span>${escapeHtml(rechnung.beschreibung || '-')}</span>
                     </div>
                     <div class="detail-row" style="display: flex; justify-content: space-between; padding: 0.5rem 0; border-bottom: 1px solid var(--border-color);">
                         <span style="color: var(--text-secondary);">Status</span>
                         <span>
-                            ${status.bezahlt ? '<span class="badge badge-success">Bezahlt</span>' :
-                              status.kontrolliert ? '<span class="badge badge-warning">Kontrolliert</span>' :
-                              '<span class="badge badge-secondary">Offen</span>'}
+                            ${status.bezahlt ? `<span class="badge badge-success">${App.tx('txt.bezahlt', "Bezahlt")}</span>` :
+                              status.kontrolliert ? `<span class="badge badge-warning">${App.tx('txt.kontrolliert', "Kontrolliert")}</span>` :
+                              `<span class="badge badge-secondary">${App.tx('txt.offen', "Offen")}</span>`}
                         </span>
                     </div>
                     ${hasPdf ? `
                     <div class="detail-row" style="padding: 0.5rem 0;">
                         <button onclick="App.closeModal('shop-rechnung-details-modal'); App.showPdfPreview('${partitaIva}', '${dokumentNr}', '${filePath}')" class="btn btn-primary" style="width: 100%;">
-                            PDF anzeigen
+                            ${App.tx('txt.pdfAnzeigen', "PDF anzeigen")}
                         </button>
                     </div>` : `
                     <div class="detail-row" style="padding: 0.5rem 0; text-align: center; color: var(--text-secondary);">
-                        <em>Kein PDF vorhanden</em>
+                        <em>${App.tx('txt.keinPdfVorhanden', "Kein PDF vorhanden")}</em>
                     </div>`}
                 </div>
             `;
@@ -27393,7 +27416,7 @@ const App = {
             this.showModal('shop-rechnung-details-modal');
         } catch (error) {
             console.error('Fehler beim Laden der Rechnungsdetails:', error);
-            this.showToast('Fehler', 'Rechnungsdetails konnten nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.rechnungsdetailsKonntenNichtGeladenWerde', "Rechnungsdetails konnten nicht geladen werden"), 'error');
         }
     },
 
@@ -27405,7 +27428,7 @@ const App = {
             const rechnung = alleRechnungen.find(r => String(r.id) === String(rechnungId));
 
             if (!rechnung) {
-                this.showToast('Fehler', 'Rechnung nicht gefunden', 'error');
+                this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.rechnungNichtGefunden', "Rechnung nicht gefunden"), 'error');
                 return;
             }
 
@@ -27415,7 +27438,7 @@ const App = {
             const unverknuepft = einkaeufe.filter(e => !e.rechnungId && !e.rechnung_id);
 
             if (unverknuepft.length === 0) {
-                this.showToast('Info', 'Keine unverknüpften Einkäufe vorhanden', 'info');
+                this.showToast('Info', App.tx('txt.keineUnverknuepftenEinkaeufeVorhanden', "Keine unverknüpften Einkäufe vorhanden"), 'info');
                 return;
             }
 
@@ -27425,7 +27448,7 @@ const App = {
             rechnungInfo.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <div>
-                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || 'Unbekannt')}</strong>
+                        <strong>${escapeHtml(rechnung.fornitoreName || rechnung.fornitore_name || App.tx('txt.unbekannt', "Unbekannt"))}</strong>
                         <br><small style="color: var(--text-secondary);">${escapeHtml(rechnung.dokumentNr || rechnung.dokument_nr || '')} - ${this.formatDate(rechnung.datum)}</small>
                     </div>
                     <div style="text-align: right;">
@@ -27445,12 +27468,12 @@ const App = {
                          onmouseover="this.style.background='var(--bg-tertiary)'"
                          onmouseout="this.style.background='var(--bg-secondary)'">
                         <div>
-                            <strong>${art?.name || 'Unbekannt'}</strong>
+                            <strong>${art?.name || App.tx('txt.unbekannt', "Unbekannt")}</strong>
                             <br><small style="color: var(--text-secondary);">${e.menge || 1}x - ${this.formatDate(e.datum)}</small>
                         </div>
                         <div style="text-align: right;">
                             <strong>${this.formatCurrency(einkaufBetrag)}</strong>
-                            <br><button class="btn btn-primary btn-sm">Verknüpfen</button>
+                            <br><button class="btn btn-primary btn-sm">${App.tx('txt.verknuepfen', "Verknüpfen")}</button>
                         </div>
                     </div>
                 `;
@@ -27459,7 +27482,7 @@ const App = {
             this.showModal('shop-einkauf-verknuepfung-modal');
         } catch (error) {
             console.error('Fehler beim Öffnen des Verknüpfungs-Modals:', error);
-            this.showToast('Fehler', 'Modal konnte nicht geöffnet werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.modalKonnteNichtGeoeffnetWerden', "Modal konnte nicht geöffnet werden"), 'error');
         }
     },
 
@@ -27475,13 +27498,13 @@ const App = {
                 await DataManager.updateShopEinkauf(einkauf.id, einkauf);
 
                 this.closeModal('shop-einkauf-verknuepfung-modal');
-                this.showToast('Erfolg', 'Rechnung mit Einkauf verknüpft', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.rechnungMitEinkaufVerknuepft', "Rechnung mit Einkauf verknüpft"), 'success');
                 await this.loadShopRechnungen();
                 await this.loadShopEinkaeufe();
             }
         } catch (error) {
             console.error('Fehler beim Verknüpfen:', error);
-            this.showToast('Fehler', error.message || 'Verknüpfung fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.verknuepfungFehlgeschlagen2', "Verknüpfung fehlgeschlagen"), 'error');
         }
     },
 
@@ -27528,19 +27551,19 @@ const App = {
                 const m74 = mwst['art74'] || { netto: 0, mwst: 0, brutto: 0 };
                 mwstTable.innerHTML = `
                     <tr>
-                        <td>4% (Bücher)</td>
+                        <td>${App.tx('txt.t4Buecher', "4% (Bücher)")}</td>
                         <td class="text-right">${this.formatCurrency(m4.netto || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m4.mwst || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m4.brutto || 0)}</td>
                     </tr>
                     <tr>
-                        <td>22% (Standard)</td>
+                        <td>${App.tx('txt.t22Standard', "22% (Standard)")}</td>
                         <td class="text-right">${this.formatCurrency(m22.netto || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m22.mwst || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m22.brutto || 0)}</td>
                     </tr>
                     <tr>
-                        <td>Art. 74 (Marge)</td>
+                        <td>${App.tx('txt.art74Marge', "Art. 74 (Marge)")}</td>
                         <td class="text-right">${this.formatCurrency(m74.netto || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m74.mwst || 0)}</td>
                         <td class="text-right">${this.formatCurrency(m74.brutto || 0)}</td>
@@ -27566,11 +27589,11 @@ const App = {
 
             let beschreibung = '';
             if (v.typ === 'artikel') {
-                beschreibung = v.artikel_name || `Artikel #${v.artikel_id}`;
+                beschreibung = v.artikel_name || `${App.tx('txt.artikel2', "Artikel #")}${v.artikel_id}`;
             } else if (v.typ === 'eintritt') {
                 beschreibung = this.getEintrittKategorieLabel(v.eintritt_kategorie);
             } else if (v.typ === 'mitglied') {
-                beschreibung = `Mitglied: ${v.mitglied_name || this.getMitgliedKategorieLabel(v.mitglied_kategorie)}`;
+                beschreibung = `${App.tx('txt.mitglied2', "Mitglied: ")}${v.mitglied_name || this.getMitgliedKategorieLabel(v.mitglied_kategorie)}`;
             }
 
             bewegungen.push({
@@ -27604,7 +27627,7 @@ const App = {
         if (bewegungen.length === 0) {
             tbody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="text-center text-muted">Keine Bewegungen an diesem Tag</td>
+                    <td colspan="6" class="text-center text-muted">${App.tx('txt.keineBewegungenAnDiesemTag', "Keine Bewegungen an diesem Tag")}</td>
                 </tr>
             `;
             return;
@@ -27616,37 +27639,37 @@ const App = {
             if (b.isVerkauf) {
                 // Verkauf
                 if (b.subtyp === 'eintritt') {
-                    typLabel = 'Eintritt';
+                    typLabel = App.tx('txt.eintritt', "Eintritt");
                     typClass = 'badge-success';
                 } else if (b.subtyp === 'artikel') {
-                    typLabel = 'Artikel';
+                    typLabel = App.tx('txt.artikel', "Artikel");
                     typClass = 'badge-primary';
                 } else if (b.subtyp === 'mitglied') {
-                    typLabel = 'Mitglied';
+                    typLabel = App.tx('txt.mitglied', "Mitglied");
                     typClass = 'badge-warning';
                 } else {
-                    typLabel = 'Verkauf';
+                    typLabel = App.tx('txt.verkauf2', "Verkauf");
                     typClass = 'badge-success';
                 }
                 // Zahlungsart anzeigen
                 const zahlBadge = b.zahlungsart === 'bar' ? '' : ' <span class="badge badge-info">POS</span>';
-                aktionen = `<button class="btn btn-icon btn-sm" onclick="App.editShopVerkauf(${b.id})" title="Bearbeiten">
-                                <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                aktionen = `<button class="btn btn-icon btn-sm" onclick="App.editShopVerkauf(${b.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                                <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                             </button>
-                            <button class="btn btn-icon btn-sm" onclick="App.stornoShopVerkauf(${b.id})" title="Stornieren">
-                                <img src="assets/icons/12-delete.svg" alt="Storno" class="icon-sm">
+                            <button class="btn btn-icon btn-sm" onclick="App.stornoShopVerkauf(${b.id})" title="${App.tx('txt.stornieren', "Stornieren")}">
+                                <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.storno', "Storno")}" class="icon-sm">
                             </button>${zahlBadge}`;
             } else {
                 // Entnahme/Einlage
-                typLabel = b.typ === 'entnahme' ? 'Entnahme' : (b.typ === 'einlage' ? 'Einlage' : 'Korrektur');
+                typLabel = b.typ === 'entnahme' ? App.tx('txt.entnahme', "Entnahme") : (b.typ === 'einlage' ? App.tx('txt.einlage', "Einlage") : App.tx('txt.korrektur', "Korrektur"));
                 typClass = b.typ === 'entnahme' ? 'badge-danger' : 'badge-info';
                 aktionen = b.storniert
-                    ? '<span class="badge badge-outline">Storniert</span>'
-                    : `<button class="btn btn-icon btn-sm" onclick="App.editKassenBewegung(${b.id})" title="Bearbeiten">
-                            <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                    ? `<span class="badge badge-outline">${App.tx('txt.storniert', "Storniert")}</span>`
+                    : `<button class="btn btn-icon btn-sm" onclick="App.editKassenBewegung(${b.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                         </button>
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteKassenBewegung(${b.id})" title="Löschen">
-                            <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteKassenBewegung(${b.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                         </button>`;
             }
 
@@ -27690,17 +27713,17 @@ const App = {
         const grund = document.getElementById('shop-entnahme-grund').value.trim();
 
         if (betrag <= 0) {
-            this.showToast('Fehler', 'Bitte geben Sie einen Betrag ein', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteGebenSieEinenBetragEin', "Bitte geben Sie einen Betrag ein"), 'error');
             return;
         }
 
         try {
             if (editId) {
                 DataManager.updateKassenBewegung(editId, { betrag: -Math.abs(betrag), grund, datum });
-                this.showToast('Erfolg', 'Entnahme aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.entnahmeAktualisiert', "Entnahme aktualisiert"), 'success');
             } else {
                 DataManager.addKassenEntnahme(betrag, grund, datum);
-                this.showToast('Erfolg', 'Entnahme erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.entnahmeErfasst', "Entnahme erfasst"), 'success');
             }
             if (form) delete form.dataset.editId;
             this.closeModal('shop-kassen-entnahme-modal');
@@ -27708,7 +27731,7 @@ const App = {
             this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Entnahme fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.entnahmeFehlgeschlagen', "Entnahme fehlgeschlagen"), 'error');
         }
     },
 
@@ -27732,17 +27755,17 @@ const App = {
         const grund = document.getElementById('shop-einlage-grund').value.trim();
 
         if (betrag <= 0) {
-            this.showToast('Fehler', 'Bitte geben Sie einen Betrag ein', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteGebenSieEinenBetragEin', "Bitte geben Sie einen Betrag ein"), 'error');
             return;
         }
 
         try {
             if (editId) {
                 DataManager.updateKassenBewegung(editId, { betrag, grund, datum });
-                this.showToast('Erfolg', 'Einlage aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.einlageAktualisiert', "Einlage aktualisiert"), 'success');
             } else {
                 DataManager.addKassenEinlage(betrag, grund, datum);
-                this.showToast('Erfolg', 'Einlage erfasst', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.einlageErfasst', "Einlage erfasst"), 'success');
             }
             if (form) delete form.dataset.editId;
             this.closeModal('shop-kassen-einlage-modal');
@@ -27750,7 +27773,7 @@ const App = {
             this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Einlage fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.einlageFehlgeschlagen', "Einlage fehlgeschlagen"), 'error');
         }
     },
 
@@ -27758,7 +27781,7 @@ const App = {
         const bewegungen = DataManager.getAllKassenBewegungen ? DataManager.getAllKassenBewegungen() : [];
         const bewegung = bewegungen.find(b => b.id === id);
         if (!bewegung) {
-            this.showToast('Fehler', 'Bewegung nicht gefunden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bewegungNichtGefunden', "Bewegung nicht gefunden"), 'error');
             return;
         }
 
@@ -27782,16 +27805,16 @@ const App = {
     },
 
     deleteKassenBewegung: async function(id) {
-        if (!confirm('Möchten Sie diese Kassen-Bewegung wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDieseKassenBewegungWirklich', "Möchten Sie diese Kassen-Bewegung wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteKassenBewegung(id);
-            this.showToast('Erfolg', 'Bewegung gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.bewegungGeloescht', "Bewegung gelöscht"), 'success');
             await this.loadShopKasse();
             await this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Löschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen2', "Löschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -27825,7 +27848,7 @@ const App = {
         const betrag = parseFloat(document.getElementById('shop-anfangsbestand-betrag').value) || 0;
 
         if (!datum) {
-            this.showToast('Fehler', 'Bitte Datum eingeben', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteDatumEingeben', "Bitte Datum eingeben"), 'error');
             return;
         }
 
@@ -27839,12 +27862,12 @@ const App = {
             await DataManager.setzeAnfangsbestand(vortagStr, betrag);
 
             this.closeModal('shop-anfangsbestand-modal');
-            this.showToast('Erfolg', 'Anfangsbestand gesetzt', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.anfangsbestandGesetzt', "Anfangsbestand gesetzt"), 'success');
             await this.loadShopKasse();
             await this.loadShopStatistiken();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', error.message || 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -27853,7 +27876,7 @@ const App = {
             const istBestand = parseFloat(document.getElementById('kasse-ist-bestand')?.value);
 
             if (isNaN(istBestand)) {
-                this.showToast('Fehler', 'Bitte geben Sie den Ist-Bestand ein', 'error');
+                this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteGebenSieDenIstBestand', "Bitte geben Sie den Ist-Bestand ein"), 'error');
                 return;
             }
 
@@ -27867,17 +27890,17 @@ const App = {
                 differenzEl.style.display = 'block';
                 differenzEl.innerHTML = `
                     <span style="color: ${diff === 0 ? 'var(--success-color)' : 'var(--danger-color)'};">
-                        Differenz: ${this.formatCurrency(diff)} ${diff === 0 ? '✓' : '⚠'}
+                        ${App.tx('txt.differenz', "Differenz: ")}${this.formatCurrency(diff)} ${diff === 0 ? '✓' : '⚠'}
                     </span>
                 `;
             }
 
-            this.showToast('Erfolg', 'Kassenabschluss erstellt', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kassenabschlussErstellt', "Kassenabschluss erstellt"), 'success');
             await this.loadShopKasse();
 
         } catch (error) {
             console.error('Fehler beim Kassenabschluss:', error);
-            this.showToast('Fehler', error.message || 'Kassenabschluss fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.kassenabschlussFehlgeschlagen', "Kassenabschluss fehlgeschlagen"), 'error');
         }
     },
 
@@ -27904,7 +27927,7 @@ const App = {
 
         } catch (error) {
             console.error('Fehler beim Laden der Ausgaben:', error);
-            this.showToast('Fehler', 'Ausgaben konnten nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.ausgabenKonntenNichtGeladenWerden', "Ausgaben konnten nicht geladen werden"), 'error');
         }
     },
 
@@ -27932,7 +27955,7 @@ const App = {
             tbody.innerHTML = `
                 <tr>
                     <td colspan="7" class="text-center text-muted" style="padding: 3rem;">
-                        Keine Ausgaben vorhanden. Klicken Sie auf "+ Neue Ausgabe" um eine Publikation auszugeben.
+                        ${App.tx('txt.keineAusgabenVorhandenKlickenSieAuf', "Keine Ausgaben vorhanden. Klicken Sie auf \"+ Neue Ausgabe\" um eine Publikation auszugeben.")}
                     </td>
                 </tr>
             `;
@@ -27941,14 +27964,14 @@ const App = {
 
         tbody.innerHTML = ausgaben.map(a => {
             const typBadge = a.empfaenger_typ === 'mitarbeiter'
-                ? '<span class="badge badge-primary">Mitarbeiter</span>'
-                : '<span class="badge badge-outline">Extern</span>';
+                ? `<span class="badge badge-primary">${App.tx('txt.mitarbeiter', "Mitarbeiter")}</span>`
+                : `<span class="badge badge-outline">${App.tx('txt.extern', "Extern")}</span>`;
 
             return `
                 <tr>
                     <td>${this.formatDate(a.datum)}</td>
                     <td>
-                        <strong>${a.artikel_name || 'Unbekannt'}</strong>
+                        <strong>${a.artikel_name || App.tx('txt.unbekannt', "Unbekannt")}</strong>
                         ${a.artikel_nr ? `<br><small class="text-muted">${a.artikel_nr}</small>` : ''}
                     </td>
                     <td class="text-center">${a.menge}</td>
@@ -27960,8 +27983,8 @@ const App = {
                     <td>${a.zweck || '-'}</td>
                     <td>
                         <div class="action-buttons">
-                            <button class="btn btn-icon btn-sm" onclick="App.deleteShopAusgabe(${a.id})" title="Löschen">
-                                <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                            <button class="btn btn-icon btn-sm" onclick="App.deleteShopAusgabe(${a.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                                <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                             </button>
                         </div>
                     </td>
@@ -27978,17 +28001,17 @@ const App = {
             // Artikel-Dropdown befüllen
             const artikel = await DataManager.getShopArtikel();
             const artikelSelect = document.getElementById('shop-ausgabe-artikel');
-            artikelSelect.innerHTML = '<option value="">-- Artikel auswählen --</option>';
+            artikelSelect.innerHTML = `<option value="">${App.tx('txt.artikelAuswaehlen', "-- Artikel auswählen --")}</option>`;
             artikel.filter(a => a.is_active !== false && a.isActive !== false).forEach(a => {
                 const bestand = a.bestandAktuell ?? a.bestand_aktuell ?? 0;
-                artikelSelect.innerHTML += `<option value="${escapeHtml(a.id)}" data-bestand="${escapeHtml(bestand)}">${escapeHtml(a.name)} (Bestand: ${escapeHtml(bestand)})</option>`;
+                artikelSelect.innerHTML += `<option value="${escapeHtml(a.id)}" data-bestand="${escapeHtml(bestand)}">${escapeHtml(a.name)}${App.tx('txt.bestand2', " (Bestand: {0})", [escapeHtml(bestand)])}</option>`;
             });
 
             // Mitarbeiter-Dropdown befüllen
             // Verwende auth_id (UUID) für empfaenger_user_id, nicht id (Integer)
             const users = await DataManager.getUsers();
             const mitarbeiterSelect = document.getElementById('shop-ausgabe-mitarbeiter');
-            mitarbeiterSelect.innerHTML = '<option value="">-- Mitarbeiter auswählen --</option>';
+            mitarbeiterSelect.innerHTML = `<option value="">${App.tx('txt.mitarbeiterAuswaehlen', "-- Mitarbeiter auswählen --")}</option>`;
             users.forEach(u => {
                 // auth_id ist die UUID für den FK in shop_ausgaben
                 const userId = u.auth_id || u.id;
@@ -27998,7 +28021,7 @@ const App = {
             // Externe Empfänger laden
             const externe = await DataManager.getExterneEmpfaenger();
             const externSelect = document.getElementById('shop-ausgabe-extern-select');
-            externSelect.innerHTML = '<option value="">-- Bestehend auswählen --</option><option value="__NEU__">+ Neue Person erfassen</option>';
+            externSelect.innerHTML = `<option value="">${App.tx('txt.bestehendAuswaehlen', "-- Bestehend auswählen --")}</option><option value="__NEU__">${App.tx('txt.neuePersonErfassen', "+ Neue Person erfassen")}</option>`;
             externe.forEach(e => {
                 externSelect.innerHTML += `<option value="${escapeHtml(e.id)}">${escapeHtml(e.name)}${e.notiz ? ' (' + escapeHtml(e.notiz) + ')' : ''}</option>`;
             });
@@ -28016,7 +28039,7 @@ const App = {
             this.openModal('shop-ausgabe-modal');
         } catch (error) {
             console.error('Fehler beim Öffnen des Ausgabe-Formulars:', error);
-            this.showToast('Fehler', 'Formular konnte nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.formularKonnteNichtGeladenWerden', "Formular konnte nicht geladen werden"), 'error');
         }
     },
 
@@ -28136,7 +28159,7 @@ const App = {
 
             // Bestandsprüfung
             if (menge > bestand) {
-                this.showToast('Fehler', `Nicht genügend Bestand (${bestand} verfügbar)`, 'error');
+                this.showToast(App.tx('txt.fehler', "Fehler"), `${App.tx('txt.nichtGenuegendBestandVerfuegbar', "Nicht genügend Bestand ({0} verfügbar)", [bestand])}`, 'error');
                 return;
             }
 
@@ -28153,7 +28176,7 @@ const App = {
             if (empfaengerTyp === 'mitarbeiter') {
                 const mitarbeiterId = document.getElementById('shop-ausgabe-mitarbeiter').value;
                 if (!mitarbeiterId) {
-                    this.showToast('Fehler', 'Bitte wählen Sie einen Mitarbeiter aus', 'error');
+                    this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEinenMitarbeiterAus', "Bitte wählen Sie einen Mitarbeiter aus"), 'error');
                     return;
                 }
                 ausgabe.empfaenger_user_id = mitarbeiterId;
@@ -28162,7 +28185,7 @@ const App = {
                 if (externSelect === '__NEU__') {
                     const externName = document.getElementById('shop-ausgabe-extern-name').value.trim();
                     if (!externName) {
-                        this.showToast('Fehler', 'Bitte geben Sie einen Namen ein', 'error');
+                        this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteGebenSieEinenNamenEin2', "Bitte geben Sie einen Namen ein"), 'error');
                         return;
                     }
                     // Zuerst neue externe Person anlegen
@@ -28174,37 +28197,37 @@ const App = {
                 } else if (externSelect) {
                     ausgabe.empfaenger_extern_id = parseInt(externSelect);
                 } else {
-                    this.showToast('Fehler', 'Bitte wählen Sie eine externe Person aus oder erfassen Sie eine neue', 'error');
+                    this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteWaehlenSieEineExternePerson', "Bitte wählen Sie eine externe Person aus oder erfassen Sie eine neue"), 'error');
                     return;
                 }
             }
 
             await DataManager.addShopAusgabe(ausgabe);
 
-            this.showToast('Erfolg', 'Ausgabe erfasst', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.ausgabeErfasst', "Ausgabe erfasst"), 'success');
             this.closeModal('shop-ausgabe-modal');
             await this.loadShopAusgaben();
             await this.loadShopInventar(); // Bestand aktualisieren
 
         } catch (error) {
             console.error('Fehler beim Speichern der Ausgabe:', error);
-            this.showToast('Fehler', 'Ausgabe konnte nicht gespeichert werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.ausgabeKonnteNichtGespeichertWerden', "Ausgabe konnte nicht gespeichert werden"), 'error');
         }
     },
 
     deleteShopAusgabe: async function(id) {
-        if (!confirm('Möchten Sie diese Ausgabe wirklich löschen? Der Bestand wird wieder erhöht.')) {
+        if (!confirm(App.tx('txt.moechtenSieDieseAusgabeWirklichLoeschen', "Möchten Sie diese Ausgabe wirklich löschen? Der Bestand wird wieder erhöht."))) {
             return;
         }
 
         try {
             await DataManager.deleteShopAusgabe(id);
-            this.showToast('Erfolg', 'Ausgabe gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.ausgabeGeloescht', "Ausgabe gelöscht"), 'success');
             await this.loadShopAusgaben();
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Löschen:', error);
-            this.showToast('Fehler', 'Löschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen2', "Löschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -28221,12 +28244,12 @@ const App = {
     // Lädt die vorhandene Shopinventar_2025.xlsx Datei vom Server
     loadShopinventarFromFile: async function() {
         const preview = document.getElementById('shop-import-preview');
-        preview.innerHTML = '<p style="color: #666;">Lade Shopinventar_2025.xlsx...</p>';
+        preview.innerHTML = `<p style="color: #666;">${App.tx('txt.ladeShopinventar2025Xlsx', "Lade Shopinventar_2025.xlsx...")}</p>`;
 
         try {
             const response = await fetch('DATEV Exporte/Shop/Shopinventar_2025.xlsx');
             if (!response.ok) {
-                throw new Error('Datei nicht gefunden');
+                throw new Error(App.tx('txt.dateiNichtGefunden', "Datei nicht gefunden"));
             }
 
             const arrayBuffer = await response.arrayBuffer();
@@ -28314,38 +28337,38 @@ const App = {
 
             preview.innerHTML = `
                 <div class="alert" style="background: #e8f5e9; color: #2e7d32; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem;">
-                    <strong>${allData.length} Artikel</strong> gefunden (${buecherCount} Bücher, ${objekteCount} Objekte)
+                    <strong>${allData.length}${App.tx('txt.artikel3', " Artikel")}</strong> ${App.tx('txt.gefundenBuecherObjekte', "gefunden ({0} Bücher, {1} Objekte)", [buecherCount, objekteCount])}
                 </div>
                 <div style="max-height: 200px; overflow-y: auto;">
                     <table class="table table-sm" style="font-size: 0.85rem;">
                         <thead>
-                            <tr><th>Name</th><th>Typ</th><th>Hersteller</th><th>VK</th><th>Bestand</th></tr>
+                            <tr><th>Name</th><th>${App.tx('txt.typ', "Typ")}</th><th>${App.tx('txt.hersteller', "Hersteller")}</th><th>VK</th><th>${App.tx('txt.bestand', "Bestand")}</th></tr>
                         </thead>
                         <tbody>
                             ${allData.slice(0, 15).map(d => `
                                 <tr>
                                     <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${d.name}</td>
-                                    <td>${d.artikeltyp === 'buch' ? 'Buch' : 'Objekt'}</td>
+                                    <td>${d.artikeltyp === 'buch' ? App.tx('txt.buch', "Buch") : App.tx('txt.objekt', "Objekt")}</td>
                                     <td style="max-width: 100px; overflow: hidden; text-overflow: ellipsis;">${d.hersteller || '-'}</td>
                                     <td>${d.verkaufspreis ? this.formatCurrency(d.verkaufspreis) : '-'}</td>
                                     <td>${d.bestand_aktuell}</td>
                                 </tr>
                             `).join('')}
-                            ${allData.length > 15 ? `<tr><td colspan="5" class="text-center text-muted">... und ${allData.length - 15} weitere</td></tr>` : ''}
+                            ${allData.length > 15 ? `<tr><td colspan="5" class="text-center text-muted">${App.tx('txt.undWeitere', "... und {0} weitere", [allData.length - 15])}</td></tr>` : ''}
                         </tbody>
                     </table>
                 </div>
             `;
 
             document.getElementById('shop-import-btn').disabled = false;
-            this.showToast('Erfolg', `${allData.length} Artikel gefunden`, 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), `${allData.length}${App.tx('txt.artikelGefunden', " Artikel gefunden")}`, 'success');
 
         } catch (error) {
             console.error('Fehler beim Laden:', error);
             preview.innerHTML = `<div class="alert" style="background: #ffebee; color: #c62828; padding: 0.75rem; border-radius: 4px;">
-                Fehler: ${error.message}. Bitte laden Sie die Datei manuell hoch.
+                ${App.tx('txt.fehlerBitteLadenSieDieDatei', "Fehler: {0}. Bitte laden Sie die Datei manuell hoch.", [error.message])}
             </div>`;
-            this.showToast('Fehler', 'Datei konnte nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.dateiKonnteNichtGeladenWerden', "Datei konnte nicht geladen werden"), 'error');
         }
     },
 
@@ -28358,7 +28381,7 @@ const App = {
         }
 
         const preview = document.getElementById('shop-import-preview');
-        preview.innerHTML = '<p style="color: #666;">Verarbeite Datei...</p>';
+        preview.innerHTML = `<p style="color: #666;">${App.tx('txt.verarbeiteDatei', "Verarbeite Datei...")}</p>`;
 
         try {
             const data = await this.readExcelFile(file);
@@ -28366,37 +28389,37 @@ const App = {
 
             preview.innerHTML = `
                 <div class="alert" style="background: #e8f5e9; color: #2e7d32; padding: 0.75rem; border-radius: 4px; margin-bottom: 1rem;">
-                    <strong>${data.length} Artikel</strong> gefunden
+                    <strong>${data.length}${App.tx('txt.artikel3', " Artikel")}</strong> gefunden
                 </div>
                 <div style="max-height: 200px; overflow-y: auto;">
                     <table class="table table-sm" style="font-size: 0.85rem;">
                         <thead>
-                            <tr><th>Name</th><th>Typ</th><th>VK</th><th>Bestand</th></tr>
+                            <tr><th>Name</th><th>${App.tx('txt.typ', "Typ")}</th><th>VK</th><th>${App.tx('txt.bestand', "Bestand")}</th></tr>
                         </thead>
                         <tbody>
                             ${data.slice(0, 15).map(d => `
                                 <tr>
                                     <td style="max-width: 200px; overflow: hidden; text-overflow: ellipsis;">${d.name}</td>
-                                    <td>${d.artikeltyp === 'buch' ? 'Buch' : 'Objekt'}</td>
+                                    <td>${d.artikeltyp === 'buch' ? App.tx('txt.buch', "Buch") : App.tx('txt.objekt', "Objekt")}</td>
                                     <td>${d.verkaufspreis ? this.formatCurrency(d.verkaufspreis) : '-'}</td>
                                     <td>${d.bestand_aktuell}</td>
                                 </tr>
                             `).join('')}
-                            ${data.length > 15 ? `<tr><td colspan="4" class="text-center text-muted">... und ${data.length - 15} weitere</td></tr>` : ''}
+                            ${data.length > 15 ? `<tr><td colspan="4" class="text-center text-muted">${App.tx('txt.undWeitere', "... und {0} weitere", [data.length - 15])}</td></tr>` : ''}
                         </tbody>
                     </table>
                 </div>
             `;
 
             document.getElementById('shop-import-btn').disabled = false;
-            this.showToast('Erfolg', `${data.length} Artikel gefunden`, 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), `${data.length}${App.tx('txt.artikelGefunden', " Artikel gefunden")}`, 'success');
 
         } catch (error) {
             console.error('Fehler beim Lesen:', error);
             preview.innerHTML = `<div class="alert" style="background: #ffebee; color: #c62828; padding: 0.75rem; border-radius: 4px;">
-                Fehler beim Lesen der Datei
+                ${App.tx('txt.fehlerBeimLesenDerDatei2', "Fehler beim Lesen der Datei")}
             </div>`;
-            this.showToast('Fehler', 'Excel-Datei konnte nicht gelesen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.excelDateiKonnteNichtGelesenWerden', "Excel-Datei konnte nicht gelesen werden"), 'error');
         }
     },
 
@@ -28470,18 +28493,18 @@ const App = {
 
     executeShopImport: async function() {
         if (!this.shopImportData || this.shopImportData.length === 0) {
-            this.showToast('Fehler', 'Keine Daten zum Importieren', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.keineDatenZumImportieren', "Keine Daten zum Importieren"), 'error');
             return;
         }
 
         try {
             const result = await DataManager.importShopArtikelFromExcel(this.shopImportData);
             this.closeModal('shop-import-modal');
-            this.showToast('Erfolg', `${result.imported} Artikel importiert`, 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), `${result.imported}${App.tx('txt.artikelImportiert', " Artikel importiert")}`, 'success');
             await this.loadShopInventar();
         } catch (error) {
             console.error('Fehler beim Import:', error);
-            this.showToast('Fehler', error.message || 'Import fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), error.message || App.tx('txt.importFehlgeschlagen3', "Import fehlgeschlagen"), 'error');
         }
     },
 
@@ -28501,7 +28524,7 @@ const App = {
         try {
             const kategorien = await DataManager.getKursKategorien();
             if (kategorien.length === 0) {
-                container.innerHTML = '<p style="color: #666;">Keine Kategorien vorhanden</p>';
+                container.innerHTML = `<p style="color: #666;">${App.tx('txt.keineKategorienVorhanden', "Keine Kategorien vorhanden")}</p>`;
                 return;
             }
             container.innerHTML = kategorien.map(k => `
@@ -28512,18 +28535,18 @@ const App = {
                         <span class="text-muted" style="margin-left: 0.5rem;">(${escapeHtml(k.code)})</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <button class="btn btn-icon btn-sm" onclick="App.editKursKategorie(${k.id})" title="Bearbeiten">
-                            <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.editKursKategorie(${k.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                         </button>
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteKursKategorie(${k.id})" title="Loeschen">
-                            <img src="assets/icons/12-delete.svg" alt="Loeschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteKursKategorie(${k.id})" title="${App.tx('txt.loeschen2', "Loeschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen2', "Loeschen")}" class="icon-sm">
                         </button>
                     </div>
                 </div>
             `).join('');
         } catch (error) {
             console.error('Fehler:', error);
-            container.innerHTML = '<p style="color: #c0392b;">Fehler beim Laden</p>';
+            container.innerHTML = `<p style="color: #c0392b;">${App.tx('txt.fehlerBeimLaden', "Fehler beim Laden")}</p>`;
         }
     },
 
@@ -28534,7 +28557,7 @@ const App = {
         try {
             const anbieter = await DataManager.getKursanbieter();
             if (anbieter.length === 0) {
-                container.innerHTML = '<p style="color: #666;">Keine Kursanbieter vorhanden. Markieren Sie Lieferanten als Kursanbieter.</p>';
+                container.innerHTML = `<p style="color: #666;">${App.tx('txt.keineKursanbieterVorhandenMarkierenSieLi', "Keine Kursanbieter vorhanden. Markieren Sie Lieferanten als Kursanbieter.")}</p>`;
                 return;
             }
             container.innerHTML = anbieter.map(a => `
@@ -28547,13 +28570,13 @@ const App = {
             `).join('');
         } catch (error) {
             console.error('Fehler:', error);
-            container.innerHTML = '<p style="color: #c0392b;">Fehler beim Laden</p>';
+            container.innerHTML = `<p style="color: #c0392b;">${App.tx('txt.fehlerBeimLaden', "Fehler beim Laden")}</p>`;
         }
     },
 
     showNewKursKategorieForm: function() {
         this.currentKursKategorieId = null;
-        document.getElementById('kurs-kategorie-modal-title').textContent = 'Neue Kurskategorie';
+        document.getElementById('kurs-kategorie-modal-title').textContent = App.tx('txt.neueKurskategorie', "Neue Kurskategorie");
         document.getElementById('kurs-kategorie-form').reset();
         document.getElementById('kurs-kategorie-farbe').value = '#3498db';
         this.showModal('kurs-kategorie-modal');
@@ -28565,7 +28588,7 @@ const App = {
         if (!kat) return;
 
         this.currentKursKategorieId = id;
-        document.getElementById('kurs-kategorie-modal-title').textContent = 'Kurskategorie bearbeiten';
+        document.getElementById('kurs-kategorie-modal-title').textContent = App.tx('txt.kurskategorieBearbeiten', "Kurskategorie bearbeiten");
         document.getElementById('kurs-kategorie-code').value = kat.code || '';
         document.getElementById('kurs-kategorie-name').value = kat.name || '';
         document.getElementById('kurs-kategorie-beschreibung').value = kat.beschreibung || '';
@@ -28584,36 +28607,36 @@ const App = {
         };
 
         if (!data.code || !data.name) {
-            this.showToast('Fehler', 'Code und Name sind erforderlich', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.codeUndNameSindErforderlich', "Code und Name sind erforderlich"), 'error');
             return;
         }
 
         try {
             if (this.currentKursKategorieId) {
                 await DataManager.updateKursKategorie(this.currentKursKategorieId, data);
-                this.showToast('Erfolg', 'Kategorie aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieAktualisiert', "Kategorie aktualisiert"), 'success');
             } else {
                 await DataManager.addKursKategorie(data);
-                this.showToast('Erfolg', 'Kategorie erstellt', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieErstellt', "Kategorie erstellt"), 'success');
             }
             this.hideModal('kurs-kategorie-modal');
             await this.loadKursKategorienKonfig();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
     deleteKursKategorie: async function(id) {
-        if (!confirm('Kategorie wirklich loeschen?')) return;
+        if (!confirm(App.tx('txt.kategorieWirklichLoeschen', "Kategorie wirklich loeschen?"))) return;
 
         try {
             await DataManager.deleteKursKategorie(id);
-            this.showToast('Erfolg', 'Kategorie geloescht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieGeloescht', "Kategorie geloescht"), 'success');
             await this.loadKursKategorienKonfig();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Loeschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen3', "Loeschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -28640,8 +28663,8 @@ const App = {
                         <span class="text-muted" style="margin-left: 0.5rem;">(${t.code})</span>
                     </div>
                     ${!t.is_system ? `
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteArtikelTyp(${t.id})" title="Löschen">
-                            <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteArtikelTyp(${t.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                         </button>
                     ` : ''}
                 </div>
@@ -28667,12 +28690,12 @@ const App = {
                         <span class="text-muted" style="margin-left: 0.5rem;">${this.formatCurrency(k.preis)}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <span class="badge ${isActive ? 'badge-success' : 'badge-outline'}">${isActive ? 'Aktiv' : 'Inaktiv'}</span>
-                        <button class="btn btn-icon btn-sm" onclick="App.editEintrittKat(${k.id})" title="Bearbeiten">
-                            <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                        <span class="badge ${isActive ? 'badge-success' : 'badge-outline'}">${isActive ? App.tx('txt.aktiv', "Aktiv") : App.tx('txt.inaktiv', "Inaktiv")}</span>
+                        <button class="btn btn-icon btn-sm" onclick="App.editEintrittKat(${k.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                         </button>
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteEintrittKat(${k.id})" title="Löschen">
-                            <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteEintrittKat(${k.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                         </button>
                     </div>
                 </div>
@@ -28698,12 +28721,12 @@ const App = {
                         <span class="text-muted" style="margin-left: 0.5rem;">${this.formatCurrency(k.betrag)}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 0.5rem;">
-                        <span class="badge ${isActive ? 'badge-success' : 'badge-outline'}">${isActive ? 'Aktiv' : 'Inaktiv'}</span>
-                        <button class="btn btn-icon btn-sm" onclick="App.editMitgliedKat(${k.id})" title="Bearbeiten">
-                            <img src="assets/icons/09-edit.svg" alt="Bearbeiten" class="icon-sm">
+                        <span class="badge ${isActive ? 'badge-success' : 'badge-outline'}">${isActive ? App.tx('txt.aktiv', "Aktiv") : App.tx('txt.inaktiv', "Inaktiv")}</span>
+                        <button class="btn btn-icon btn-sm" onclick="App.editMitgliedKat(${k.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">
+                            <img src="assets/icons/09-edit.svg" alt="${App.tx('txt.bearbeiten', "Bearbeiten")}" class="icon-sm">
                         </button>
-                        <button class="btn btn-icon btn-sm" onclick="App.deleteMitgliedKat(${k.id})" title="Löschen">
-                            <img src="assets/icons/12-delete.svg" alt="Löschen" class="icon-sm">
+                        <button class="btn btn-icon btn-sm" onclick="App.deleteMitgliedKat(${k.id})" title="${App.tx('txt.loeschen', "Löschen")}">
+                            <img src="assets/icons/12-delete.svg" alt="${App.tx('txt.loeschen', "Löschen")}" class="icon-sm">
                         </button>
                     </div>
                 </div>
@@ -28714,7 +28737,7 @@ const App = {
     },
 
     showNewArtikelTypForm: function() {
-        const name = prompt('Name des neuen Artikeltyps:');
+        const name = prompt(App.tx('txt.nameDesNeuenArtikeltyps', "Name des neuen Artikeltyps:"));
         if (!name || !name.trim()) return;
 
         const code = name.trim().toLowerCase().replace(/[^a-z0-9]/g, '_');
@@ -28724,24 +28747,24 @@ const App = {
     saveArtikelTyp: async function(data) {
         try {
             await DataManager.saveShopArtikeltyp(data);
-            this.showToast('Erfolg', 'Artikeltyp gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.artikeltypGespeichert', "Artikeltyp gespeichert"), 'success');
             await this.loadShopArtikeltypen();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
     deleteArtikelTyp: async function(id) {
-        if (!confirm('Diesen Artikeltyp wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.diesenArtikeltypWirklichLoeschen', "Diesen Artikeltyp wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteShopArtikeltyp(id);
-            this.showToast('Erfolg', 'Artikeltyp gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.artikeltypGeloescht', "Artikeltyp gelöscht"), 'success');
             await this.loadShopArtikeltypen();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Löschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen2', "Löschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -28762,7 +28785,7 @@ const App = {
         document.getElementById('eintritt-kat-gueltig-bis').disabled = true;
         document.getElementById('eintritt-kat-aktiv').checked = true;
 
-        document.getElementById('eintritt-kat-modal-title').textContent = 'Neue Eintritts-Kategorie';
+        document.getElementById('eintritt-kat-modal-title').textContent = App.tx('txt.neueEintrittsKategorie', "Neue Eintritts-Kategorie");
         this.openModal('shop-eintritt-kat-modal');
     },
 
@@ -28785,7 +28808,7 @@ const App = {
         document.getElementById('eintritt-kat-gueltig-bis').disabled = unbegrenzt;
         document.getElementById('eintritt-kat-aktiv').checked = kat.is_active !== false;
 
-        document.getElementById('eintritt-kat-modal-title').textContent = 'Eintritts-Kategorie bearbeiten';
+        document.getElementById('eintritt-kat-modal-title').textContent = App.tx('txt.eintrittsKategorieBearbeiten', "Eintritts-Kategorie bearbeiten");
         this.openModal('shop-eintritt-kat-modal');
     },
 
@@ -28817,7 +28840,7 @@ const App = {
         const is_active = document.getElementById('eintritt-kat-aktiv').checked;
 
         if (!code || !name) {
-            this.showToast('Fehler', 'Code und Name sind erforderlich', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.codeUndNameSindErforderlich', "Code und Name sind erforderlich"), 'error');
             return;
         }
 
@@ -28842,24 +28865,24 @@ const App = {
     saveEintrittKat: async function(data) {
         try {
             await DataManager.saveEintrittKategorie(data);
-            this.showToast('Erfolg', 'Kategorie gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieGespeichert', "Kategorie gespeichert"), 'success');
             await this.loadShopEintrittKategorien();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
     deleteEintrittKat: async function(id) {
-        if (!confirm('Möchten Sie diese Eintritts-Kategorie wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDieseEintrittsKategorieWirkli', "Möchten Sie diese Eintritts-Kategorie wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteEintrittKategorie(id);
-            this.showToast('Erfolg', 'Kategorie gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieGeloescht2', "Kategorie gelöscht"), 'success');
             await this.loadShopEintrittKategorien();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Löschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen2', "Löschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -28879,7 +28902,7 @@ const App = {
         document.getElementById('mitglied-kat-gueltig-bis').disabled = true;
         document.getElementById('mitglied-kat-aktiv').checked = true;
 
-        document.getElementById('mitglied-kat-modal-title').textContent = 'Neue Mitglieds-Kategorie';
+        document.getElementById('mitglied-kat-modal-title').textContent = App.tx('txt.neueMitgliedsKategorie', "Neue Mitglieds-Kategorie");
         this.openModal('shop-mitglied-kat-modal');
     },
 
@@ -28901,7 +28924,7 @@ const App = {
         document.getElementById('mitglied-kat-gueltig-bis').disabled = unbegrenzt;
         document.getElementById('mitglied-kat-aktiv').checked = kat.is_active !== false;
 
-        document.getElementById('mitglied-kat-modal-title').textContent = 'Mitglieds-Kategorie bearbeiten';
+        document.getElementById('mitglied-kat-modal-title').textContent = App.tx('txt.mitgliedsKategorieBearbeiten', "Mitglieds-Kategorie bearbeiten");
         this.openModal('shop-mitglied-kat-modal');
     },
 
@@ -28922,7 +28945,7 @@ const App = {
         const is_active = document.getElementById('mitglied-kat-aktiv').checked;
 
         if (!code || !name) {
-            this.showToast('Fehler', 'Code und Name sind erforderlich', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.codeUndNameSindErforderlich', "Code und Name sind erforderlich"), 'error');
             return;
         }
 
@@ -28946,24 +28969,24 @@ const App = {
     saveMitgliedKat: async function(data) {
         try {
             await DataManager.saveMitgliedKategorie(data);
-            this.showToast('Erfolg', 'Kategorie gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieGespeichert', "Kategorie gespeichert"), 'success');
             await this.loadShopMitgliedKategorien();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
     deleteMitgliedKat: async function(id) {
-        if (!confirm('Möchten Sie diese Mitglieds-Kategorie wirklich löschen?')) return;
+        if (!confirm(App.tx('txt.moechtenSieDieseMitgliedsKategorieWirkli', "Möchten Sie diese Mitglieds-Kategorie wirklich löschen?"))) return;
 
         try {
             await DataManager.deleteMitgliedKategorie(id);
-            this.showToast('Erfolg', 'Kategorie gelöscht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kategorieGeloescht2', "Kategorie gelöscht"), 'success');
             await this.loadShopMitgliedKategorien();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Löschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen2', "Löschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -29024,7 +29047,7 @@ const App = {
             this.renderMeineKurse();
         } catch (error) {
             console.error('Fehler beim Laden der Kurse:', error);
-            this.showToast('Fehler', 'Kurse konnten nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.kurseKonntenNichtGeladenWerden', "Kurse konnten nicht geladen werden"), 'error');
         }
     },
 
@@ -29055,7 +29078,7 @@ const App = {
         }
 
         if (kurse.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">Keine Kurse vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="7" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineKurseVorhanden', "Keine Kurse vorhanden")}</td></tr>`;
             return;
         }
 
@@ -29078,13 +29101,13 @@ const App = {
                     <td>
                         ${kategorie ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 12px; background: ${kategorie.farbe}20; color: ${kategorie.farbe}; font-size: 0.8rem;">${escapeHtml(kategorie.name)}</span>` : '-'}
                     </td>
-                    <td>${kurs.ist_pflicht ? '<span style="color: #e74c3c;">Ja</span>' : 'Nein'}</td>
+                    <td>${kurs.ist_pflicht ? `<span style="color: #e74c3c;">${App.tx('txt.ja', "Ja")}</span>` : App.tx('txt.nein', "Nein")}</td>
                     <td>${faelligkeitText}</td>
                     <td style="text-align: center;">${termineCount}</td>
                     <td style="text-align: center;">${teilnehmerCount}</td>
                     <td style="text-align: right;">
-                        <button class="btn btn-outline btn-sm" onclick="App.showNewKursTerminForm(${kurs.id})" title="Termin hinzufuegen">+ Termin</button>
-                        <button class="btn btn-outline btn-sm" onclick="App.editKurs(${kurs.id})" title="Bearbeiten">Bearbeiten</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.showNewKursTerminForm(${kurs.id})" title="${App.tx('txt.terminHinzufuegen', "Termin hinzufuegen")}">${App.tx('txt.termin', "+ Termin")}</button>
+                        <button class="btn btn-outline btn-sm" onclick="App.editKurs(${kurs.id})" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${App.tx('txt.bearbeiten', "Bearbeiten")}</button>
                     </td>
                 </tr>
             `;
@@ -29098,14 +29121,14 @@ const App = {
 
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">Nicht eingeloggt</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.nichtEingeloggt', "Nicht eingeloggt")}</td></tr>`;
             return;
         }
 
         const meineTeilnahmen = this.kurseState.teilnehmer.filter(t => t.user_id === currentUserId);
 
         if (meineTeilnahmen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">Keine Kursteilnahmen vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="6" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineKursteilnahmenVorhanden', "Keine Kursteilnahmen vorhanden")}</td></tr>`;
             return;
         }
 
@@ -29117,10 +29140,10 @@ const App = {
             if (!kurs || !termin) return '';
 
             const statusBadge = {
-                'angemeldet': '<span class="badge" style="background: #3498db;">Angemeldet</span>',
-                'teilgenommen': '<span class="badge" style="background: #27ae60;">Teilgenommen</span>',
-                'nicht_erschienen': '<span class="badge" style="background: #e74c3c;">Nicht erschienen</span>',
-                'abgesagt': '<span class="badge" style="background: #95a5a6;">Abgesagt</span>'
+                'angemeldet': `<span class="badge" style="background: #3498db;">${App.tx('txt.angemeldet', "Angemeldet")}</span>`,
+                'teilgenommen': `<span class="badge" style="background: #27ae60;">${App.tx('txt.teilgenommen', "Teilgenommen")}</span>`,
+                'nicht_erschienen': `<span class="badge" style="background: #e74c3c;">${App.tx('txt.nichtErschienen', "Nicht erschienen")}</span>`,
+                'abgesagt': `<span class="badge" style="background: #95a5a6;">${App.tx('txt.abgesagt', "Abgesagt")}</span>`
             }[teilnahme.status] || teilnahme.status;
 
             const ablaufText = teilnahme.zertifikat_ablauf
@@ -29139,7 +29162,7 @@ const App = {
                     <td>${statusBadge}</td>
                     <td style="${isAblaufend ? 'color: #e74c3c; font-weight: 500;' : ''}">${ablaufText}</td>
                     <td style="text-align: right;">
-                        ${teilnahme.zertifikat_datei ? `<button class="btn btn-outline btn-sm" onclick="App.downloadZertifikat('${teilnahme.zertifikat_datei}')">Zertifikat</button>` : ''}
+                        ${teilnahme.zertifikat_datei ? `<button class="btn btn-outline btn-sm" onclick="App.downloadZertifikat('${teilnahme.zertifikat_datei}')">${App.tx('txt.zertifikat', "Zertifikat")}</button>` : ''}
                     </td>
                 </tr>
             `;
@@ -29156,19 +29179,19 @@ const App = {
 
     // Neuen Kurs erstellen
     showNewKursForm: function() {
-        document.getElementById('kurs-modal-title').textContent = 'Neuer Kurs';
+        document.getElementById('kurs-modal-title').textContent = App.tx('txt.neuerKurs2', "Neuer Kurs");
         document.getElementById('kurs-form').reset();
         document.getElementById('kurs-form-id').value = '';
 
         // Dropdowns befuellen
         const kategorieSelect = document.getElementById('kurs-kategorie');
-        kategorieSelect.innerHTML = '<option value="">-- Waehlen --</option>';
+        kategorieSelect.innerHTML = `<option value="">${App.tx('txt.waehlen', "-- Waehlen --")}</option>`;
         this.kurseState.kategorien.forEach(k => {
             kategorieSelect.innerHTML += `<option value="${k.id}">${escapeHtml(k.name)}</option>`;
         });
 
         const anbieterSelect = document.getElementById('kurs-anbieter');
-        anbieterSelect.innerHTML = '<option value="">-- Kein Anbieter --</option>';
+        anbieterSelect.innerHTML = `<option value="">${App.tx('txt.keinAnbieter', "-- Kein Anbieter --")}</option>`;
         this.kurseState.anbieter.filter(a => a.is_active !== false).forEach(a => {
             anbieterSelect.innerHTML += `<option value="${a.id}">${escapeHtml(a.name)}</option>`;
         });
@@ -29181,7 +29204,7 @@ const App = {
         const kurs = this.kurseState.kurse.find(k => k.id === kursId);
         if (!kurs) return;
 
-        document.getElementById('kurs-modal-title').textContent = 'Kurs bearbeiten';
+        document.getElementById('kurs-modal-title').textContent = App.tx('txt.kursBearbeiten', "Kurs bearbeiten");
         document.getElementById('kurs-form-id').value = kurs.id;
         document.getElementById('kurs-name').value = kurs.name || '';
         document.getElementById('kurs-beschreibung').value = kurs.beschreibung || '';
@@ -29193,13 +29216,13 @@ const App = {
 
         // Dropdowns befuellen und Wert setzen
         const kategorieSelect = document.getElementById('kurs-kategorie');
-        kategorieSelect.innerHTML = '<option value="">-- Waehlen --</option>';
+        kategorieSelect.innerHTML = `<option value="">${App.tx('txt.waehlen', "-- Waehlen --")}</option>`;
         this.kurseState.kategorien.forEach(k => {
             kategorieSelect.innerHTML += `<option value="${k.id}" ${k.id === kurs.kategorie_id ? 'selected' : ''}>${escapeHtml(k.name)}</option>`;
         });
 
         const anbieterSelect = document.getElementById('kurs-anbieter');
-        anbieterSelect.innerHTML = '<option value="">-- Kein Anbieter --</option>';
+        anbieterSelect.innerHTML = `<option value="">${App.tx('txt.keinAnbieter', "-- Kein Anbieter --")}</option>`;
         this.kurseState.anbieter.filter(a => a.is_active !== false).forEach(a => {
             anbieterSelect.innerHTML += `<option value="${a.id}" ${a.id === kurs.anbieter_id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`;
         });
@@ -29227,16 +29250,16 @@ const App = {
         try {
             if (kursId) {
                 await DataManager.updateKurs(kursId, kursData);
-                this.showToast('Erfolg', 'Kurs aktualisiert', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kursAktualisiert', "Kurs aktualisiert"), 'success');
             } else {
                 await DataManager.addKurs(kursData);
-                this.showToast('Erfolg', 'Kurs erstellt', 'success');
+                this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.kursErstellt', "Kurs erstellt"), 'success');
             }
             this.hideModal('kurs-form-modal');
             await this.loadKurse();
         } catch (error) {
             console.error('Fehler beim Speichern des Kurses:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -29245,7 +29268,7 @@ const App = {
         const kurs = this.kurseState.kurse.find(k => k.id === kursId);
         if (!kurs) return;
 
-        document.getElementById('kurs-termin-modal-title').textContent = `Neuer Termin: ${kurs.name}`;
+        document.getElementById('kurs-termin-modal-title').textContent = `${App.tx('txt.neuerTermin', "Neuer Termin: ")}${kurs.name}`;
         document.getElementById('kurs-termin-form').reset();
         document.getElementById('kurs-termin-form-id').value = '';
         document.getElementById('kurs-termin-kurs-id').value = kursId;
@@ -29313,12 +29336,12 @@ const App = {
                 });
             }
 
-            this.showToast('Erfolg', 'Termin gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.terminGespeichert', "Termin gespeichert"), 'success');
             this.hideModal('kurs-termin-modal');
             await this.loadKurse();
         } catch (error) {
             console.error('Fehler beim Speichern des Termins:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -29328,7 +29351,7 @@ const App = {
         const anbieter = await DataManager.getKursanbieter();
 
         if (anbieter.length === 0) {
-            liste.innerHTML = '<p style="color: #666; text-align: center; padding: 2rem;">Keine Anbieter vorhanden</p>';
+            liste.innerHTML = `<p style="color: #666; text-align: center; padding: 2rem;">${App.tx('txt.keineAnbieterVorhanden', "Keine Anbieter vorhanden")}</p>`;
         } else {
             liste.innerHTML = anbieter.map(a => `
                 <div style="display: flex; justify-content: space-between; align-items: center; padding: 0.75rem; background: #fff; border-radius: 6px; margin-bottom: 0.5rem; border: 1px solid #e0e0e0;">
@@ -29336,7 +29359,7 @@ const App = {
                         <strong>${escapeHtml(a.name)}</strong>
                         ${a.email ? `<br><small style="color: #666;">${escapeHtml(a.email)}</small>` : ''}
                     </div>
-                    <button class="btn btn-outline btn-sm" onclick="App.deleteKursAnbieter(${a.id})" style="color: #e74c3c;">Loeschen</button>
+                    <button class="btn btn-outline btn-sm" onclick="App.deleteKursAnbieter(${a.id})" style="color: #e74c3c;">${App.tx('txt.loeschen2', "Loeschen")}</button>
                 </div>
             `).join('');
         }
@@ -29349,34 +29372,34 @@ const App = {
         const nameInput = document.getElementById('neuer-anbieter-name');
         const name = nameInput.value.trim();
         if (!name) {
-            this.showToast('Fehler', 'Bitte Name eingeben', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteNameEingeben', "Bitte Name eingeben"), 'error');
             return;
         }
 
         try {
             await DataManager.addKursAnbieter({ name });
             nameInput.value = '';
-            this.showToast('Erfolg', 'Anbieter hinzugefuegt', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.anbieterHinzugefuegt', "Anbieter hinzugefuegt"), 'success');
             this.showKursAnbieterModal(); // Liste neu laden
             await this.loadKurse(); // Kurse-Dropdowns aktualisieren
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Hinzufuegen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.hinzufuegenFehlgeschlagen', "Hinzufuegen fehlgeschlagen"), 'error');
         }
     },
 
     // Anbieter loeschen
     deleteKursAnbieter: async function(id) {
-        if (!confirm('Anbieter wirklich loeschen?')) return;
+        if (!confirm(App.tx('txt.anbieterWirklichLoeschen', "Anbieter wirklich loeschen?"))) return;
 
         try {
             await DataManager.deleteKursAnbieter(id);
-            this.showToast('Erfolg', 'Anbieter geloescht', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.anbieterGeloescht', "Anbieter geloescht"), 'success');
             this.showKursAnbieterModal();
             await this.loadKurse();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Loeschen fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.loeschenFehlgeschlagen3', "Loeschen fehlgeschlagen"), 'error');
         }
     },
 
@@ -29396,10 +29419,10 @@ const App = {
                     <td>
                         ${z.kategorie ? `<span style="display: inline-block; padding: 2px 8px; border-radius: 12px; background: ${z.kategorie_farbe}20; color: ${z.kategorie_farbe}; font-size: 0.8rem;">${escapeHtml(z.kategorie)}</span>` : '-'}
                     </td>
-                    <td>${z.ist_pflicht ? '<span style="color: #e74c3c;">Ja</span>' : 'Nein'}</td>
+                    <td>${z.ist_pflicht ? `<span style="color: #e74c3c;">${App.tx('txt.ja', "Ja")}</span>` : App.tx('txt.nein', "Nein")}</td>
                     <td>${z.zertifikat_datum ? new Date(z.zertifikat_datum).toLocaleDateString('de-DE') : '-'}</td>
                     <td>${new Date(z.zertifikat_ablauf).toLocaleDateString('de-DE')}</td>
-                    <td style="text-align: right; ${dringendClass}">${tageBisAblauf} Tage</td>
+                    <td style="text-align: right; ${dringendClass}">${tageBisAblauf}${App.tx('txt.tage2', " Tage")}</td>
                 </tr>
             `;
         }).join('');
@@ -29473,7 +29496,7 @@ const App = {
             this.renderHeuteAnwesend();
         } catch (error) {
             console.error('Fehler beim Laden der Anwesenheit:', error);
-            this.showToast('Fehler', 'Anwesenheit konnte nicht geladen werden', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.anwesenheitKonnteNichtGeladenWerden', "Anwesenheit konnte nicht geladen werden"), 'error');
         }
     },
 
@@ -29508,8 +29531,8 @@ const App = {
             html += `
                 <div class="kalender-tag ${isWeekend ? 'wochenende' : ''} ${isToday ? 'heute' : ''}" onclick="App.showAnwesenheitDetails('${datum}')">
                     <div class="kalender-tag-nummer">${day}</div>
-                    ${essenCount > 0 ? `<div style="font-size: 0.7rem; color: #27ae60;"><strong>${essenCount}</strong> Essen</div>` : ''}
-                    ${bueroCount > 0 ? `<div style="font-size: 0.7rem; color: #3498db;">${bueroCount} im Büro</div>` : ''}
+                    ${essenCount > 0 ? `<div style="font-size: 0.7rem; color: #27ae60;"><strong>${essenCount}</strong> ${App.tx('txt.essen', "Essen")}</div>` : ''}
+                    ${bueroCount > 0 ? `<div style="font-size: 0.7rem; color: #3498db;">${bueroCount}${App.tx('txt.imBuero', " im Büro")}</div>` : ''}
                 </div>
             `;
         }
@@ -29610,14 +29633,14 @@ const App = {
     saveAnwesenheitAuswahl: async function() {
         const selectedDates = this.anwesenheitState.selectedDates || [];
         if (selectedDates.length === 0) {
-            this.showToast('Hinweis', 'Bitte waehle zuerst Tage aus', 'info');
+            this.showToast(App.tx('txt.hinweis', "Hinweis"), App.tx('txt.bitteWaehleZuerstTageAus', "Bitte waehle zuerst Tage aus"), 'info');
             return;
         }
 
         const status = document.getElementById('anwesenheit-auswahl-status').value;
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29666,9 +29689,9 @@ const App = {
         await this.loadAnwesenheit();
 
         if (fehler > 0) {
-            this.showToast('Teilweise gespeichert', `${erfolg} OK, ${fehler} Fehler`, 'warning');
+            this.showToast(App.tx('txt.teilweiseGespeichert', "Teilweise gespeichert"), `${erfolg}${App.tx('txt.okFehler', " OK, {0} Fehler", [fehler])}`, 'warning');
         } else {
-            this.showToast('Gespeichert', `${erfolg} Tage gespeichert`, 'success');
+            this.showToast(App.tx('txt.gespeichert', "Gespeichert"), `${erfolg}${App.tx('txt.tageGespeichert', " Tage gespeichert")}`, 'success');
         }
     },
 
@@ -29682,7 +29705,7 @@ const App = {
     toggleAnwesenheitTag: async function(datum) {
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29715,7 +29738,7 @@ const App = {
             await this.loadAnwesenheit();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -29723,7 +29746,7 @@ const App = {
     showAnwesenheitTagModal: async function(datum) {
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29773,13 +29796,13 @@ const App = {
         const status = document.querySelector('input[name="anwesenheit-status"]:checked')?.value;
 
         if (!datum || !status) {
-            this.showToast('Fehler', 'Bitte Status auswaehlen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteStatusAuswaehlen', "Bitte Status auswaehlen"), 'error');
             return;
         }
 
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29815,10 +29838,10 @@ const App = {
             await DataManager.upsertAnwesenheit(data);
             this.hideModal('anwesenheit-tag-modal');
             await this.loadAnwesenheit();
-            this.showToast('Gespeichert', 'Anwesenheit gespeichert', 'success');
+            this.showToast(App.tx('txt.gespeichert', "Gespeichert"), App.tx('txt.anwesenheitGespeichert', "Anwesenheit gespeichert"), 'success');
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -29841,7 +29864,7 @@ const App = {
         if (!container) return;
 
         if (this.anwesenheitState.heuteAnwesend.length === 0) {
-            container.innerHTML = '<p style="color: #666; text-align: center;">Keine Anwesenheiten fuer heute geplant</p>';
+            container.innerHTML = `<p style="color: #666; text-align: center;">${App.tx('txt.keineAnwesenheitenFuerHeuteGeplant', "Keine Anwesenheiten fuer heute geplant")}</p>`;
             return;
         }
 
@@ -29851,7 +29874,7 @@ const App = {
         let html = '';
 
         if (imBuero.length > 0) {
-            html += '<div style="margin-bottom: 1rem;"><strong>Im Büro:</strong><br>';
+            html += `<div style="margin-bottom: 1rem;"><strong>${App.tx('txt.imBuero2', "Im Büro:")}</strong><br>`;
             html += imBuero.map(a => `
                 <span style="display: inline-block; padding: 4px 12px; background: ${a.mittagessen ? '#e8f5e9' : '#e3f2fd'}; border-radius: 20px; margin: 4px 4px 0 0; font-size: 0.9rem;">
                     ${escapeHtml(a.username || a.email)}
@@ -29862,7 +29885,7 @@ const App = {
         }
 
         if (homeoffice.length > 0) {
-            html += '<div><strong>Home Office:</strong><br>';
+            html += `<div><strong>${App.tx('txt.homeOffice', "Home Office:")}</strong><br>`;
             html += homeoffice.map(a => `
                 <span style="display: inline-block; padding: 4px 12px; background: #f3e5f5; border-radius: 20px; margin: 4px 4px 0 0; font-size: 0.9rem;">
                     ${escapeHtml(a.username || a.email)} 🏠
@@ -29902,7 +29925,7 @@ const App = {
         const currentUserId = await DataManager.getCurrentPublicUserId();
 
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29917,12 +29940,12 @@ const App = {
 
         try {
             await DataManager.upsertAnwesenheit(planungData);
-            this.showToast('Erfolg', 'Anwesenheit gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.anwesenheitGespeichert', "Anwesenheit gespeichert"), 'success');
             this.hideModal('anwesenheit-form-modal');
             await this.loadAnwesenheit();
         } catch (error) {
             console.error('Fehler beim Speichern:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -29930,7 +29953,7 @@ const App = {
     setAnwesenheitWoche: async function(typ) {
         const currentUserId = await DataManager.getCurrentPublicUserId();
         if (!currentUserId) {
-            this.showToast('Fehler', 'Nicht eingeloggt', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.nichtEingeloggt', "Nicht eingeloggt"), 'error');
             return;
         }
 
@@ -29955,11 +29978,11 @@ const App = {
                 };
                 await DataManager.upsertAnwesenheit(planungData);
             }
-            this.showToast('Erfolg', 'Woche geplant', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.wocheGeplant', "Woche geplant"), 'success');
             await this.loadAnwesenheit();
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Planung fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.planungFehlgeschlagen', "Planung fehlgeschlagen"), 'error');
         }
     },
 
@@ -29984,14 +30007,14 @@ const App = {
         document.getElementById('bestellung-monat').value = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}`;
 
         if (bestellungen.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #666;">Keine Bestellungen vorhanden</td></tr>';
+            tbody.innerHTML = `<tr><td colspan="5" style="text-align: center; padding: 2rem; color: #666;">${App.tx('txt.keineBestellungenVorhanden', "Keine Bestellungen vorhanden")}</td></tr>`;
         } else {
             tbody.innerHTML = bestellungen.map(b => {
                 const monatNamen = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
                 const statusBadge = {
-                    'offen': '<span class="badge" style="background: #3498db;">Offen</span>',
-                    'bestellt': '<span class="badge" style="background: #e67e22;">Bestellt</span>',
-                    'geliefert': '<span class="badge" style="background: #27ae60;">Geliefert</span>'
+                    'offen': `<span class="badge" style="background: #3498db;">${App.tx('txt.offen', "Offen")}</span>`,
+                    'bestellt': `<span class="badge" style="background: #e67e22;">${App.tx('txt.bestellt', "Bestellt")}</span>`,
+                    'geliefert': `<span class="badge" style="background: #27ae60;">${App.tx('txt.geliefert', "Geliefert")}</span>`
                 }[b.status] || b.status;
 
                 return `
@@ -30002,9 +30025,9 @@ const App = {
                         <td>${statusBadge}</td>
                         <td style="text-align: right;">
                             <select onchange="App.updateBestellungStatus(${b.id}, this.value)" class="form-control" style="width: auto; padding: 0.25rem;">
-                                <option value="offen" ${b.status === 'offen' ? 'selected' : ''}>Offen</option>
-                                <option value="bestellt" ${b.status === 'bestellt' ? 'selected' : ''}>Bestellt</option>
-                                <option value="geliefert" ${b.status === 'geliefert' ? 'selected' : ''}>Geliefert</option>
+                                <option value="offen" ${b.status === 'offen' ? 'selected' : ''}>${App.tx('txt.offen', "Offen")}</option>
+                                <option value="bestellt" ${b.status === 'bestellt' ? 'selected' : ''}>${App.tx('txt.bestellt', "Bestellt")}</option>
+                                <option value="geliefert" ${b.status === 'geliefert' ? 'selected' : ''}>${App.tx('txt.geliefert', "Geliefert")}</option>
                             </select>
                         </td>
                     </tr>
@@ -30021,7 +30044,7 @@ const App = {
         const anzahl = document.getElementById('bestellung-anzahl').value;
 
         if (!monatInput) {
-            this.showToast('Fehler', 'Bitte Monat waehlen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.bitteMonatWaehlen', "Bitte Monat waehlen"), 'error');
             return;
         }
 
@@ -30034,11 +30057,11 @@ const App = {
                 anzahl_bestellt: anzahl,
                 status: 'offen'
             });
-            this.showToast('Erfolg', 'Bestellung gespeichert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.bestellungGespeichert', "Bestellung gespeichert"), 'success');
             this.showBestellungModal(); // Liste aktualisieren
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Speichern fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.speichernFehlgeschlagen', "Speichern fehlgeschlagen"), 'error');
         }
     },
 
@@ -30046,10 +30069,10 @@ const App = {
     updateBestellungStatus: async function(id, status) {
         try {
             await DataManager.updateEssensgutscheinBestellung(id, { status });
-            this.showToast('Erfolg', 'Status aktualisiert', 'success');
+            this.showToast(App.tx('txt.erfolg', "Erfolg"), App.tx('txt.statusAktualisiert', "Status aktualisiert"), 'success');
         } catch (error) {
             console.error('Fehler:', error);
-            this.showToast('Fehler', 'Aktualisierung fehlgeschlagen', 'error');
+            this.showToast(App.tx('txt.fehler', "Fehler"), App.tx('txt.aktualisierungFehlgeschlagen', "Aktualisierung fehlgeschlagen"), 'error');
         }
     },
 
@@ -30057,16 +30080,16 @@ const App = {
     showAnwesenheitDetails: function(datum) {
         const tagesPlanung = this.anwesenheitState.planung.filter(p => p.datum === datum);
         if (tagesPlanung.length === 0) {
-            this.showToast('Info', 'Keine Planungen fuer diesen Tag', 'info');
+            this.showToast('Info', App.tx('txt.keinePlanungenFuerDiesenTag', "Keine Planungen fuer diesen Tag"), 'info');
             return;
         }
 
         let message = `${new Date(datum).toLocaleDateString('de-DE')}:\n\n`;
         tagesPlanung.forEach(p => {
             const name = p.username || p.user_id;
-            let status = 'Unbekannt';
-            if (p.im_buero && p.mittagessen) status = 'Büro + Essen';
-            else if (p.im_buero) status = 'Büro';
+            let status = App.tx('txt.unbekannt', "Unbekannt");
+            if (p.im_buero && p.mittagessen) status = App.tx('txt.bueroEssen', "Büro + Essen");
+            else if (p.im_buero) status = App.tx('txt.buero', "Büro");
             else if (p.abwesenheit_grund) status = p.abwesenheit_grund;
             message += `${name}: ${status}\n`;
         });

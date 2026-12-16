@@ -38,7 +38,7 @@ const HTML = fs.readFileSync(path.join(OEFFENTLICH, 'app.html'), 'utf8');
 const APP = fs.readFileSync(path.join(OEFFENTLICH, 'js', 'app.js'), 'utf8');
 
 const AUS_HTML = [...new Set([...HTML.matchAll(/data-i18n(?:-placeholder|-title)?="([^"]+)"/g)].map((m) => m[1]))];
-const AUS_APP = [...new Set([...APP.matchAll(/plText\(\s*'([a-zA-Z0-9_.]+)'/g)].map((m) => m[1]))];
+const AUS_APP = [...new Set([...APP.matchAll(/(?:plText|App\.tx)\(\s*'([a-zA-Z0-9_.]+)'/g)].map((m) => m[1]))];
 
 for (const sprache of ['de', 'it', 'en']) {
     const texte = lade(sprache);

@@ -163,7 +163,7 @@ test('das Massen-Zuweisen speichert die ID, nicht den Namen', () => {
     const appJs = fs.readFileSync(APP_JS, 'utf8');
     const start = appJs.indexOf('async applyMassKostentyp()');
     assert.notEqual(start, -1, 'applyMassKostentyp nicht gefunden');
-    const block = appJs.slice(start, appJs.indexOf('},', appJs.indexOf('alert(`Kostentyp', start)));
+    const block = appJs.slice(start, appJs.indexOf('},', appJs.indexOf('txt.kostentypWurdeEintraegenZugewiesen', start)));
 
     // kostentypName darf nur noch fuer Meldungen verwendet werden.
     // updateInvoiceKostentyp steht seit dem 18.11.2026 absichtlich

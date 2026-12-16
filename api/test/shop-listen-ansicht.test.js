@@ -62,8 +62,8 @@ test('die Codes sind Auswahlfelder mit Klartext', () => {
     }
 
     // Klartext, nicht der nackte Code.
-    assert.match(seite, /<option value="b">im eigenen Besitz<\/option>/);
-    assert.match(seite, /<option value="H">Honorarnote<\/option>/);
+    assert.match(seite, /<option value="b"(?: data-i18n="[^"]+")?>im eigenen Besitz<\/option>/);
+    assert.match(seite, /<option value="H"(?: data-i18n="[^"]+")?>Honorarnote<\/option>/);
 
     // Standort und Abrechnung brauchen einen Freitext-Ausweg: in den
     // Daten stehen "Shop und SKS" und "RE?".
@@ -97,7 +97,7 @@ test('die Kommissionsliste gruppiert nach Kunsthandwerker*in', () => {
                          app.indexOf('komAbrechnungText: function'));
 
     assert.match(fn, /class="shop-gruppe"/, 'es gibt keine Gruppenzeile');
-    assert.match(fn, /kuenstler_gruppe \|\| '\(ohne Namen\)'/,
+    assert.match(fn, /kuenstler_gruppe \|\| (?:'\(ohne Namen\)'|App\.tx\('txt\.\w+', "\(ohne Namen\)"\))/,
         'gruppiert wird nicht nach der Kunsthandwerker*in');
     assert.match(fn, /Totale Künstler/,
         'die Gruppenueberschrift nennt die Summe nicht - danach wird abgerechnet');

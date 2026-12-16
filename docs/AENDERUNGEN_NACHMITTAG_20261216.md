@@ -105,3 +105,18 @@ Unverändert gilt: zuerst `cd api && npm run migrate` (die vier Migrationen
 vom Vormittag sind auf dem Server **noch nicht** eingespielt – Budget
 bearbeiten und wiederkehrende Stunden liefern deshalb einen Serverfehler),
 dann API neu starten, dann Frontend.
+
+## Übersetzung vervollständigt (Version 20261216c)
+
+- Alle bisher festen deutschen Texte in `public/app.html` (rund 540 verschiedene: Reporting, Liquiditätsplan, Budgetplanung, Shop, Inventar, Konfiguration, Import, Formulare) haben jetzt einen Schlüssel `ui.<name>` (`data-i18n`, `data-i18n-placeholder`, `data-i18n-title`; bei gemischtem Inhalt ein `<span data-i18n>`).
+- Die Texte stehen in `public/js/translations/{de,en,it}.js` im Abschnitt `ui` (am Dateiende angehängt).
+- In `app.js` nutzen die Budget-Bezeichnungen (Budget-Protokoll, Hinweis bei Budgetänderung) und der Hinweis „Überschreitet Gesamtbudget“ jetzt die Übersetzungen.
+- Noch offen: Meldungen (Toasts, Rückfragen) und einige zur Laufzeit erzeugte Texte in `app.js` sind teilweise noch deutsch.
+
+## Meldungen in app.js übersetzt (ebenfalls 20261216c)
+
+- Rund 1.190 feste deutsche Texte in `public/js/app.js` (Toasts, `confirm`/`alert`, Fehlermeldungen, zur Laufzeit gebaute Tabellen und Dialogtitel) laufen jetzt über `App.tx('txt.<name>', "deutscher Text", [Werte])`. Platzhalter `{0}`, `{1}` werden mit den Werten gefüllt; fehlt eine Übersetzung, gilt der deutsche Text.
+- Die Texte stehen in `translations/{de,en,it}.js` im Abschnitt `txt` (am Dateiende).
+- Nicht angefasst: Vergleichswerte und Codes (z. B. `'ist'`, `'bezahlt'`), CSS, IDs, CSV-Exporte, Formeln und Konstanten direkt im App-Objekt (z. B. `BES_ART`).
+- `showToast` sortiert jetzt die Argumente, wenn der Typ zuletzt übergeben wird (`showToast('Gespeichert', 'success')`). Vorher erschien in rund 190 Meldungen „success“/„error“ als Titel.
+- `uebersetzungen-vollstaendig.test.js` prüft jetzt auch alle `App.tx`-Schlüssel.

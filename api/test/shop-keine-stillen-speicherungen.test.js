@@ -70,10 +70,10 @@ test('die Aufrufer zeigen den Grund an, nicht nur "fehlgeschlagen"', () => {
     // fehlgeschlagen" und wuesste nicht, dass es die Funktion gar nicht
     // gibt. Je Fundstelle die umgebende Zeile mitpruefen.
     const stellen = [
-        ["Fehler beim Kassenabschluss:", /error\.message \|\| 'Kassenabschluss fehlgeschlagen'/],
-        ["Fehler beim Import:",          /error\.message \|\| 'Import fehlgeschlagen'/],
-        ["Fehler beim Verknüpfen:",      /error\.message \|\| 'Verknüpfung fehlgeschlagen'/],
-        ["Fehler beim Speichern:",       /error\.message \|\| 'Einkauf konnte nicht erfasst werden'/]
+        ["Fehler beim Kassenabschluss:", /error\.message \|\| (?:'Kassenabschluss fehlgeschlagen'|App\.tx\('txt\.\w+', "Kassenabschluss fehlgeschlagen"\))/],
+        ["Fehler beim Import:",          /error\.message \|\| (?:'Import fehlgeschlagen'|App\.tx\('txt\.\w+', "Import fehlgeschlagen"\))/],
+        ["Fehler beim Verknüpfen:",      /error\.message \|\| (?:'Verknüpfung fehlgeschlagen'|App\.tx\('txt\.\w+', "Verknüpfung fehlgeschlagen"\))/],
+        ["Fehler beim Speichern:",       /error\.message \|\| (?:'Einkauf konnte nicht erfasst werden'|App\.tx\('txt\.\w+', "Einkauf konnte nicht erfasst werden"\))/]
     ];
     for (const [marke, muster] of stellen) {
         assert.ok(app.includes(marke), `Fundstelle "${marke}" gibt es nicht mehr`);
