@@ -1,6 +1,31 @@
 {
-  "version": "20261216d",
+  "version": "20261216e",
   "neu": [
+    {
+      "version": "20261216e",
+      "datum": "2026-12-16",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Jede Karte der Projektseite (Budget, Kosten, Zeiterfassung …) lässt sich mit dem Pfeil vor dem Titel einklappen; oben gibt es „Alle einklappen“. Der Zustand bleibt gespeichert.",
+              "it": "Ogni riquadro della pagina progetto (budget, costi, ore …) si può comprimere con la freccia accanto al titolo; in alto c'è «Comprimi tutto». Lo stato resta salvato.",
+              "en": "Every card on the project page (budget, costs, time tracking …) can be collapsed with the arrow before its title; at the top there is “Collapse all”. The state is remembered."
+            },
+            {
+              "de": "Kosten: Unter „Weitere Filter“ jedes Feld filtern – Feld wählen, Bedingung und Wert, mit „+ Filter“ beliebig kombinieren und die Kombination unter einem Namen speichern.",
+              "it": "Costi: in «Altri filtri» si può filtrare ogni campo – scegli campo, condizione e valore, combina con «+ Filtro» e salva la combinazione con un nome.",
+              "en": "Costs: under “More filters” you can filter any field – choose field, condition and value, combine with “+ Filter” and save the combination under a name."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216d",
       "datum": "2026-12-16",

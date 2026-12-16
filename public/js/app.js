@@ -1504,6 +1504,10 @@ const App = {
         // Breiten und ausgeblendete Spalten anwenden (B8)
         this.richteFpSpaltenEin();
 
+        // Karten einklappen und Leiste "Weitere Filter" (16.12.2026)
+        this.richteEinklappbareKartenEin();
+        this.zeichneFpFilterBau();
+
         // Eintrag im Browser-Verlauf (B10): Zurueck schliesst das Projekt
         this.merkeVerlauf({ view: this.currentView, projekt: projectId });
 
@@ -2799,6 +2803,14 @@ const App = {
                 };
             })
         ];
+
+        // Weitere Filter (Feld + Bedingung, 16.12.2026): auf den fertigen
+        // Zeilen, nach den Filtern oben. Alle Zeilen merken - daraus kommen
+        // die Werte fuer die Auswahl in der Filterleiste.
+        this.fpFilterAlleZeilen = this.allProjectCosts;
+        if ((this.fpFilterBedingungen || []).length) {
+            this.allProjectCosts = this.allProjectCosts.filter(k => this.erfuelltFpFilter(k));
+        }
 
         // Sortieren nach gewählter Spalte - innerhalb der Bloecke
         // "Geplant" und "IST" (B4, 16.12.2026: zwei getrennte Listen,
@@ -4560,6 +4572,473 @@ const App = {
         }
         this.wendeFpSpaltenAn();
         this.schliesseFpSpaltenAuswahl();
+    },
+
+    // ==========================================
+    // KARTEN DER PROJEKTSEITE EINKLAPPEN (16.12.2026)
+    // ==========================================
+    //
+    // Wunsch Sophie: Budget, Kosten usw. einfach zuklappen koennen.
+    // Jede Karte der Projektseite bekommt vor dem Titel einen Pfeil;
+    // Klick auf Pfeil oder Titel klappt die Karte ein. Oben im Kopf der
+    // Projektseite schaltet "Alle einklappen" / "Alle aufklappen".
+    // Gespeichert pro Benutzer im Browser (Liste der eingeklappten
+    // Karten, benannt nach ihrer Klasse fp-...), gilt fuer alle Projekte.
+
+    fpKartenEingerichtet: false,
+
+    fpKartenSpeicherSchluessel: function() {
+        return this.fpSpaltenSpeicherSchluessel().replace('fpKostenSpalten_', 'fpKartenZu_');
+    },
+
+    ladeFpKartenZu: function() {
+        try {
+            const daten = JSON.parse(localStorage.getItem(this.fpKartenSpeicherSchluessel()) || '[]');
+            return Array.isArray(daten) ? daten : [];
+        } catch (fehler) {
+            return [];
+        }
+    },
+
+    speichereFpKartenZu: function(liste) {
+        try {
+            localStorage.setItem(this.fpKartenSpeicherSchluessel(), JSON.stringify(liste));
+        } catch (fehler) {
+            // gesperrter Speicher - gilt dann nur bis zum Neuladen
+        }
+    },
+
+    fpKarten: function() {
+        return [...document.querySelectorAll('#project-fullpage .fullpage-grid .card[data-karte]')];
+    },
+
+    /** Pfeile einmal einbauen, dann den gespeicherten Zustand anwenden. */
+    richteEinklappbareKartenEin: function() {
+        if (!this.fpKartenEingerichtet) {
+            const pfeil = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+            document.querySelectorAll('#project-fullpage .fullpage-grid .card').forEach(karte => {
+                const kopf = karte.querySelector(':scope > .card-header');
+                const name = [...karte.classList].find(c => /^fp-/.test(c));
+                if (!kopf || !name) return;
+                karte.dataset.karte = name;
+
+                // Pfeil und Titel in eine Huelle, damit das Layout des Kopfs
+                // (Titel links, Knoepfe rechts) bleibt. Der Titel wird nur
+                // verschoben - data-i18n bleibt daran.
+                const huelle = document.createElement('div');
+                huelle.className = 'karte-titel';
+                const knopf = document.createElement('button');
+                knopf.type = 'button';
+                knopf.className = 'karte-klapp';
+                knopf.innerHTML = pfeil;
+                knopf.addEventListener('click', (e) => { e.stopPropagation(); this.schalteFpKarte(name); });
+                huelle.appendChild(knopf);
+                const titel = kopf.querySelector(':scope > .card-title');
+                if (titel) {
+                    huelle.appendChild(titel);
+                    titel.classList.add('karte-titel-text');
+                    titel.addEventListener('click', () => this.schalteFpKarte(name));
+                }
+                kopf.insertBefore(huelle, kopf.firstChild);
+            });
+            this.fpKartenEingerichtet = true;
+        }
+        this.wendeFpKartenAn();
+    },
+
+    wendeFpKartenAn: function() {
+        const zu = this.ladeFpKartenZu();
+        const einklappen = this.plText('projectDetails.collapseCard', 'Einklappen');
+        const aufklappen = this.plText('projectDetails.expandCard', 'Aufklappen');
+        const karten = this.fpKarten();
+        karten.forEach(karte => {
+            const eingeklappt = zu.includes(karte.dataset.karte);
+            karte.classList.toggle('eingeklappt', eingeklappt);
+            const knopf = karte.querySelector('.karte-klapp');
+            if (knopf) {
+                knopf.setAttribute('aria-expanded', eingeklappt ? 'false' : 'true');
+                knopf.title = eingeklappt ? aufklappen : einklappen;
+                knopf.setAttribute('aria-label', knopf.title);
+            }
+        });
+        const alleZu = karten.length > 0 && karten.every(k => zu.includes(k.dataset.karte));
+        const text = document.getElementById('fp-alle-karten-text');
+        if (text) {
+            text.textContent = alleZu
+                ? this.plText('projectDetails.expandAll', 'Alle aufklappen')
+                : this.plText('projectDetails.collapseAll', 'Alle einklappen');
+        }
+    },
+
+    schalteFpKarte: function(name) {
+        const zu = this.ladeFpKartenZu();
+        this.speichereFpKartenZu(zu.includes(name) ? zu.filter(n => n !== name) : [...zu, name]);
+        this.wendeFpKartenAn();
+    },
+
+    /** Sind alle zu: alle auf. Sonst: alle zu. */
+    schalteAlleFpKarten: function() {
+        const namen = this.fpKarten().map(k => k.dataset.karte);
+        const zu = this.ladeFpKartenZu();
+        const alleZu = namen.length > 0 && namen.every(n => zu.includes(n));
+        this.speichereFpKartenZu(alleZu ? [] : namen);
+        this.wendeFpKartenAn();
+    },
+
+    // ==========================================
+    // WEITERE FILTER DER KOSTENTABELLE (16.12.2026)
+    // ==========================================
+    //
+    // Wunsch Sophie: jedes Feld filtern koennen - erst das Feld waehlen,
+    // dann die Bedingung und den Wert, mit "+ Filter" hinzufuegen und
+    // beliebig oft wiederholen. Alle Bedingungen gelten zusammen (UND).
+    // Die Kombination laesst sich unter einem Namen speichern und spaeter
+    // wieder laden.
+    //
+    // Gefiltert wird auf den fertig aufbereiteten Zeilen
+    // (allProjectCosts in displayProjectCosts), damit DATEV-Buchungen,
+    // manuelle und geplante Kosten gleich behandelt werden - nach den
+    // bestehenden Filtern oben (Suche, Kategorie, Lieferant, PL, ...).
+    //
+    // Aktive Bedingungen: this.fpFilterBedingungen = [{feld, op, wert}]
+    // Gespeicherte Filter: localStorage fpKostenFilter_<Benutzer>
+    //   = [{name, bedingungen: [...]}] - pro Benutzer und Browser.
+
+    fpFilterBedingungen: [],
+    fpFilterAlleZeilen: [],
+    fpFilterGewaehlt: '',
+
+    /** Felder: Schluessel, Art und wie der Wert aus einer Zeile kommt. */
+    fpFilterFelder: function() {
+        const leer = (w) => (w === '-' || w === null || w === undefined) ? '' : String(w);
+        const tag = (w) => (w ? String(w).slice(0, 10) : '');
+        return [
+            { feld: 'datum', art: 'datum', wert: k => tag(k.datum) },
+            { feld: 'typ', art: 'auswahl', wert: k => (k.typ === 'Geplant' ? 'geplant' : 'ist') },
+            { feld: 'pl', art: 'auswahl', wert: k => (this.PL_SCHLUESSEL.includes(k.plCategory) ? k.plCategory : '') },
+            { feld: 'quelle', art: 'auswahl', wert: k => (k.isDatev ? 'DATEV' : leer(k.quelle)) },
+            { feld: 'lieferant', art: 'text', wert: k => leer(k.lieferant) || leer(k.lieferantAusVerknuepfung) },
+            { feld: 'beschreibung', art: 'text', wert: k => leer(k.beschreibung) },
+            { feld: 'kostentyp', art: 'auswahl', wert: k => leer(k.kostentyp) },
+            { feld: 'notiz', art: 'text', wert: k => leer(k.notiz || k.notizen) },
+            { feld: 'betrag', art: 'zahl', wert: k => Number(k.betrag) || 0 },
+            { feld: 'kontrolle', art: 'auswahl', wert: k => (k.isDatev
+                ? ((!k.workflowStatus || k.workflowStatus === 'uploaded') ? 'neu' : k.workflowStatus) : '') },
+            { feld: 'verknuepft', art: 'auswahl', wert: k => (k.verknuepft ? 'ja' : 'nein') },
+            { feld: 'bearbeiter', art: 'auswahl', wert: k => {
+                const id = k.updated_by || k.created_by;
+                return id && typeof resolveUserName === 'function' ? leer(resolveUserName(id)) : '';
+            } },
+            { feld: 'dokumentNr', art: 'text', wert: k => leer(k.dokumentNr) },
+            { feld: 'zahlungsart', art: 'auswahl', wert: k => (k.zahlungsart ? leer(this.zahlungsartText(k.zahlungsart)) : '') },
+            { feld: 'bezahltAm', art: 'datum', wert: k => tag(k.bezahltAm) },
+            { feld: 'kontrolliertAm', art: 'datum', wert: k => tag(k.kontrolliertAm) },
+            { feld: 'erfasstAm', art: 'datum', wert: k => tag(k.created_at) }
+        ];
+    },
+
+    FP_FILTER_OPS: {
+        text: ['enthaelt', 'enthaelt_nicht', 'gleich', 'ungleich', 'beginnt', 'leer', 'nicht_leer'],
+        auswahl: ['gleich', 'ungleich', 'leer', 'nicht_leer'],
+        zahl: ['gleich', 'ungleich', 'groesser', 'groesser_gleich', 'kleiner', 'kleiner_gleich'],
+        datum: ['am', 'vor', 'nach', 'ab', 'bis', 'leer', 'nicht_leer']
+    },
+
+    fpFilterFeld: function(feld) {
+        return this.fpFilterFelder().find(f => f.feld === feld) || null;
+    },
+
+    fpFilterFeldText: function(feld) {
+        const standard = {
+            datum: 'Datum', typ: 'Art (Geplant/IST)', pl: 'PL', quelle: 'Quelle', lieferant: 'Lieferant',
+            beschreibung: 'Beschreibung', kostentyp: 'Kostentyp', notiz: 'Notiz', betrag: 'Betrag',
+            kontrolle: 'Kontrolle', verknuepft: 'Verknüpft', bearbeiter: 'Bearbeiter', dokumentNr: 'Dokument-Nr.',
+            zahlungsart: 'Zahlungsart', bezahltAm: 'Bezahlt am', kontrolliertAm: 'Kontrolliert am', erfasstAm: 'Erfasst am'
+        };
+        const schluessel = `fpFilter.field_${feld}`;
+        return this.plText(schluessel, standard[feld] || feld);
+    },
+
+    fpFilterOpText: function(op) {
+        const standard = {
+            enthaelt: 'enthält', enthaelt_nicht: 'enthält nicht', gleich: 'ist', ungleich: 'ist nicht',
+            beginnt: 'beginnt mit', leer: 'ist leer', nicht_leer: 'ist nicht leer', groesser: 'größer als',
+            groesser_gleich: 'mindestens', kleiner: 'kleiner als', kleiner_gleich: 'höchstens',
+            am: 'am', vor: 'vor', nach: 'nach', ab: 'ab', bis: 'bis'
+        };
+        const schluessel = `fpFilter.op_${op}`;
+        return this.plText(schluessel, standard[op] || op);
+    },
+
+    /** Anzeigetext eines Werts (Auswahlwerte, Datum, Betrag). */
+    fpFilterWertText: function(feld, wert) {
+        if (wert === '' || wert === null || wert === undefined) return this.plText('fpFilter.empty', '(leer)');
+        const def = this.fpFilterFeld(feld);
+        if (feld === 'typ') return wert === 'geplant' ? App.tx('txt.geplant', 'Geplant') : 'IST';
+        if (feld === 'kontrolle') {
+            return { neu: App.tx('txt.neu', 'Neu'), kontrolliert: App.tx('txt.kontrolliert', 'Kontrolliert'),
+                bezahlt: App.tx('txt.bezahlt', 'Bezahlt') }[wert] || wert;
+        }
+        if (feld === 'verknuepft') return wert === 'ja' ? this.plText('fpFilter.yes', 'Ja') : this.plText('fpFilter.no', 'Nein');
+        if (def && def.art === 'datum') return this.formatDate ? this.formatDate(wert) : wert;
+        if (def && def.art === 'zahl') return this.formatCurrency(Number(wert));
+        return String(wert);
+    },
+
+    /** Betrag aus der Eingabe: 1.234,56 oder 1234.56 */
+    fpFilterZahl: function(text) {
+        let s = String(text || '').replace(/[\s€]/g, '');
+        if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+        const zahl = Number(s);
+        return Number.isFinite(zahl) ? zahl : NaN;
+    },
+
+    /** Erfuellt eine Zeile alle aktiven Bedingungen? */
+    erfuelltFpFilter: function(k) {
+        const bedingungen = this.fpFilterBedingungen || [];
+        if (!bedingungen.length) return true;
+        const felder = {};
+        this.fpFilterFelder().forEach(f => { felder[f.feld] = f; });
+        return bedingungen.every(b => {
+            const def = felder[b.feld];
+            if (!def) return true;   // Feld gibt es nicht mehr - ignorieren
+            const v = def.wert(k);
+            if (b.op === 'leer') return v === '' || v === null || v === undefined;
+            if (b.op === 'nicht_leer') return !(v === '' || v === null || v === undefined);
+            if (def.art === 'zahl') {
+                const w = this.fpFilterZahl(b.wert);
+                if (!Number.isFinite(w)) return true;
+                const x = Math.round(Number(v) * 100), y = Math.round(w * 100);
+                return { gleich: x === y, ungleich: x !== y, groesser: x > y, groesser_gleich: x >= y,
+                    kleiner: x < y, kleiner_gleich: x <= y }[b.op] ?? true;
+            }
+            if (def.art === 'datum') {
+                const w = String(b.wert || '');
+                if (!v) return false;
+                return { am: v === w, vor: v < w, nach: v > w, ab: v >= w, bis: v <= w }[b.op] ?? true;
+            }
+            const a = String(v).toLowerCase().trim();
+            const w = String(b.wert || '').toLowerCase().trim();
+            return { enthaelt: a.includes(w), enthaelt_nicht: !a.includes(w), gleich: a === w,
+                ungleich: a !== w, beginnt: a.startsWith(w) }[b.op] ?? true;
+        });
+    },
+
+    /** Werte eines Felds in den aktuellen Zeilen (fuer Auswahl und Vorschlaege). */
+    fpFilterWerte: function(feld) {
+        const def = this.fpFilterFeld(feld);
+        if (!def) return [];
+        const werte = new Set();
+        (this.fpFilterAlleZeilen || []).forEach(k => {
+            const v = def.wert(k);
+            if (v !== '' && v !== null && v !== undefined) werte.add(String(v));
+        });
+        return [...werte].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
+    },
+
+    gespeicherteFpFilterSchluessel: function() {
+        return this.fpSpaltenSpeicherSchluessel().replace('fpKostenSpalten_', 'fpKostenFilter_');
+    },
+
+    ladeGespeicherteFpFilter: function() {
+        try {
+            const daten = JSON.parse(localStorage.getItem(this.gespeicherteFpFilterSchluessel()) || '[]');
+            return Array.isArray(daten) ? daten.filter(f => f && f.name && Array.isArray(f.bedingungen)) : [];
+        } catch (fehler) {
+            return [];
+        }
+    },
+
+    speichereGespeicherteFpFilter: function(liste) {
+        try {
+            localStorage.setItem(this.gespeicherteFpFilterSchluessel(), JSON.stringify(liste));
+            return true;
+        } catch (fehler) {
+            return false;
+        }
+    },
+
+    /** Leiste "Weitere Filter" zeichnen. */
+    zeichneFpFilterBau: function() {
+        const box = document.getElementById('fp-filter-bau');
+        if (!box) return;
+        const t = (k, d) => escapeHtml(this.plText(k, d));
+        const felder = this.fpFilterFelder()
+            .map(f => ({ feld: f.feld, text: this.fpFilterFeldText(f.feld) }))
+            .sort((a, b) => a.text.localeCompare(b.text, 'de'));
+        const gespeichert = this.ladeGespeicherteFpFilter();
+        const kreuz = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
+
+        const chips = (this.fpFilterBedingungen || []).map((b, i) => {
+            const ohneWert = b.op === 'leer' || b.op === 'nicht_leer';
+            const text = `${this.fpFilterFeldText(b.feld)} ${this.fpFilterOpText(b.op)}${ohneWert ? '' : ' ' + this.fpFilterWertText(b.feld, b.wert)}`;
+            const weg = escapeAttr(this.plText('fpFilter.remove', 'Filter entfernen'));
+            return `<span class="fp-fb-chip">${escapeHtml(text)}<button type="button" title="${weg}" aria-label="${weg}" onclick="App.entferneFpFilter(${i})">${kreuz}</button></span>`;
+        }).join('');
+
+        box.innerHTML = `
+            <div class="fp-filter-bau-zeile">
+                <span class="fp-filter-bau-titel">${t('fpFilter.title', 'Weitere Filter')}</span>
+                <select id="fp-fb-feld" class="form-control" onchange="App.fpFilterFeldGewaehlt()">
+                    <option value="">${t('fpFilter.chooseField', 'Feld wählen')}</option>
+                    ${felder.map(f => `<option value="${escapeAttr(f.feld)}">${escapeHtml(f.text)}</option>`).join('')}
+                </select>
+                <select id="fp-fb-op" class="form-control" onchange="App.fpFilterOpGewaehlt()" disabled></select>
+                <span id="fp-fb-wert-box"></span>
+                <button type="button" class="btn btn-outline btn-sm" onclick="App.fuegeFpFilterHinzu()">${t('fpFilter.add', '+ Filter')}</button>
+                <span class="fp-fb-trenner"></span>
+                <select id="fp-fb-gespeichert" class="form-control" onchange="App.ladeGespeichertenFpFilter(this.value)">
+                    <option value="">${t('fpFilter.saved', 'Gespeicherte Filter')}${gespeichert.length ? ` (${gespeichert.length})` : ''}</option>
+                    ${gespeichert.map(f => `<option value="${escapeAttr(f.name)}"${f.name === this.fpFilterGewaehlt ? ' selected' : ''}>${escapeHtml(f.name)}</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn-outline btn-sm fp-fb-loeschen" ${this.fpFilterGewaehlt ? '' : 'hidden'}
+                    title="${escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'))}"
+                    aria-label="${escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'))}"
+                    onclick="App.loescheGespeichertenFpFilter()">${Icons.delete}</button>
+            </div>
+            ${chips ? `
+            <div class="fp-filter-chips-zeile">
+                ${chips}
+                <button type="button" class="btn btn-link btn-sm" onclick="App.entferneAlleFpFilter()">${t('fpFilter.removeAll', 'Alle entfernen')}</button>
+                <span class="fp-fb-speichern">
+                    <input type="text" id="fp-fb-name" class="form-control" maxlength="60"
+                        placeholder="${escapeAttr(this.plText('fpFilter.namePlaceholder', 'Name des Filters'))}"
+                        value="${escapeAttr(this.fpFilterGewaehlt || '')}"
+                        onkeydown="if (event.key === 'Enter') App.speichereFpFilterKombi()">
+                    <button type="button" class="btn btn-primary btn-sm" onclick="App.speichereFpFilterKombi()">${t('fpFilter.save', 'Filter speichern')}</button>
+                </span>
+            </div>` : ''}`;
+    },
+
+    /** Nach der Feldwahl: passende Bedingungen und Werteingabe. */
+    fpFilterFeldGewaehlt: function() {
+        const feld = document.getElementById('fp-fb-feld')?.value || '';
+        const op = document.getElementById('fp-fb-op');
+        const def = this.fpFilterFeld(feld);
+        if (!op) return;
+        if (!def) {
+            op.innerHTML = '';
+            op.disabled = true;
+            document.getElementById('fp-fb-wert-box').innerHTML = '';
+            return;
+        }
+        op.innerHTML = this.FP_FILTER_OPS[def.art]
+            .map(o => `<option value="${o}">${escapeHtml(this.fpFilterOpText(o))}</option>`).join('');
+        op.disabled = false;
+        this.fpFilterOpGewaehlt();
+    },
+
+    fpFilterOpGewaehlt: function() {
+        const feld = document.getElementById('fp-fb-feld')?.value || '';
+        const op = document.getElementById('fp-fb-op')?.value || '';
+        const box = document.getElementById('fp-fb-wert-box');
+        const def = this.fpFilterFeld(feld);
+        if (!box || !def) return;
+        if (op === 'leer' || op === 'nicht_leer') {
+            box.innerHTML = '';
+            return;
+        }
+        const enter = `onkeydown="if (event.key === 'Enter') App.fuegeFpFilterHinzu()"`;
+        const wertText = escapeAttr(this.plText('fpFilter.value', 'Wert'));
+        if (def.art === 'auswahl') {
+            const werte = this.fpFilterWerte(feld);
+            box.innerHTML = `<select id="fp-fb-wert" class="form-control">
+                ${werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(this.fpFilterWertText(feld, w))}</option>`).join('')}
+            </select>`;
+        } else if (def.art === 'datum') {
+            box.innerHTML = `<input type="date" id="fp-fb-wert" class="form-control" ${enter}>`;
+        } else if (def.art === 'zahl') {
+            box.innerHTML = `<input type="text" id="fp-fb-wert" class="form-control" inputmode="decimal" placeholder="0,00" ${enter}>`;
+        } else {
+            const vorschlaege = this.fpFilterWerte(feld).slice(0, 300);
+            box.innerHTML = `<input type="text" id="fp-fb-wert" class="form-control" list="fp-fb-vorschlaege" placeholder="${wertText}" ${enter}>
+                <datalist id="fp-fb-vorschlaege">${vorschlaege.map(w => `<option value="${escapeAttr(w)}"></option>`).join('')}</datalist>`;
+        }
+        document.getElementById('fp-fb-wert')?.focus();
+    },
+
+    fuegeFpFilterHinzu: function() {
+        const feld = document.getElementById('fp-fb-feld')?.value || '';
+        const op = document.getElementById('fp-fb-op')?.value || '';
+        const def = this.fpFilterFeld(feld);
+        if (!def || !op) {
+            this.showToast('warning', this.plText('fpFilter.title', 'Weitere Filter'), this.plText('fpFilter.chooseFieldFirst', 'Bitte zuerst ein Feld wählen'));
+            return;
+        }
+        let wert = '';
+        if (op !== 'leer' && op !== 'nicht_leer') {
+            wert = (document.getElementById('fp-fb-wert')?.value || '').trim();
+            const ungueltig = !wert || (def.art === 'zahl' && !Number.isFinite(this.fpFilterZahl(wert)));
+            if (ungueltig) {
+                this.showToast('warning', this.plText('fpFilter.title', 'Weitere Filter'), this.plText('fpFilter.valueMissing', 'Bitte einen gültigen Wert angeben'));
+                return;
+            }
+        }
+        this.fpFilterBedingungen = [...(this.fpFilterBedingungen || []), { feld, op, wert }];
+        this.fpFilterGewaehlt = '';
+        this.fpFilterGeaendert();
+    },
+
+    entferneFpFilter: function(index) {
+        this.fpFilterBedingungen = (this.fpFilterBedingungen || []).filter((b, i) => i !== index);
+        this.fpFilterGewaehlt = '';
+        this.fpFilterGeaendert();
+    },
+
+    entferneAlleFpFilter: function() {
+        this.fpFilterBedingungen = [];
+        this.fpFilterGewaehlt = '';
+        this.fpFilterGeaendert();
+    },
+
+    /** Tabelle neu filtern und Leiste neu zeichnen. */
+    fpFilterGeaendert: function() {
+        this.filterProjectCosts();
+        this.zeichneFpFilterBau();
+    },
+
+    speichereFpFilterKombi: function() {
+        const name = (document.getElementById('fp-fb-name')?.value || '').trim();
+        const titel = this.plText('fpFilter.title', 'Weitere Filter');
+        if (!name) {
+            this.showToast('warning', titel, this.plText('fpFilter.nameMissing', 'Bitte einen Namen für den Filter angeben'));
+            return;
+        }
+        if (!(this.fpFilterBedingungen || []).length) return;
+        const liste = this.ladeGespeicherteFpFilter().filter(f => f.name !== name);
+        liste.push({ name, bedingungen: this.fpFilterBedingungen.map(b => ({ ...b })) });
+        liste.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        if (!this.speichereGespeicherteFpFilter(liste)) {
+            this.showToast('error', titel, this.plText('fpFilter.saveFailed', 'Der Filter konnte im Browser nicht gespeichert werden'));
+            return;
+        }
+        this.fpFilterGewaehlt = name;
+        this.zeichneFpFilterBau();
+        this.showToast('success', titel, this.plText('fpFilter.savedToast', 'Filter „{name}“ gespeichert').replace('{name}', name));
+    },
+
+    ladeGespeichertenFpFilter: function(name) {
+        if (!name) {
+            this.fpFilterGewaehlt = '';
+            this.zeichneFpFilterBau();
+            return;
+        }
+        const filter = this.ladeGespeicherteFpFilter().find(f => f.name === name);
+        if (!filter) return;
+        this.fpFilterBedingungen = filter.bedingungen.map(b => ({ ...b }));
+        this.fpFilterGewaehlt = name;
+        this.fpFilterGeaendert();
+    },
+
+    loescheGespeichertenFpFilter: function() {
+        const name = this.fpFilterGewaehlt;
+        if (!name) return;
+        if (!confirm(this.plText('fpFilter.confirmDelete', 'Gespeicherten Filter „{name}“ löschen?').replace('{name}', name))) return;
+        this.speichereGespeicherteFpFilter(this.ladeGespeicherteFpFilter().filter(f => f.name !== name));
+        this.fpFilterGewaehlt = '';
+        this.zeichneFpFilterBau();
+        this.showToast('success', this.plText('fpFilter.title', 'Weitere Filter'),
+            this.plText('fpFilter.deletedToast', 'Filter „{name}“ gelöscht').replace('{name}', name));
     },
 
     // ==========================================

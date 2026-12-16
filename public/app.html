@@ -8,11 +8,11 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261216d">
+    <meta name="app-version" content="20261216e">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=20261216d">
+    <link rel="stylesheet" href="css/style.css?v=20261216e">
     <style>
         /* Design System Font Override - wird jetzt via tokens.css gehandhabt */
 
@@ -3813,6 +3813,10 @@
         <div class="fullpage-header">
             <h1 id="fullpage-project-name" data-i18n="modals.projectDetails">Projektdetails</h1>
             <div style="display: flex; gap: 0.5rem;">
+                <!-- Alle Karten ein-/aufklappen (16.12.2026), Text setzt App.wendeFpKartenAn() -->
+                <button class="btn btn-outline" type="button" onclick="App.schalteAlleFpKarten()" style="color: white; border-color: white;">
+                    <span id="fp-alle-karten-text">Alle einklappen</span>
+                </button>
                 <!-- Projekt als Vorlage duplizieren (E21, 16.12.2026) -->
                 <button class="btn btn-outline admin-only" onclick="App.dupliziereProjektDialog()" style="color: white; border-color: white;" data-i18n="projectCopy.duplicate">
                     Duplizieren
@@ -3968,6 +3972,10 @@
                                 </select>
                             </div>
                         </div>
+                        <!-- Weitere Filter: Feld, Bedingung, Wert; kombinierbar und
+                             unter einem Namen speicherbar (16.12.2026).
+                             Inhalt: App.zeichneFpFilterBau() -->
+                        <div id="fp-filter-bau" class="fp-filter-bau"></div>
                         <!-- Summen der gefilterten Kosten (B7, 16.12.2026) - vorher nur
                              als Zeilen am Ende der letzten Seite. Inhalt: renderProjektKostenSumme() -->
                         <div id="fp-costs-summe" class="fp-costs-summe" style="display: none; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; padding: 0.6rem 0.9rem; margin-bottom: 0.75rem; background: #f8f9fa; border: 1px solid #e3e7ec; border-radius: 6px; font-size: 0.875rem;"></div>
@@ -8111,9 +8119,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261216d"></script>
-    <script src="js/translations/en.js?v=20261216d"></script>
-    <script src="js/translations/it.js?v=20261216d"></script>
+    <script src="js/translations/de.js?v=20261216e"></script>
+    <script src="js/translations/en.js?v=20261216e"></script>
+    <script src="js/translations/it.js?v=20261216e"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -8127,6 +8135,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261005e"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261216d"></script>
+    <script src="js/app.js?v=20261216e"></script>
 </body>
 </html>

@@ -128,3 +128,19 @@ dann API neu starten, dann Frontend.
 - Umgestellt werden die Zellen im DOM (Kopf und alle Zeilen mit voller Zellenzahl); ein MutationObserver auf dem tbody ordnet neu gezeichnete Zeilen sofort um. Auswahl (vorne) und Aktionen (hinten) bleiben fest. Kommt eine neue Spalte dazu, erscheint sie an ihrer Stelle aus app.html.
 - `style.css` wird jetzt mit Versionsparameter geladen, damit neue Styles nicht aus dem Browser-Cache kommen.
 - Münter: Budgetposten laut Projektbeschreibung eingetragen (10 Posten, 61.700 €; PL1 43.900, PL2 14.000, PL3 2.800, Dokumentation 5110 ohne PL).
+
+## Karten einklappen und weitere Filter (Version 20261216e)
+
+### Karten der Projektseite einklappen
+- Jede Karte der Projektseite (Projektinformationen, Budget-Übersicht, Nach Kostentyp, Budget pro PL, Kosten, Zeiterfassung, Einnahmen, Budget-Protokoll) hat vor dem Titel einen Pfeil; Klick auf Pfeil oder Titel klappt sie ein und wieder auf.
+- Im Kopf der Projektseite: „Alle einklappen“ / „Alle aufklappen“.
+- Gespeichert pro Benutzer im Browser (`fpKartenZu_<Benutzer>`), gilt für alle Projekte.
+- Code: `App.richteEinklappbareKartenEin()`, `wendeFpKartenAn()`, `schalteFpKarte()`, `schalteAlleFpKarten()`; CSS `.card.eingeklappt`.
+
+### Weitere Filter der Kostentabelle
+- Leiste „Weitere Filter“ unter den bisherigen Filtern: Feld wählen → Bedingung → Wert → „+ Filter“. Beliebig viele Bedingungen, sie gelten zusammen (UND); jede steht als Chip mit × darunter.
+- Felder: Datum, Art (Geplant/IST), PL, Quelle, Lieferant, Beschreibung, Kostentyp, Notiz, Betrag, Kontrolle, Verknüpft, Bearbeiter, Dokument-Nr., Zahlungsart, Bezahlt am, Kontrolliert am, Erfasst am.
+- Bedingungen je nach Art: Text (enthält, enthält nicht, ist, ist nicht, beginnt mit, leer, nicht leer), Auswahl (ist, ist nicht, leer, nicht leer – Werte aus den Zeilen des Projekts), Betrag (ist, ist nicht, größer als, mindestens, kleiner als, höchstens; Eingabe 1.234,56), Datum (am, vor, nach, ab, bis, leer, nicht leer).
+- Kombination unter einem Namen speichern, über „Gespeicherte Filter“ wieder laden oder löschen. Gespeichert pro Benutzer im Browser (`fpKostenFilter_<Benutzer>`); gleicher Name überschreibt.
+- Gefiltert wird in `displayProjectCosts` auf den fertigen Zeilen (`allProjectCosts`), nach Suche/Kategorie/Lieferant/PL/Anzeigen/Kontrolle. Summen und Seiten folgen dem Filter.
+- Code: `fpFilterFelder()`, `erfuelltFpFilter()`, `zeichneFpFilterBau()`, `fuegeFpFilterHinzu()`, `speichereFpFilterKombi()`, `ladeGespeichertenFpFilter()`, `loescheGespeichertenFpFilter()`.
