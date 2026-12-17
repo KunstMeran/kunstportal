@@ -25604,6 +25604,9 @@ const App = {
         if (info) {
             const f = (v, art) => S.format(v, art);
             info.innerHTML = `${zeilen.length}${App.tx('txt.vonEintraegenKunsthandwerkerInnenDepot', " von {0} Einträgen · {1} Kunsthandwerker*innen · Depot", [imBlatt.length, gruppen.length])} <strong>${f(summen.G, 'allgemein')}</strong> ${App.tx('txt.stkVerkauft', "Stk. · verkauft")} <strong>${f(summen.F, 'allgemein')}</strong> ${App.tx('txt.stkTotaleKuenstlerEinkauf', "Stk. · Totale Künstler (Einkauf)")} <strong>${f(summen.J, 'eur2')}</strong> ${App.tx('txt.verkauf', "· Verkauf")} <strong>${f(summen.N, 'eur2')}</strong>`;
+            // Marge Kunsthaus (Wunsch Helga 17.12.2026): brutto und ohne 22 % IVA
+            const marge = S.margeKunsthaus(summen.N, summen.J);
+            info.innerHTML += ` ${App.tx('txt.margeKunsthausBrutto', "· Marge Kunsthaus brutto")} <strong>${f(marge.brutto, 'eur2')}</strong> ${App.tx('txt.margeNettoOhneIva', "· netto (ohne 22 % IVA)")} <strong>${f(marge.netto, 'eur2')}</strong>`;
         }
 
         tabelle.onclick = (ev) => {

@@ -3240,6 +3240,8 @@ translations_it.txt = Object.assign({}, translations_it.txt || {}, {
     "stkVerkauft": "pz. · venduti",
     "stkTotaleKuenstlerEinkauf": "pz. · totale artisti (acquisto)",
     "verkauf": "· vendita",
+    "margeKunsthausBrutto": "· margine Kunsthaus lordo",
+    "margeNettoOhneIva": "· netto (senza IVA 22%)",
     "eintrag": "Voce",
     "neueZeile": "Nuova riga",
     "ausExcel": " · da Excel: ",

@@ -153,6 +153,26 @@ const ShopListen = {
         return { E, F, G, H, I, J, K, L, M, N, fest };
     },
 
+    /**
+     * Marge Kunsthaus aus den Summen einer Kommissionsliste
+     * (Wunsch Helga, 17.12.2026):
+     *   brutto = Totale VK (N) − Totale Künstler (J)
+     *   netto  = Totale VK (N) / 1,22 − Totale Künstler (J)
+     * Der Verkaufspreis ist inkl. 22 % IVA; netto zieht nur diese IVA
+     * heraus. Der Künstlerbetrag J bleibt, wie er ist (das ist der
+     * Betrag, den das Kunsthaus dem Künstler auszahlt).
+     */
+    IVA_FAKTOR_VERKAUF: 1.22,
+
+    margeKunsthaus(summeN, summeJ) {
+        const n = this.zahl(summeN) || 0;
+        const j = this.zahl(summeJ) || 0;
+        return {
+            brutto: n - j,
+            netto: n / this.IVA_FAKTOR_VERKAUF - j
+        };
+    },
+
     // ---------- Besitz: Spalten A–R wie in der Excel (Blatt "2026") ----------
     // Kopfzeile in der Excel: gold (#FFC000), Spalte J grün (#92D050) – auch die Zellen in J sind grün
     BESITZ_SPALTEN: [
