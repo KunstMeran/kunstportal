@@ -92,3 +92,24 @@ Danach im Browser hart neu laden (Strg+F5).
 2. Eine Keum-Boo-Zeile öffnen → Vorschau zeigt J und N = 0,00 € ohne
    „(fest eingetippt)“.
 3. Blatt „Archiv Verkauf“: Spalte N bleibt leer bzw. Datum wie bisher.
+
+## Nachtrag 17.12.2026: Cache-Version von shop-listen.js
+
+Hinweis Helga (17.12.2026): Die Zahlen stimmten "immer noch nicht" – im
+Excel-Export standen bei Former Angelika weiter 1.284,00 € statt 372,00 €
+und beim verkauften Keum Boo Ring Depot 1 statt 0.
+
+Ursache: Beim Fix vom 14.12. wurde `public/js/shop-listen.js` geändert,
+die Version im Script-Tag von `public/app.html` aber nicht hochgezählt
+(`?v=20261005e`). Browser, die die Datei schon im Cache hatten, rechneten
+deshalb weiter mit der alten Logik (Liste und Excel-Export).
+
+Änderung: `public/app.html` → `js/shop-listen.js?v=20261217a`.
+An der Rechnung selbst ändert sich nichts.
+
+Nach dem Deploy: Seite einmal neu laden (Strg+F5), Export neu ziehen.
+Erwartet bei Former Angelika (ohne Suchfilter): 13 Objekte, verkauft 5 Stk.,
+Totale Künstler 372,00 €.
+
+Merkregel: Wenn eine Datei unter `public/js/` geändert wird, immer auch
+ihr `?v=` in `public/app.html` hochzählen.
