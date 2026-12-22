@@ -3618,3 +3618,50 @@ Object.assign(translations_it.fpFilter, {
     "resultCount": "{n} di {gesamt} voci"
 });
 translations_it.projectDetails.columnWidthHint = "Larghezza: trascina il bordo destro dell'intestazione";
+
+// Budgetliste und Rechnungen, Kosten einer Person zuordnen, Budget pro PL immer sichtbar, 22.12.2026
+translations_it.projectLists = {
+    "budgetTitle": "Lista budget",
+    "invoicesTitle": "Fatture",
+    "addItem": "+ Aggiungi voce",
+    "plOrPerson": "PL / Persona",
+    "showAllItemsTitle": "Tutte le voci di budget",
+    "withInvoice": "Con fattura",
+    "withInvoiceTitle": "Voci a cui è collegata almeno una fattura",
+    "withoutInvoice": "Senza fattura",
+    "withoutInvoiceTitle": "Voci a cui non è ancora collegata nessuna fattura",
+    "showAllInvoicesTitle": "Tutte le fatture e i costi inseriti a mano",
+    "linkInvoice": "Collega fattura",
+    "oneInvoice": "1 fattura",
+    "nInvoices": "{n} fatture",
+    "actualHint": "Somma delle fatture collegate",
+    "sumActualLinked": "Effettivo collegato",
+    "sumActualAll": "Effettivo totale",
+    "actualAllHint": "Tutte le fatture, anche senza collegamento",
+    "availableHint": "Budget − effettivo totale − previsto",
+    "sumInvoices": "Totale",
+    "sumLinked": "di cui collegato",
+    "sumUnlinked": "non ancora collegato",
+    "noItems": "Nessuna voce di budget trovata",
+    "noInvoices": "Nessuna fattura trovata",
+    "toBudgetItem": "Vai alla voce di budget",
+    "toInvoice": "Vai alla fattura"
+};
+Object.assign(translations_it.pl, {
+    "otherPerson": "Altra persona …",
+    "personTitle": "Assegna a una persona",
+    "personName": "Nome della persona",
+    "personHint": "Per spese che non appartengono a nessun PL del progetto. Il nome resta poi disponibile nella selezione di questo progetto.",
+    "personMissing": "Inserire un nome",
+    "assign": "Assegna",
+    "assignment": "PL / Persona",
+    "saved": "Assegnazione salvata"
+});
+Object.assign(translations_it.projectView, {
+    "plBudgetMissing": "Per questo progetto non è ancora stato inserito un budget per PL. In «Modifica budget» scegliere un PL per ogni centro di costo: la somma per PL si calcola da sola."
+});
+Object.assign(translations_it.fpFilter, {
+    "field_pl": "PL / Persona",
+    "field_geplant": "Previsto",
+    "field_ist": "Effettivo"
+});

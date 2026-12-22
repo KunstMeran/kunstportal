@@ -24,10 +24,15 @@ const { requireAuth, requirePermission } = require('../middleware/auth');
 const { antworteFehler } = require('../middleware/spalten');
 
 const ERLAUBT = [
-    'projektKostenSpalten',     // Breiten, ausgeblendete Spalten, Reihenfolge
     'projektKarten',            // eingeklappte Karten der Projektseite
+    // Rechnungen (bis 22.12.2026: die gemeinsame Kostentabelle)
+    'projektKostenSpalten',     // Breiten, ausgeblendete Spalten, Reihenfolge
     'projektKostenFilter',      // gespeicherte Filter-Kombinationen
-    'projektKostenProSeite'     // Zeilen pro Seite der Kostentabelle
+    'projektKostenProSeite',    // Zeilen pro Seite
+    // Budgetliste (22.12.2026)
+    'projektBudgetSpalten',
+    'projektBudgetFilter',
+    'projektBudgetProSeite'
 ];
 const MAX_BYTES = 50000;
 

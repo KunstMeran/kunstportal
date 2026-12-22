@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission, projektZeileSichtbarSql, projektSichtbar } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler, spaltenDerTabelle } = require('../middleware/spalten');
+const { ordnePlZuordnung } = require('../middleware/pl-zuordnung');
 
 // ---------------------------------------------------------------------
 // Geplante Positionen kopieren (16.12.2026, To-do E21)
@@ -161,21 +162,24 @@ router.get('/:id', requireAuth, requirePermission('projekte', 'read'), async (re
 // POST create cost
 router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
-    const { project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path } = req.body;
+    const { project_id, budget_item_id, category, description, amount, cost_type, date, supplier, invoice_number, file_path } = req.body;
     const userId = req.user.id;
 
     try {
+        // PL oder andere Person (22.12.2026) - nie beides
+        const { pl_category = null, pl_person = null } = await ordnePlZuordnung(pool, 'costs',
+            { pl_category: req.body.pl_category, pl_person: req.body.pl_person });
         const result = await pool.query(`
             INSERT INTO costs
-            (project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path, created_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            (project_id, budget_item_id, category, pl_category, pl_person, description, amount, cost_type, date, supplier, invoice_number, file_path, created_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
             RETURNING *
-        `, [project_id, budget_item_id, category, pl_category, description, amount, cost_type, date, supplier, invoice_number, file_path, userId]);
+        `, [project_id, budget_item_id, category, pl_category, pl_person, description, amount, cost_type, date, supplier, invoice_number, file_path, userId]);
 
         console.log(`[costs] angelegt ${result.rows[0].id} · ${cost_type} · ${amount} € · Projekt ${project_id} · User ${userId}`);
         res.status(201).json(result.rows[0]);
     } catch (err) {
-        console.error(`[costs] POST fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify({ project_id, cost_type, amount, date, category, pl_category }));
+        console.error(`[costs] POST fehlgeschlagen (User ${userId}):`, err.message, JSON.stringify({ project_id, cost_type, amount, date, category }));
         antworteFehler(res, err, 'POST costs/');
     }
 });
@@ -187,6 +191,9 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
     const userId = req.user.id;
 
     try {
+        // PL oder andere Person (22.12.2026) - nie beides
+        await ordnePlZuordnung(pool, 'costs', data);
+
         // Add audit fields
         data.updated_at = new Date().toISOString();
         data.updated_by = userId;

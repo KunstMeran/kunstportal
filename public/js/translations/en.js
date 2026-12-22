@@ -3618,3 +3618,50 @@ Object.assign(translations_en.fpFilter, {
     "resultCount": "{n} of {gesamt} entries"
 });
 translations_en.projectDetails.columnWidthHint = "Width: drag the right edge of a column header";
+
+// Budgetliste und Rechnungen, Kosten einer Person zuordnen, Budget pro PL immer sichtbar, 22.12.2026
+translations_en.projectLists = {
+    "budgetTitle": "Budget list",
+    "invoicesTitle": "Invoices",
+    "addItem": "+ Add item",
+    "plOrPerson": "PL / Person",
+    "showAllItemsTitle": "All budget items",
+    "withInvoice": "With invoice",
+    "withInvoiceTitle": "Items with at least one linked invoice",
+    "withoutInvoice": "Without invoice",
+    "withoutInvoiceTitle": "Items with no linked invoice yet",
+    "showAllInvoicesTitle": "All invoices and manually entered costs",
+    "linkInvoice": "Link invoice",
+    "oneInvoice": "1 invoice",
+    "nInvoices": "{n} invoices",
+    "actualHint": "Sum of the linked invoices",
+    "sumActualLinked": "Actual (linked)",
+    "sumActualAll": "Actual (total)",
+    "actualAllHint": "All invoices, including unlinked ones",
+    "availableHint": "Budget − actual (total) − planned",
+    "sumInvoices": "Total",
+    "sumLinked": "of which linked",
+    "sumUnlinked": "not linked yet",
+    "noItems": "No budget items found",
+    "noInvoices": "No invoices found",
+    "toBudgetItem": "Go to budget item",
+    "toInvoice": "Go to invoice"
+};
+Object.assign(translations_en.pl, {
+    "otherPerson": "Other person …",
+    "personTitle": "Assign to a person",
+    "personName": "Name of the person",
+    "personHint": "For costs that do not belong to any PL of the project. The name then stays available in this project’s selection.",
+    "personMissing": "Please enter a name",
+    "assign": "Assign",
+    "assignment": "PL / Person",
+    "saved": "Assignment saved"
+});
+Object.assign(translations_en.projectView, {
+    "plBudgetMissing": "No budget per PL has been entered for this project yet. Under “Edit budget”, choose a PL for each cost centre – the total per PL is calculated automatically."
+});
+Object.assign(translations_en.fpFilter, {
+    "field_pl": "PL / Person",
+    "field_geplant": "Planned",
+    "field_ist": "Actual"
+});

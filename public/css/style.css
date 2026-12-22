@@ -2166,10 +2166,10 @@ textarea:focus,
     background: var(--c-surface);
 }
 
-/* Projekt-Kostentabelle: Spalten ein-/ausblenden und Breite ziehen
-   (B8, 16.12.2026). Ausblenden per <style id="fp-spalten-stil">,
+/* Budgetliste und Rechnungen: Spalten ein-/ausblenden und Breite ziehen
+   (B8, 16.12.2026). Ausblenden per <style id="fp-…spalten-stil">,
    siehe App.wendeFpSpaltenAn(). */
-#fp-costs-tabelle th {
+.fp-liste-tabelle th {
     position: relative;
 }
 
@@ -2444,16 +2444,16 @@ textarea:focus,
 }
 
 /* Spaltenbreite: Griff am rechten Rand der Ueberschrift sichtbar machen */
-#fp-costs-tabelle th .resize-handle {
+.fp-liste-tabelle th .resize-handle {
     width: 7px;
 }
 
-#fp-costs-tabelle th:hover .resize-handle {
+.fp-liste-tabelle th:hover .resize-handle {
     background-color: #cfd6de;
 }
 
-#fp-costs-tabelle th .resize-handle:hover,
-#fp-costs-tabelle th .resize-handle.resizing {
+.fp-liste-tabelle th .resize-handle:hover,
+.fp-liste-tabelle th .resize-handle.resizing {
     background-color: var(--c-ink);
 }
 
@@ -2462,4 +2462,125 @@ textarea:focus,
     font-size: 0.75rem;
     color: #777;
     white-space: normal;
+}
+
+/* Budgetliste und Rechnungen (22.12.2026): Summenleiste, Massen-
+   bearbeitung, Blaettern - in beiden Karten gleich */
+.fp-costs-summe {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    align-items: baseline;
+    padding: 0.6rem 0.9rem;
+    margin-bottom: 0.75rem;
+    background: #f8f9fa;
+    border: 1px solid #e3e7ec;
+    border-radius: 6px;
+    font-size: 0.875rem;
+}
+
+.fp-mass-edit-bar {
+    padding: 0.75rem;
+    margin-bottom: 1rem;
+    background: #e3f2fd;
+    border-radius: 6px;
+}
+
+.fp-costs-pagination {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 1rem;
+    border-top: 1px solid #e0e0e0;
+}
+
+/* Dichter als andere Tabellen und nur so breit wie die Karte: lange
+   Texte brechen um, damit die Betraege ohne Scrollen zu sehen sind */
+.table-container .fp-liste-tabelle {
+    width: 100%;
+}
+
+.fp-liste-tabelle th,
+.fp-liste-tabelle td {
+    padding-left: var(--s-2);
+    padding-right: var(--s-2);
+}
+
+.fp-liste-tabelle td[style*="text-align: right"],
+.fp-liste-tabelle td:last-child:not([colspan]) {    /* Betraege, Aktionen */
+    white-space: nowrap;
+}
+
+/* eine selbst gezogene Breite (style am th) geht vor */
+.fp-liste-tabelle th[data-spalte="beschreibung"] {
+    min-width: 140px;
+}
+
+.fp-liste-tabelle th[data-spalte="verknuepft"] {
+    min-width: 135px;
+}
+
+/* Auswahl PL / Person in den Zeilen */
+.fp-pl-auswahl {
+    min-width: 110px;
+    max-width: 170px;
+    padding: 0.2rem 0.3rem;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    background: #fff;
+    font-size: 0.7rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+/* Spalte "Verknuepft": Plakette oeffnet die Verknuepfungen */
+.fp-verknuepft {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.fp-verknuepft-plakette {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    max-width: 240px;
+    padding: 0.2rem 0.6rem;
+    border: none;
+    border-radius: 6px;
+    background: #e8f5e9;
+    color: #2e7d32;
+    font-family: inherit;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+}
+
+.fp-verknuepft-plakette.teilweise {
+    background: #fff3e0;
+    color: #e65100;
+}
+
+#fp-b-costs-tabelle .fp-verknuepft-plakette {    /* "2 Rechnungen" */
+    white-space: nowrap;
+}
+
+.fp-verknuepft-plakette:hover {
+    filter: brightness(0.95);
+}
+
+.fp-verknuepft-plakette svg {
+    flex: 0 0 auto;
+}
+
+/* Zeile nach dem Sprung aus den Verknuepfungen kurz hervorheben */
+.fp-liste-tabelle tr.fp-markiert > td {
+    background: #fff8e1;
+    transition: background 0.3s ease;
+}
+
+/* Karte "Budget pro PL" */
+.pl-budget-zeile + .pl-budget-zeile {
+    margin-top: 1.25rem;
 }

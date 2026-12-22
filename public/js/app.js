@@ -1500,9 +1500,10 @@ const App = {
         // Fullpage anzeigen
         document.getElementById('project-fullpage').classList.add('show');
 
-        // Spalten der Kostentabelle: Griffe einmal anlegen, gespeicherte
+        // Spalten der beiden Listen: Griffe einmal anlegen, gespeicherte
         // Breiten und ausgeblendete Spalten anwenden (B8)
         await this.ladeBenutzerEinstellungen();
+        this.verteileAlteFpFilter();
         this.wendeFpProSeiteAn();
         this.richteFpSpaltenEin();
 
@@ -2181,7 +2182,8 @@ const App = {
         select.innerHTML = `<option value="">${escapeHtml(this.plText('modals.pleaseSelect', 'Bitte wählen...'))}</option>` +
             this.PL_SCHLUESSEL.map(s =>
                 `<option value="${s}">${escapeHtml(this.plOptionText(project, s))}</option>`
-            ).join('');
+            ).join('') +
+            `<option value="${this.PL_ANDERE_PERSON}">${escapeHtml(this.plText('pl.otherPerson', 'Andere Person …'))}</option>`;
         select.value = bisher;
     },
 
@@ -2200,179 +2202,427 @@ const App = {
         });
     },
 
+    // =================================================================
+    // Kosten einer Person zuordnen, die kein PL ist (22.12.2026)
+    // =================================================================
+    //
+    // Wunsch Adriana Ghimp: eine Ausgabe auch einer bestimmten Person
+    // zuordnen, mit von Hand eingetragenem Namen, "anche quando questa
+    // non corrisponde a un PL".
+    //
+    // Eine Kostenzeile gehoert entweder einem PL (pl_category = PL1-PL3)
+    // oder einer Person (pl_person = Name) oder niemandem. Dass nie
+    // beides gesetzt ist, stellt die API sicher
+    // (api/middleware/pl-zuordnung.js).
+    //
+    // In der Oberflaeche ist beides EIN Schluessel, damit Auswahl,
+    // Filter, Sortierung und Summen nicht unterscheiden muessen:
+    //   'PL1' | 'PL2' | 'PL3' | 'person:<Name>' | null
+
+    PERSON_PRAEFIX: 'person:',
+    // Eintrag "Andere Person ..." in den Auswahlfeldern
+    PL_ANDERE_PERSON: 'andere',
+    PERSON_MAX_LAENGE: 120,
+
+    /** Schluessel einer Kostenzeile (DATEV-Buchung, costs-Zeile, Tabellenzeile). */
+    plSchluessel: function(k) {
+        if (!k) return null;
+        if (this.PL_SCHLUESSEL.includes(k.plCategory)) return k.plCategory;
+        const name = String(k.plPerson || '').trim();
+        return name ? this.PERSON_PRAEFIX + name : null;
+    },
+
+    /** Name aus 'person:<Name>', sonst ''. */
+    personAusSchluessel: function(schluessel) {
+        const text = String(schluessel || '');
+        return text.startsWith(this.PERSON_PRAEFIX) ? text.slice(this.PERSON_PRAEFIX.length) : '';
+    },
+
+    /** Beschriftung: "Maria Rossi (PL1)", der Name der Person oder "Ohne PL". */
+    plSchluesselText: function(project, schluessel) {
+        if (!schluessel || schluessel === this.PL_OHNE) return this.plText('projectDetails.noPl', 'Ohne PL');
+        return this.personAusSchluessel(schluessel) || this.plOptionText(project, schluessel);
+    },
+
+    /** Felder fuer die API. Das jeweils andere Feld leert die API selbst. */
+    plSchluesselDaten: function(schluessel) {
+        const person = this.personAusSchluessel(schluessel);
+        return person ? { pl_person: person } : { pl_category: schluessel || null };
+    },
+
+    /** Personen, denen im geoeffneten Projekt schon Kosten zugeordnet sind. */
+    projektPersonen: function() {
+        const namen = [...(this.currentProjectManuelleKosten || []), ...(this.currentProjectRechnungen || [])]
+            .map(k => this.personAusSchluessel(this.plSchluessel(k)))
+            .filter(Boolean);
+        return [...new Set(namen)].sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }));
+    },
+
     /**
-     * Rendert die PL-Budget-Übersicht mit Verbrauch (IST/Geplant/Frei Balken)
+     * Eingetippten Namen aufraeumen. Gibt es ihn im Projekt schon in
+     * anderer Gross-/Kleinschreibung, gilt die vorhandene Schreibweise -
+     * sonst stuende dieselbe Person zweimal in der Auswertung.
+     */
+    saubererPersonenname: function(eingabe) {
+        const name = String(eingabe || '').replace(/\s+/g, ' ').trim().slice(0, this.PERSON_MAX_LAENGE);
+        return this.projektPersonen().find(p => p.toLowerCase() === name.toLowerCase()) || name;
+    },
+
+    /** Vorschlagsliste: zuerst die Personen des Projekts, dann alle Benutzer. */
+    fuellePersonVorschlaege: function() {
+        const liste = document.getElementById('person-vorschlaege');
+        if (!liste) return;
+        const namen = new Set(this.projektPersonen());
+        [...(this.benutzerNamen || []), ...(this.allUsers || [])].forEach(u => {
+            const name = String(u.displayName || u.name || u.username || '').trim();
+            if (name) namen.add(name);
+        });
+        liste.innerHTML = [...namen].map(n => `<option value="${escapeAttr(n)}"></option>`).join('');
+    },
+
+    /** PL-Auswahl einer Zeile: PL1-PL3 mit Namen, Personen des Projekts, "Andere Person ...". */
+    plZelle: function(k) {
+        const wert = this.plSchluessel(k) || '';
+        const farbe = this.PL_FARBEN[wert] || (wert ? '#333' : '#999');
+        const option = (w, text, stil = '') =>
+            `<option value="${escapeAttr(w)}"${wert === w ? ' selected' : ''}${stil ? ` style="${stil}"` : ''}>${text}</option>`;
+        const plOptionen = this.PL_SCHLUESSEL
+            .map(s => option(s, escapeHtml(this.plOptionText(this.currentProject, s)), `color: ${this.PL_FARBEN[s]};`)).join('');
+        const personen = this.projektPersonen()
+            .map(p => option(this.PERSON_PRAEFIX + p, escapeHtml(p), 'color: #333;')).join('');
+        const art = k.isDatev ? 'datev' : 'kosten';
+        const id = k.isDatev ? k.rechnungId : k.costId;
+        return `<select class="fp-pl-auswahl" style="color: ${farbe};" data-bisher="${escapeAttr(wert)}"
+                        onchange="App.plGewaehlt('${art}', '${escapeAttr(String(id))}', this)">
+                    ${option('', '-', 'color: #999;')}
+                    ${plOptionen}
+                    ${personen}
+                    ${option(this.PL_ANDERE_PERSON, escapeHtml(this.plText('pl.otherPerson', 'Andere Person …')), 'color: #333;')}
+                </select>`;
+    },
+
+    /** Auswahl in einer Zeile geaendert. "Andere Person ..." fragt erst nach dem Namen. */
+    plGewaehlt: function(art, id, select) {
+        const wert = select.value;
+        if (wert !== this.PL_ANDERE_PERSON) {
+            this.speicherePl(art, id, wert);
+            return;
+        }
+        select.value = select.dataset.bisher || ''; // bis der Name bestaetigt ist
+        this.oeffnePersonDialog((name) => this.speicherePl(art, id, this.PERSON_PRAEFIX + name));
+    },
+
+    /**
+     * Zuordnung einer Kostenzeile speichern (PL, Person oder keine).
+     * @param {'datev'|'kosten'} art datev_bookings oder costs
+     */
+    speicherePl: async function(art, id, schluessel) {
+        const titel = this.plText('pl.assignment', 'Zuordnung');
+        try {
+            const daten = this.plSchluesselDaten(schluessel);
+            if (art === 'datev') await ApiClient.updateDatevBooking(id, daten);
+            else await ApiClient.updateCost(id, daten);
+
+            // Zwischenspeicher nachziehen statt das Projekt neu zu laden
+            const neu = { plCategory: daten.pl_category || null, plPerson: daten.pl_person || '' };
+            const quelle = art === 'datev' ? this.currentProjectRechnungen : this.currentProjectManuelleKosten;
+            (quelle || []).filter(z => String(z.id) === String(id)).forEach(z => Object.assign(z, neu));
+            (this.allProjectCosts || [])
+                .filter(k => !!k.isDatev === (art === 'datev') && String(k.isDatev ? k.rechnungId : k.costId) === String(id))
+                .forEach(k => Object.assign(k, neu));
+
+            this.showToast('success', titel, this.plText('pl.saved', 'Zuordnung gespeichert'));
+            this.populateProjectFilters();
+            this.aktualisierePlBudgetNachWechsel();
+        } catch (error) {
+            console.error('Fehler beim Speichern der Zuordnung:', error);
+            this.showToast('error', titel, (error && error.message) || App.tx('txt.fehlerBeimSpeichern', "Fehler beim Speichern"));
+        }
+        // Auch nach einem Fehler: die Auswahl zeigt wieder, was gespeichert ist
+        this.renderProjectCostsPage();
+    },
+
+    // Was nach dem Bestaetigen des Dialogs "Person zuordnen" passiert
+    personDialogOk: null,
+
+    /** Dialog "Person zuordnen" oeffnen; beiOk bekommt den Namen. */
+    oeffnePersonDialog: function(beiOk) {
+        this.personDialogOk = beiOk;
+        this.fuellePersonVorschlaege();
+        const feld = document.getElementById('person-name');
+        feld.value = '';
+        this.showModal('person-modal');
+        feld.focus();
+    },
+
+    bestaetigePerson: function(event) {
+        if (event) event.preventDefault();
+        const name = this.saubererPersonenname(document.getElementById('person-name').value);
+        if (!name) {
+            this.showToast('warning', this.plText('pl.personTitle', 'Person zuordnen'), this.plText('pl.personMissing', 'Bitte einen Namen eingeben'));
+            return;
+        }
+        this.hideModal('person-modal');
+        const beiOk = this.personDialogOk;
+        this.personDialogOk = null;
+        if (beiOk) beiOk(name);
+    },
+
+    /** Kostenformular: Namensfeld nur zeigen, wenn "Andere Person ..." gewaehlt ist. */
+    zeigeKostenPersonFeld: function() {
+        const gruppe = document.getElementById('cost-person-gruppe');
+        const feld = document.getElementById('cost-person');
+        if (!gruppe || !feld) return;
+        const an = document.getElementById('cost-pl').value === this.PL_ANDERE_PERSON;
+        gruppe.style.display = an ? '' : 'none';
+        feld.required = an;
+        if (an) this.fuellePersonVorschlaege();
+        else feld.value = '';
+    },
+
+    /**
+     * Karte "Budget brutto pro PL": je PL Budget, IST, Geplant und Frei.
+     *
+     * Seit 22.12.2026 immer sichtbar. Vorher war sie ausgeblendet, solange
+     * im Projekt kein PL-Budget eingetragen war - z. B. bei "Stadtraum
+     * Meran" ("l'overview del budget per PL non risulta visibile"). Ohne
+     * PL-Budget stehen dort Geplant und IST je PL und ein Hinweis, wie das
+     * Budget dazukommt.
+     *
+     * Dazu je eine Zeile fuer Personen, die kein PL sind, und "Ohne PL" -
+     * die Summe der Zeilen ist damit das IST bzw. Geplant des Projekts.
      */
     renderPlBudgetBreakdown: async function(project, costs, datevRechnungen = []) {
         const container = document.getElementById('fp-pl-budget-breakdown');
-        const card = document.getElementById('fp-pl-budget-card');
         if (!container) return;
 
-        const budgetPl1 = project.budgetPl1 || 0;
-        const budgetPl2 = project.budgetPl2 || 0;
-        const budgetPl3 = project.budgetPl3 || 0;
-        const totalPlBudget = budgetPl1 + budgetPl2 + budgetPl3;
-        const gesamtBudget = project.budget || 0;
-
-        // Wenn keine PL-Budgets definiert sind, Card ausblenden - die
-        // Kostentyp-Karte daneben nimmt dann die ganze Breite (.ohne-pl)
-        const raster = card && card.closest('.fullpage-grid');
-        if (totalPlBudget === 0 && card) {
-            card.style.display = 'none';
-            if (raster) raster.classList.add('ohne-pl');
-            return;
-        }
-        if (card) card.style.display = '';
-        if (raster) raster.classList.remove('ohne-pl');
-
-        // IST und Geplant pro PL berechnen
-        const istByPl = { PL1: 0, PL2: 0, PL3: 0 };
-        const geplantByPl = { PL1: 0, PL2: 0, PL3: 0 };
-
-        // Geplante Kosten zählen
+        // Geplant und IST je Schluessel (PL, Person, ohne)
+        const werte = new Map();
+        const eintrag = (schluessel) => {
+            const s = schluessel || this.PL_OHNE;
+            if (!werte.has(s)) werte.set(s, { ist: 0, geplant: 0 });
+            return werte.get(s);
+        };
         costs.forEach(c => {
-            if (c.plCategory && geplantByPl.hasOwnProperty(c.plCategory)
-                && !(c.type === 'ist' || c.type === 'effektiv')) {
-                geplantByPl[c.plCategory] += c.amount || 0;
-            }
+            if (!(c.type === 'ist' || c.type === 'effektiv')) eintrag(this.plSchluessel(c)).geplant += c.amount || 0;
         });
-
         // IST: DATEV-Buchungen und manuelle IST-Kosten, verknuepfte
         // Teile beim PL der geplanten Position (C15, istAnteile)
-        this.istAnteile(costs, datevRechnungen).forEach(a => {
-            if (a.pl && istByPl.hasOwnProperty(a.pl)) istByPl[a.pl] += a.betrag;
-        });
+        this.istAnteile(costs, datevRechnungen).forEach(a => { eintrag(a.pl).ist += a.betrag; });
 
-        // Prüfen ob PL-Budgets das Gesamtbudget überschreiten
-        const isPlBudgetOverTotal = gesamtBudget > 0 && totalPlBudget > gesamtBudget;
+        const rollen = {
+            PL1: this.plText('modals.pl1Exhibition', 'PL1 - Ausstellung'),
+            PL2: this.plText('modals.pl2Communication', 'PL2 - Kommunikation'),
+            PL3: this.plText('modals.pl3Mediation', 'PL3 - Vermittlung')
+        };
+        const zeile = (schluessel, name, farbe, budget) =>
+            ({ name, farbe, budget, ...(werte.get(schluessel) || { ist: 0, geplant: 0 }) });
 
-        const plData = [
-            { rolle: this.plText('modals.pl1Exhibition', 'PL1 - Ausstellung'), key: 'PL1', budget: budgetPl1, ist: istByPl.PL1, geplant: geplantByPl.PL1, color: '#3498db' },
-            { rolle: this.plText('modals.pl2Communication', 'PL2 - Kommunikation'), key: 'PL2', budget: budgetPl2, ist: istByPl.PL2, geplant: geplantByPl.PL2, color: '#9b59b6' },
-            { rolle: this.plText('modals.pl3Mediation', 'PL3 - Vermittlung'), key: 'PL3', budget: budgetPl3, ist: istByPl.PL3, geplant: geplantByPl.PL3, color: '#1abc9c' }
-        ].filter(pl => pl.budget > 0) // Nur PLs mit Budget anzeigen
-         .map(pl => {
-            // "PL1 - Ausstellung · Maria Rossi" - Name aus dem Projekt
-            const person = this.plName(project, pl.key);
-            return { ...pl, name: person ? `${pl.rolle} · ${person}` : pl.rolle };
-         });
-
-        if (plData.length === 0) {
-            container.innerHTML = `<div style="color: #999; font-size: 0.875rem; text-align: center;">${escapeHtml(this.plText('projectView.noPlBudgets', 'Keine PL-Budgets definiert'))}</div>`;
-            return;
+        const zeilen = this.PL_SCHLUESSEL
+            // Ein PL ohne Budget, Kosten und Zuweisung sagt nichts
+            .filter(pl => this.plBudget(project, pl) > 0 || werte.has(pl) || this.plName(project, pl))
+            .map(pl => {
+                // "PL1 - Ausstellung · Maria Rossi" - Name aus dem Projekt
+                const person = this.plName(project, pl);
+                return zeile(pl, person ? `${rollen[pl]} · ${person}` : rollen[pl], this.PL_FARBEN[pl], this.plBudget(project, pl));
+            });
+        [...werte.keys()].filter(s => this.personAusSchluessel(s))
+            .sort((a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' }))
+            .forEach(s => zeilen.push(zeile(s, this.personAusSchluessel(s), '#333', 0)));
+        const ohne = werte.get(this.PL_OHNE);
+        if (ohne && (Math.abs(ohne.ist) > 0.004 || Math.abs(ohne.geplant) > 0.004)) {
+            zeilen.push(zeile(this.PL_OHNE, this.plText('projectDetails.noPl', 'Ohne PL'), '#888', 0));
         }
 
-        // Summen berechnen
-        const totalIst = istByPl.PL1 + istByPl.PL2 + istByPl.PL3;
-        const totalGeplant = geplantByPl.PL1 + geplantByPl.PL2 + geplantByPl.PL3;
-        const summeColor = isPlBudgetOverTotal ? '#e74c3c' : '#333';
+        const summeBudget = this.PL_SCHLUESSEL.reduce((s, pl) => s + this.plBudget(project, pl), 0);
+        container.innerHTML = `<div style="padding: 0.5rem;">
+            ${this.plBudgetKopfHtml(summeBudget, project.budget || 0)}
+            ${zeilen.map(z => this.plBudgetZeileHtml(z)).join('')}
+        </div>`;
+    },
 
-        let html = '<div style="padding: 0.5rem;">';
-
-        // Summe PL-Budgets anzeigen
-        html += `
+    /** Summe der PL-Budgets, oder der Hinweis, dass es noch keine gibt. */
+    plBudgetKopfHtml: function(summe, gesamtBudget) {
+        if (summe === 0) {
+            return `<p style="margin: 0 0 1rem; color: #888; font-size: 0.8rem;">${escapeHtml(this.plText('projectView.plBudgetMissing',
+                'Für dieses Projekt ist noch kein Budget pro PL erfasst. Unter „Budget bearbeiten“ je Kostenstelle einen PL wählen – die Summe pro PL entsteht automatisch.'))}</p>`;
+        }
+        const zuViel = gesamtBudget > 0 && summe > gesamtBudget;
+        const farbe = zuViel ? '#e74c3c' : '#333';
+        return `
             <div style="margin-bottom: 1rem; padding-bottom: 0.75rem; border-bottom: 1px solid #e0e0e0;">
-                <div style="display: flex; justify-content: space-between; font-size: 0.85rem;">
-                    <span style="font-weight: 600; color: ${summeColor};">${escapeHtml(this.plText('projectView.plBudgetSum', 'Summe PL-Budgets (brutto)'))}</span>
-                    <span style="font-weight: 700; color: ${summeColor};">${this.formatCurrency(totalPlBudget)}</span>
+                <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem;">
+                    <span style="font-weight: 600; color: ${farbe};">${escapeHtml(this.plText('projectView.plBudgetSum', 'Summe PL-Budgets (brutto)'))}</span>
+                    <span style="font-weight: 700; color: ${farbe}; white-space: nowrap;">${this.formatCurrency(summe)}</span>
                 </div>
-                ${isPlBudgetOverTotal ? `<div style="color: #e74c3c; font-size: 0.75rem; margin-top: 0.25rem;">⚠ ${escapeHtml(this.plText('projectView.plOverTotal', 'Überschreitet Gesamtbudget ({betrag})').replace('{betrag}', this.formatCurrency(gesamtBudget)))}</div>` : ''}
-            </div>
-        `;
+                ${zuViel ? `<div style="color: #e74c3c; font-size: 0.75rem; margin-top: 0.25rem;">${escapeHtml(this.plText('projectView.plOverTotal', 'Überschreitet Gesamtbudget ({betrag})').replace('{betrag}', this.formatCurrency(gesamtBudget)))}</div>` : ''}
+            </div>`;
+    },
 
-        plData.forEach(pl => {
-            const verbraucht = pl.ist + pl.geplant;
-            const remaining = pl.budget - verbraucht;
-            const isOverBudget = remaining < 0;
+    /** Eine Zeile der Karte; ohne Budget nur IST und Geplant, kein Balken. */
+    plBudgetZeileHtml: function(z) {
+        const t = (schluessel, rueckfall) => escapeHtml(this.plText(schluessel, rueckfall));
+        const mitBudget = z.budget > 0;
+        const frei = z.budget - z.ist - z.geplant;
+        const zuViel = mitBudget && frei < 0;
+        const prozent = (wert, hoechstens) => Math.max(0, Math.min(Math.round((wert / z.budget) * 100), hoechstens));
+        const istProzent = mitBudget ? prozent(z.ist, 100) : 0;
+        const geplantProzent = mitBudget ? prozent(z.geplant, 100 - istProzent) : 0;
+        const tIst = t('projectView.actualLabel', 'IST');
+        const tGeplant = t('projectView.plannedLabel', 'Geplant');
 
-            // Prozente für Balken (IST + Geplant)
-            const istProzent = pl.budget > 0 ? Math.min(Math.round((pl.ist / pl.budget) * 100), 100) : 0;
-            const geplantProzent = pl.budget > 0 ? Math.min(Math.round((pl.geplant / pl.budget) * 100), 100 - istProzent) : 0;
-
-            const budgetColor = isOverBudget ? '#e74c3c' : '#333';
-
-            html += `
-                <div style="margin-bottom: 1.25rem;">
-                    <div style="display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 0.25rem;">
-                        <span style="font-weight: 500; color: ${pl.color};">${escapeHtml(pl.name)}</span>
-                        <span style="font-weight: 600; color: ${budgetColor};">${this.formatCurrency(pl.budget)}</span>
-                    </div>
-                    <div style="background: #e9ecef; border-radius: 4px; height: 12px; overflow: hidden; display: flex;">
-                        <div style="background: #e74c3c; height: 100%; width: ${istProzent}%;" title="IST: ${istProzent}%"></div>
-                        <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="Geplant: ${geplantProzent}%"></div>
-                    </div>
-                    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.35rem; gap: 0.25rem 0.5rem;">
-                        <span style="color: #e74c3c; white-space: nowrap;">${escapeHtml(this.plText('projectView.actualLabel', 'IST'))} ${this.formatCurrency(pl.ist)}</span>
-                        <span style="color: #f39c12; white-space: nowrap;">${escapeHtml(this.plText('projectView.plannedLabel', 'Geplant'))} ${this.formatCurrency(pl.geplant)}</span>
-                        <span style="color: ${isOverBudget ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">
-                            ${escapeHtml(isOverBudget ? this.plText('projectView.overLabel', 'Über') : this.plText('projectView.freeLabel', 'Frei'))} ${this.formatCurrency(Math.abs(remaining))}
-                        </span>
-                    </div>
+        return `
+            <div class="pl-budget-zeile">
+                <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.85rem; margin-bottom: 0.25rem;">
+                    <span style="font-weight: 500; color: ${z.farbe};">${escapeHtml(z.name)}</span>
+                    ${mitBudget ? `<span style="font-weight: 600; white-space: nowrap; color: ${zuViel ? '#e74c3c' : '#333'};">${this.formatCurrency(z.budget)}</span>` : ''}
                 </div>
-            `;
-        });
-        html += '</div>';
-        container.innerHTML = html;
+                ${mitBudget ? `<div style="background: #e9ecef; border-radius: 4px; height: 12px; overflow: hidden; display: flex;">
+                    <div style="background: #e74c3c; height: 100%; width: ${istProzent}%;" title="${tIst}: ${istProzent}%"></div>
+                    <div style="background: #f39c12; height: 100%; width: ${geplantProzent}%;" title="${tGeplant}: ${geplantProzent}%"></div>
+                </div>` : ''}
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.35rem; gap: 0.25rem 0.5rem;">
+                    <span style="color: #e74c3c; white-space: nowrap;">${tIst} ${this.formatCurrency(z.ist)}</span>
+                    <span style="color: #f39c12; white-space: nowrap;">${tGeplant} ${this.formatCurrency(z.geplant)}</span>
+                    ${mitBudget ? `<span style="color: ${zuViel ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">
+                        ${zuViel ? t('projectView.overLabel', 'Über') : t('projectView.freeLabel', 'Frei')} ${this.formatCurrency(Math.abs(frei))}
+                    </span>` : ''}
+                </div>
+            </div>`;
+    },
+
+    // ==========================================
+    // BUDGETLISTE UND RECHNUNGEN (22.12.2026)
+    // ==========================================
+    //
+    // Wunsch Adriana Ghimp (Mail 22.12.2026, Excel "Controlling proposal
+    // and doubts"): Budget und Rechnungen deutlicher trennen. Bis dahin
+    // war es eine Tabelle mit zwei Bloecken (B4, 16.12.2026), jetzt sind
+    // es zwei Karten mit je einer eigenen Liste:
+    //
+    //   budget       Karte .fp-kosten: die geplanten Positionen mit
+    //                geplantem Betrag und IST (= Summe der verknuepften
+    //                Rechnungen)
+    //   rechnungen   Karte .fp-rechnungen: DATEV-Rechnungen und von Hand
+    //                erfasste IST-Kosten
+    //
+    // Beide Listen koennen dasselbe - suchen, filtern, sortieren,
+    // blaettern, Spalten einstellen, Zeilen auswaehlen -, jede fuer sich.
+    // Deshalb gibt es jede Funktion nur einmal, mit der Liste als erstem
+    // Parameter. Die Elemente in app.html heissen in beiden Karten gleich
+    // und unterscheiden sich nur im Praefix ("fp-b-search"/"fp-search"),
+    // geholt werden sie ueber fpEl().
+    //
+    // Doku: docs/AENDERUNGEN_BUDGETLISTE_RECHNUNGEN_20261222.md
+
+    FP_LISTEN_NAMEN: ['budget', 'rechnungen'],
+
+    FP_LISTEN: {
+        budget: {
+            praefix: 'fp-b-',
+            karte: 'fp-kosten',
+            // Schluessel der persoenlichen Einstellungen (api/routes/einstellungen.js)
+            spalten: 'projektBudgetSpalten',
+            filter: 'projektBudgetFilter',
+            proSeite: 'projektBudgetProSeite',
+            // Ohne eigene Einstellung ausgeblendet. Das Erfassungsdatum
+            // "da mantenere ma non è utile in questa visualizzazione".
+            versteckt: ['datum'],
+            spaltenzahl: 13
+        },
+        rechnungen: {
+            praefix: 'fp-',
+            karte: 'fp-rechnungen',
+            spalten: 'projektKostenSpalten',
+            filter: 'projektKostenFilter',
+            proSeite: 'projektKostenProSeite',
+            versteckt: [],
+            spaltenzahl: 14
+        }
+    },
+
+    // Was in jeder Liste gerade eingestellt ist und welche Zeilen sie zeigt.
+    //   zeilen         gefiltert und sortiert, alle Seiten
+    //   alleZeilen     vor den "Weiteren Filtern" (Werte fuer deren Auswahl)
+    //   anzeige        eingeschaltete Schalter, leer = "Alle"
+    //   bedingungen    "Weitere Filter": [{feld, op, wert}]
+    fpZustand: {
+        budget: {
+            zeilen: [], alleZeilen: [], seite: 1, proSeite: 10,
+            sortSpalte: 'datum', sortRichtung: 'asc',
+            anzeige: [], bedingungen: [], filterName: '', suchTimer: null,
+            spaltenOriginal: null, spaltenAussenKlick: null
+        },
+        rechnungen: {
+            zeilen: [], alleZeilen: [], seite: 1, proSeite: 10,
+            sortSpalte: 'datum', sortRichtung: 'desc',
+            anzeige: [], bedingungen: [], filterName: '', suchTimer: null,
+            spaltenOriginal: null, spaltenAussenKlick: null
+        }
+    },
+
+    /** Element einer Liste: fpEl('budget', 'search') -> #fp-b-search */
+    fpEl(liste, name) {
+        return document.getElementById(this.FP_LISTEN[liste].praefix + name);
+    },
+
+    /** Eine Liste oder - ohne Angabe - beide. */
+    fpListenVon(liste) {
+        return liste ? [liste] : this.FP_LISTEN_NAMEN;
     },
 
     /**
-     * Debounced Filter-Funktion für Suche
+     * Suche mit kurzer Verzoegerung, damit nicht jeder Buchstabe filtert.
      */
-    filterProjectCostsDebounced() {
-        if (this.filterDebounceTimer) {
-            clearTimeout(this.filterDebounceTimer);
-        }
-        this.filterDebounceTimer = setTimeout(() => {
-            this.filterProjectCostsWithSearch();
-        }, 300);
+    filterProjectCostsDebounced(liste) {
+        const zustand = this.fpZustand[liste];
+        clearTimeout(zustand.suchTimer);
+        zustand.suchTimer = setTimeout(() => this.wendeProjektKostenFilterAn(liste), 300);
     },
 
     // ---------------------------------------------------------------
-    // Schalter "Anzeigen" ueber der Bewegungstabelle des Projekts
+    // Schalter "Anzeigen" ueber den beiden Listen
     // ---------------------------------------------------------------
     //
-    // Gewuenscht am 18.11.2026: "einstellen, ob man zugeordnete,
-    // geplante oder IST-Spesen sehen moechte ... und geplante und
-    // zugeordnete auch gleichzeitig". Vorher gab es das Auswahlfeld
-    // "Typ" (Alle / IST-Kosten / Provisorisch) - eines von dreien.
+    // Gewuenscht am 18.11.2026: zugeordnete und nicht zugeordnete Kosten
+    // getrennt ansehen koennen. Die Schalter "Geplant" und "IST" gibt es
+    // seit dem 22.12.2026 nicht mehr - das sind jetzt die beiden Listen.
     //
-    //   geplant            die geplanten Positionen
-    //   ist                alle IST-Kosten (Rechnungen und von Hand erfasste)
-    //   zugeordnet         IST-Kosten mit einer Verknuepfung, auch teilweise
-    //   nicht_zugeordnet   IST-Kosten ohne Verknuepfung oder mit offenem Rest
+    //                      Budgetliste              Rechnungen
+    //   zugeordnet         mit Rechnung             einer Position zugeordnet,
+    //                                               auch nur teilweise
+    //   nicht_zugeordnet   noch ohne Rechnung       ohne Zuordnung oder mit
+    //                                               offenem Rest
     //
     // Mehrere Schalter zeigen ihre Gruppen NEBENEINANDER (Vereinigung,
-    // so auf Rueckfrage festgelegt): "geplant" + "zugeordnet" sind alle
-    // geplanten Positionen und dazu die zugeordneten IST-Kosten. Eine
-    // teilweise zugeordnete Rechnung gehoert zu beiden Zuordnungs-
-    // Gruppen - wie im Dialog "Kosten verknuepfen".
-    PROJEKT_KOSTEN_ANZEIGEN: ['geplant', 'ist', 'zugeordnet', 'nicht_zugeordnet'],
-
-    // Die eingeschalteten Schalter. Leer heisst: alles ("Alle").
-    projektKostenAnzeige: [],
+    // so auf Rueckfrage festgelegt). Eine teilweise zugeordnete Rechnung
+    // gehoert zu beiden Gruppen - wie im Dialog "Kosten verknuepfen".
+    PROJEKT_KOSTEN_ANZEIGEN: ['zugeordnet', 'nicht_zugeordnet'],
 
     /**
-     * Einen Schalter umlegen und die Tabelle neu filtern.
+     * Einen Schalter umlegen und die Liste neu filtern.
      *
+     * @param {string} liste 'budget' oder 'rechnungen'
      * @param {string} schluessel einer aus PROJEKT_KOSTEN_ANZEIGEN,
      *        oder '' fuer "Alle" (schaltet alle aus)
      */
-    schalteProjektKostenAnzeige(schluessel) {
+    schalteProjektKostenAnzeige(liste, schluessel) {
+        const zustand = this.fpZustand[liste];
         if (!schluessel) {
-            this.projektKostenAnzeige = [];
+            zustand.anzeige = [];
         } else if (this.PROJEKT_KOSTEN_ANZEIGEN.includes(schluessel)) {
-            this.projektKostenAnzeige = this.projektKostenAnzeige.includes(schluessel)
-                ? this.projektKostenAnzeige.filter(s => s !== schluessel)
-                : [...this.projektKostenAnzeige, schluessel];
+            zustand.anzeige = zustand.anzeige.includes(schluessel)
+                ? zustand.anzeige.filter(s => s !== schluessel)
+                : [...zustand.anzeige, schluessel];
         }
-        this.zeigeProjektKostenAnzeige();
-        this.filterProjectCosts();
+        this.zeigeProjektKostenAnzeige(liste);
+        this.filterProjectCosts(liste);
     },
 
     /** Die Schalter so zeichnen, wie sie stehen. Ist keiner an, ist "Alle" aktiv. */
-    zeigeProjektKostenAnzeige() {
-        const an = this.projektKostenAnzeige;
-        document.querySelectorAll('#fp-filter-anzeige [data-anzeige]').forEach(knopf => {
+    zeigeProjektKostenAnzeige(liste) {
+        const an = this.fpZustand[liste].anzeige;
+        document.querySelectorAll(`#${this.FP_LISTEN[liste].praefix}filter-anzeige [data-anzeige]`).forEach(knopf => {
             const schluessel = knopf.dataset.anzeige;
             const aktiv = schluessel ? an.includes(schluessel) : an.length === 0;
             knopf.classList.toggle('active', aktiv);
@@ -2410,209 +2660,193 @@ const App = {
         };
     },
 
+    /** Die Filter einer Liste, wie sie gerade eingestellt sind. */
+    leseFpFilter(liste) {
+        const wert = (name) => this.fpEl(liste, name)?.value || '';
+        return {
+            suche: wert('search').toLowerCase().trim(),
+            kategorie: wert('filter-category'),
+            lieferant: wert('filter-supplier'),
+            pl: wert('filter-pl'),
+            // Stand der Rechnung - gibt es nur in der Rechnungsliste
+            kontrolle: wert('filter-kontrolle'),
+            anzeige: this.fpZustand[liste].anzeige
+        };
+    },
+
     /**
-     * Was die Filter der Projekt-Kostenliste uebrig lassen: Suche,
-     * Kategorie, Lieferant, die Schalter "Anzeigen" und Kontrolle.
+     * Was die Filter der beiden Listen uebrig lassen. Jede Liste hat ihre
+     * eigenen Filter: geplante Positionen gehen durch die der
+     * Budgetliste, DATEV-Buchungen und manuelle IST-Kosten durch die der
+     * Rechnungen.
      *
-     * Das war bis zum 26.10.2026 auf zwei Funktionen verteilt, die in
-     * dieselbe Tabelle geschrieben haben:
-     *
-     *   - filterProjectCostsWithSearch() (Suchfeld) rief
-     *     displayProjectCosts() auf - die Tabelle mit 14 Spalten,
-     *     Auswahlkästchen, Sortierung und Seiten.
-     *   - filterProjectCosts() (die drei Dropdowns) baute die Zeilen
-     *     selbst, mit 8 Spalten und ohne Sortierung.
-     *
-     * Wer ein Dropdown benutzte, bekam deshalb eine Tabelle, deren
-     * Zellen unter den falschen Überschriften standen, und beim
-     * nächsten Sortieren oder Neuladen war der Filter wieder weg.
-     * Ausserdem verglich der Lieferanten-Filter
-     * `c.supplierId === parseInt(wert)` - manuelle Kosten haben gar
-     * kein supplierId, und seit der Umstellung auf die DATEV-
-     * Lieferanten ist der Wert eine Partita IVA, keine Zahl. Der
-     * Filter hat also nie etwas getan.
-     *
-     * Jetzt gibt es nur noch diesen Weg. filterProjectCosts() und
-     * filterProjectCostsWithSearch() zeigen beide hierher
-     * (wendeProjektKostenFilterAn), und loadProjectDetails() zeichnet
-     * die Tabelle nach dem Neuladen mit demselben Ergebnis - vorher
-     * stand nach dem Neuladen wieder alles da, waehrend die Filter noch
-     * auf ihrem Wert standen.
+     * Es gibt nur diesen einen Weg - filterProjectCosts(), Suche,
+     * Sortieren und das Neuladen des Projekts fuehren alle hierher
+     * (bis zum 26.10.2026 waren es zwei, die sich widersprachen).
      *
      * @returns {{rechnungen: Array, geplante: Array, manuelleIst: Array}}
      */
     gefilterteProjektKosten() {
-        const suche = (document.getElementById('fp-search')?.value || '').toLowerCase().trim();
-        const kategorie = document.getElementById('fp-filter-category')?.value || '';
-        const lieferantWert = document.getElementById('fp-filter-supplier')?.value || '';
-        const kontrolle = document.getElementById('fp-filter-kontrolle')?.value || '';
-        const pl = document.getElementById('fp-filter-pl')?.value || '';
+        // Eine Zeile gegen Suche, Kategorie, Lieferant und PL pruefen.
+        // - Kategorie: die Auswahl enthaelt Kostentyp-NAMEN; DATEV
+        //   speichert die ID, manuelle Kosten den Namen - beide ueber
+        //   cost_types aufloesen (B6)
+        // - Lieferant: Name in Kleinbuchstaben (manuelle Kosten kennen
+        //   keine Partita IVA)
+        // - PL: PL1-PL3, "person:<Name>" oder "ohne"
+        const passt = (f, z) =>
+            (!f.suche || z.texte.some(t => String(t || '').toLowerCase().includes(f.suche)))
+            && (!f.kategorie || z.kategorie === f.kategorie)
+            && (!f.lieferant || String(z.lieferant || '').trim().toLowerCase() === f.lieferant)
+            && (!f.pl || (f.pl === this.PL_OHNE ? !z.pl : z.pl === f.pl));
 
-        // Nur Kosten-Buchungen. currentProjectRechnungen enthaelt auch
-        // die Einnahmen des Projekts (Ertragskonten); beim Oeffnen
-        // werden sie seit dem 27.10.2026 ausgelassen, hier standen sie
-        // bis zum 18.11.2026 nach jedem Filtern wieder in der Tabelle
-        // und in der IST-Summe.
-        let rechnungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
+        const ausBuchung = (r) => ({
+            texte: [r.beschreibung, r.fornitoreName, r.dokumentNr],
+            kategorie: this.kostentypName(r.kostentyp),
+            lieferant: this.lieferantNameVonBuchung(r),
+            pl: this.plSchluessel(r)
+        });
+        const ausKosten = (k) => ({
+            texte: [k.description, k.supplierName, k.supplier, k.costTypeName, k.category],
+            kategorie: this.kostentypName(k.costTypeName || k.category),
+            lieferant: k.supplierName || k.supplier,
+            pl: this.plSchluessel(k)
+        });
+
         const alleManuellen = this.currentProjectManuelleKosten || [];
-        let geplante = alleManuellen.filter(k => k.type === 'provisorisch' || k.type === 'geplant');
-        let manuelleIst = alleManuellen.filter(k => k.type === 'ist' || k.type === 'effektiv');
 
-        // ---- Suche -------------------------------------------------
-        if (suche) {
-            rechnungen = rechnungen.filter(r => {
-                const felder = [r.beschreibung, r.fornitoreName, r.dokumentNr];
-                return felder.some(f => (f || '').toLowerCase().includes(suche));
-            });
+        // ---- Budgetliste: geplante Positionen ----------------------
+        const fb = this.leseFpFilter('budget');
+        const mitRechnung = new Set((this.currentProjectCostLinks || []).map(l => String(l.planned_cost_id)));
+        const geplante = alleManuellen
+            .filter(k => k.type === 'provisorisch' || k.type === 'geplant')
+            .filter(k => passt(fb, ausKosten(k)))
+            .filter(k => fb.anzeige.length === 0
+                || fb.anzeige.includes(mitRechnung.has(String(k.id)) ? 'zugeordnet' : 'nicht_zugeordnet'));
 
-            const passt = (k) => {
-                const felder = [k.description, k.supplierName, k.supplier, k.costTypeName, k.category];
-                return felder.some(f => (f || '').toLowerCase().includes(suche));
-            };
-            geplante = geplante.filter(passt);
-            manuelleIst = manuelleIst.filter(passt);
-        }
-
-        // ---- Kategorie (Kostentyp) ---------------------------------
-        // Die Dropdown-Werte sind Kostentyp-NAMEN (so befüllt
-        // populateProjectFilters die Liste). Bei DATEV-Buchungen
-        // steht in kostentyp die ID, deshalb über getKostentypName.
-        if (kategorie) {
-            rechnungen = rechnungen.filter(r => this.kostentypName(r.kostentyp) === kategorie);
-            // Manuelle Kosten speichern den Namen (oft klein geschrieben),
-            // DATEV-Buchungen die ID - beide ueber cost_types aufloesen (B6)
-            const passtKategorie = (k) => this.kostentypName(k.costTypeName || k.category) === kategorie;
-            geplante = geplante.filter(passtKategorie);
-            manuelleIst = manuelleIst.filter(passtKategorie);
-        }
-
-        // ---- Lieferant ---------------------------------------------
-        // Der Wert ist der Lieferantenname in Kleinbuchstaben (seit
-        // 16.12.2026, vorher Partita IVA). Manuelle Kosten kennen nur
-        // den Namen als Freitext, deshalb wird für beide Arten über den
-        // Namen verglichen - so passt eine Option auf DATEV-Buchungen
-        // und manuelle Kosten desselben Lieferanten.
-        if (lieferantWert) {
-            rechnungen = rechnungen.filter(r =>
-                this.lieferantNameVonBuchung(r).trim().toLowerCase() === lieferantWert);
-
-            const passtLieferant = (k) =>
-                (k.supplierName || k.supplier || '').trim().toLowerCase() === lieferantWert;
-            geplante = geplante.filter(passtLieferant);
-            manuelleIst = manuelleIst.filter(passtLieferant);
-        }
-
-        // ---- PL (D17, 16.12.2026) ----------------------------------
-        // PL1/PL2/PL3 oder "ohne" = keinem PL zugeordnet. Gilt fuer
-        // DATEV-Buchungen und manuelle Kosten gleich (plCategory).
-        if (pl) {
-            const passtPl = (wert) => pl === this.PL_OHNE
-                ? !this.PL_SCHLUESSEL.includes(wert)
-                : wert === pl;
-            rechnungen = rechnungen.filter(r => passtPl(r.plCategory));
-            geplante = geplante.filter(k => passtPl(k.plCategory));
-            manuelleIst = manuelleIst.filter(k => passtPl(k.plCategory));
-        }
-
-        // ---- Anzeigen (Schalter) -----------------------------------
-        // Gezeigt wird, was zu mindestens einem eingeschalteten
-        // Schalter gehoert. Ist keiner an: alles.
-        const anzeige = this.projektKostenAnzeige || [];
-        if (anzeige.length > 0) {
-            const an = (schluessel) => anzeige.includes(schluessel);
-            if (!an('geplant')) geplante = [];
-            if (!an('ist')) {
-                // "IST" schliesst alle IST-Kosten ein. Ohne ihn
-                // entscheidet die Zuordnung.
-                const stand = this.istKostenZuordnung();
-                const passt = (art, id, betrag) => {
-                    const z = stand(art, id, betrag);
-                    return (an('zugeordnet') && z.zugeordnet) || (an('nicht_zugeordnet') && z.offen);
-                };
-                rechnungen = rechnungen.filter(r => passt('datev', r.id, r.betrag));
-                manuelleIst = manuelleIst.filter(k => passt('actual', k.id, k.amount));
-            }
-        }
-
-        // ---- Kontrolle (Stand der Rechnung) ------------------------
+        // ---- Rechnungen: DATEV und manuelle IST-Kosten -------------
+        // Nur Kosten-Buchungen: currentProjectRechnungen enthaelt auch
+        // die Einnahmen des Projekts (Ertragskonten).
+        const fr = this.leseFpFilter('rechnungen');
+        const stand = this.istKostenZuordnung();
+        const passtAnzeige = (art, id, betrag) => {
+            if (fr.anzeige.length === 0) return true;
+            const z = stand(art, id, betrag);
+            return (fr.anzeige.includes('zugeordnet') && z.zugeordnet)
+                || (fr.anzeige.includes('nicht_zugeordnet') && z.offen);
+        };
+        const rechnungen = (this.currentProjectRechnungen || [])
+            .filter(r => !this.istErloesBuchung(r))
+            .filter(r => passt(fr, ausBuchung(r)))
+            .filter(r => passtAnzeige('datev', r.id, r.betrag))
+            .filter(r => !fr.kontrolle || this.kontrollStand(r) === fr.kontrolle);
         // Den Stand haben nur DATEV-Rechnungen. Ist er gesetzt, bleiben
-        // geplante und manuelle Kosten weg - sonst stuenden Zeilen in
-        // der Liste, auf die der Filter gar nicht zutrifft.
-        if (kontrolle) {
-            rechnungen = rechnungen.filter(r => {
-                const stand = (!r.workflowStatus || r.workflowStatus === 'uploaded') ? 'neu' : r.workflowStatus;
-                return stand === kontrolle;
-            });
-            geplante = [];
-            manuelleIst = [];
-        }
+        // manuelle Kosten weg - der Filter trifft auf sie nicht zu.
+        const manuelleIst = fr.kontrolle ? [] : alleManuellen
+            .filter(k => k.type === 'ist' || k.type === 'effektiv')
+            .filter(k => passt(fr, ausKosten(k)))
+            .filter(k => passtAnzeige('actual', k.id, k.amount));
 
         return { rechnungen, geplante, manuelleIst };
     },
 
-    /** Die Filter anwenden und die Tabelle ab Seite 1 neu zeichnen. */
-    wendeProjektKostenFilterAn() {
+    /** Stand einer Rechnung: 'neu' (auch "uploaded"), 'kontrolliert' oder 'bezahlt'. */
+    kontrollStand(k) {
+        return (!k.workflowStatus || k.workflowStatus === 'uploaded') ? 'neu' : k.workflowStatus;
+    },
+
+    /** Die Filter anwenden und die Liste (ohne Angabe: beide) ab Seite 1 zeichnen. */
+    wendeProjektKostenFilterAn(liste) {
+        this.fpListenVon(liste).forEach(l => { this.fpZustand[l].seite = 1; });
         const { rechnungen, geplante, manuelleIst } = this.gefilterteProjektKosten();
-        this.projectCostsPage = 1;
         this.displayProjectCosts(rechnungen, geplante, manuelleIst);
     },
 
-    // Beide alten Namen zeigen auf denselben Weg. filterProjectCosts
-    // war frueher ein zweiter, eigener Renderer - siehe oben.
-    filterProjectCostsWithSearch() {
-        this.wendeProjektKostenFilterAn();
-    },
-
-    // Sortier-State für Projektkosten
-    projectCostsSortColumn: 'datum',
-    projectCostsSortDirection: 'desc',
-
-    /**
-     * Sortiert Projektkosten nach Spalte
-     */
-    sortProjectCosts(column) {
-        // Toggle Richtung wenn gleiche Spalte
-        if (this.projectCostsSortColumn === column) {
-            this.projectCostsSortDirection = this.projectCostsSortDirection === 'asc' ? 'desc' : 'asc';
-        } else {
-            this.projectCostsSortColumn = column;
-            this.projectCostsSortDirection = 'desc';
-        }
-
-        // Sortier-Indikatoren aktualisieren
-        ['datum', 'quelle', 'lieferant', 'beschreibung', 'typ', 'betrag'].forEach(col => {
-            const indicator = document.getElementById(`fp-sort-${col}`);
-            if (indicator) {
-                if (col === column) {
-                    indicator.textContent = this.projectCostsSortDirection === 'asc' ? '▲' : '▼';
-                } else {
-                    indicator.textContent = '';
-                }
-            }
+    /** Alle Filter einer Liste leeren - Felder, Schalter und "Weitere Filter". */
+    setzeFpFilterZurueck(liste) {
+        ['search', 'filter-category', 'filter-supplier', 'filter-pl', 'filter-kontrolle'].forEach(name => {
+            const feld = this.fpEl(liste, name);
+            if (feld) feld.value = '';
         });
-
-        // Neu rendern mit Suche
-        this.filterProjectCostsWithSearch();
+        const zustand = this.fpZustand[liste];
+        zustand.anzeige = [];
+        zustand.bedingungen = [];
+        zustand.filterName = '';
+        this.zeigeProjektKostenAnzeige(liste);
+        this.wendeProjektKostenFilterAn(liste);
+        this.zeichneFpFilterBau(liste);
     },
 
-    // Projektkosten Pagination State
-    projectCostsPage: 1,
-    projectCostsPerPage: 10,
+    /** Sortiert eine Liste nach Spalte; zweiter Klick dreht die Richtung. */
+    sortProjectCosts(liste, spalte) {
+        const zustand = this.fpZustand[liste];
+        if (zustand.sortSpalte === spalte) {
+            zustand.sortRichtung = zustand.sortRichtung === 'asc' ? 'desc' : 'asc';
+        } else {
+            zustand.sortSpalte = spalte;
+            zustand.sortRichtung = 'desc';
+        }
+        const anfang = `${this.FP_LISTEN[liste].praefix}sort-`;
+        document.querySelectorAll(`#${this.FP_LISTEN[liste].praefix}costs-tabelle [id^="${anfang}"]`).forEach(pfeil => {
+            pfeil.textContent = pfeil.id === anfang + spalte ? (zustand.sortRichtung === 'asc' ? '▲' : '▼') : '';
+        });
+        this.wendeProjektKostenFilterAn(liste);
+    },
+
+    /** Wert, nach dem eine Zeile in einer Spalte sortiert wird (Zahl oder Text). */
+    fpSortierWert(k, spalte) {
+        switch (spalte) {
+            case 'pl': {
+                // PL1-PL3 vor den Personen, ohne Zuordnung ganz am Ende
+                const schluessel = this.plSchluessel(k);
+                if (!schluessel) return '3';
+                return this.PL_SCHLUESSEL.includes(schluessel) ? `1${schluessel}` : `2${schluessel.toLowerCase()}`;
+            }
+            case 'quelle': return k.quelle || '';
+            case 'lieferant': return (k.lieferant !== '-' && k.lieferant) || k.lieferantAusVerknuepfung || '';
+            case 'beschreibung': return (k.typ !== 'Geplant' && k.planBeschreibung) || k.beschreibung || '';
+            case 'kostentyp': return k.kostentyp || '';
+            case 'betrag': return k.betrag || 0;
+            case 'ist': return k.verknuepftBetrag || 0;
+            case 'verknuepft': return k.verknuepftCount || 0;
+            case 'bezahlt':
+                // Neu < kontrolliert < bezahlt, innerhalb nach Zahldatum
+                return `${{ bezahlt: 2, kontrolliert: 1 }[k.workflowStatus] || 0} ${k.bezahltAm || ''}`;
+            default: return k.datum ? String(k.datum) : '';
+        }
+    },
+
+    sortiereFpZeilen(liste, zeilen) {
+        const { sortSpalte, sortRichtung } = this.fpZustand[liste];
+        const vorzeichen = sortRichtung === 'asc' ? 1 : -1;
+        return zeilen
+            .map(k => ({ k, wert: this.fpSortierWert(k, sortSpalte) }))
+            .sort((a, b) => vorzeichen * (typeof a.wert === 'number'
+                ? a.wert - b.wert
+                : String(a.wert).localeCompare(String(b.wert), 'de', { sensitivity: 'base' })))
+            .map(z => z.k);
+    },
+
+    // Zeilen beider Listen zusammen - fuer Stellen, die eine Zeile an
+    // ihrer Id suchen (Notiz, Kontrolle, Preventivi, Massenbearbeitung)
     allProjectCosts: [],
+    // Angehakte Zeilen beider Listen
     selectedCostIds: new Set(),
 
     /**
-     * Was in der Bewegungstabelle des Projekts in der Spalte
-     * "Verknuepft" steht.
+     * Was in der Spalte "Verknuepft" steht.
      *
-     * Bisher stand dort nur die Anzahl. Jetzt auch der Betrag:
-     *   IST, ganz              "1 · 800,00 €"
-     *   IST, nur ein Teil      "1 · 300,00 € von 800,00 €"  - der Rest ist offen
-     *   geplant, gedeckt       "2 · 450,00 €"   Summe der zugeordneten IST-Kosten
-     *   geplant, erst ein Teil "1 · 300,00 € von 450,00 €"  - 150 fehlen noch
-     *   geplant, ueber Plan    "2 · 1.150,00 €" - der Mehrbetrag steht im Hinweis
+     *   Budgetliste   "2 Rechnungen" - die Betraege stehen daneben in den
+     *                 Spalten Geplant und IST
+     *   Rechnungen    die geplante(n) Position(en), z. B. "Transport".
+     *                 Der Betrag nur, wenn nicht die ganze Rechnung
+     *                 zugeordnet ist: "Transport · 300,00 € von 800,00 €".
+     *                 (Adriana: der volle Betrag "non è necessario perché
+     *                 è uguale al totale della fattura".)
      *
-     * @param {Object} k Zeile der Bewegungstabelle
+     * Der Hinweis nennt immer die Betraege.
+     *
+     * @param {Object} k Zeile einer der beiden Listen
      * @returns {{text: string, hinweis: string, teilweise: boolean}}
      */
     verknuepftAnzeige: function(k) {
@@ -2628,12 +2862,20 @@ const App = {
         const offen = this.costLinkOffenerRest(betrag, zugeordnet);
         const teilweise = Math.abs(offen) >= this.COST_LINK_CENT;
 
-        let text = `${anzahl} · ${this.formatCurrency(zugeordnet)}`;
+        let text;
+        if (geplant) {
+            text = anzahl === 1
+                ? this.plText('projectLists.oneInvoice', '1 Rechnung')
+                : this.plText('projectLists.nInvoices', '{n} Rechnungen').replace('{n}', anzahl);
+        } else {
+            text = k.planBeschreibung || wort('linked', 'verknüpft');
+            if (teilweise) text += ` · ${this.formatCurrency(zugeordnet)} ${wort('of', 'von')} ${this.formatCurrency(betrag)}`;
+        }
+
         let hinweis = (geplant
             ? wort('coveredAmount', 'Durch IST-Kosten gedeckt')
             : wort('linkedAmount', 'Verknüpfter Betrag')) + `: ${this.formatCurrency(zugeordnet)}`;
         if (teilweise) {
-            text += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)}`;
             hinweis += ` ${wort('of', 'von')} ${this.formatCurrency(betrag)} – ${wort('open', 'offen')}: ${this.formatCurrency(offen)}`;
         } else if (geplant && zugeordnet - betrag >= this.COST_LINK_CENT) {
             // Nur bei der geplanten Position moeglich: mehr zugeordnet als geplant
@@ -2643,10 +2885,12 @@ const App = {
         return { text, hinweis, teilweise };
     },
 
+    /**
+     * Die gefilterten Kosten in Tabellenzeilen umwandeln - geplante fuer
+     * die Budgetliste, DATEV-Buchungen und manuelle IST-Kosten fuer die
+     * Rechnungen -, dann beide Listen zeichnen.
+     */
     displayProjectCosts(rechnungen, geplanteKosten = [], manuelleIstKosten = []) {
-        const tbody = document.getElementById('fp-costs-table');
-        if (!tbody) return;
-
         // Verknüpfungen für schnellen Lookup vorbereiten
         const costLinks = this.currentProjectCostLinks || [];
         const linkedPlannedIds = new Set();
@@ -2700,8 +2944,8 @@ const App = {
             }
         });
 
-        // Kombiniere DATEV-Buchungen, manuelle IST-Kosten und geplante Kosten in ein einheitliches Format
-        this.allProjectCosts = [
+        // DATEV-Buchungen, manuelle IST-Kosten und geplante Kosten in ein einheitliches Format bringen
+        const zeilenRechnungen = [
             // DATEV-Rechnungen
             ...rechnungen.map(r => {
                 const datevId = String(r.id);
@@ -2735,6 +2979,7 @@ const App = {
                     verknuepftBetrag: datevLinkSums[r.id] || 0,
                     planBeschreibung: planTexteDatev[r.id] ? [...planTexteDatev[r.id]].join(', ') : '',
                     plCategory: r.plCategory || null,
+                    plPerson: r.plPerson || '',
                     created_by: r.created_by,
                     created_at: r.created_at,
                     updated_by: r.updated_by,
@@ -2765,39 +3010,7 @@ const App = {
                     verknuepftBetrag: actualLinkSums[k.id] || 0,
                     planBeschreibung: planTexteManuell[k.id] ? [...planTexteManuell[k.id]].join(', ') : '',
                     plCategory: k.plCategory || null,
-                    created_by: k.created_by,
-                    created_at: k.created_at,
-                    updated_by: k.updated_by,
-                    updated_at: k.updated_at
-                };
-            }),
-            // Geplante Kosten
-            ...geplanteKosten.map(k => {
-                const costId = String(k.id);
-                const isLinked = linkedPlannedIds.has(costId);
-                const linkCount = plannedLinkCounts[k.id] || 0;
-                return {
-                    id: k.id,
-                    datum: k.date || k.created_at,
-                    quelle: App.tx('txt.manuell', "Manuell"),
-                    lieferant: k.supplierName || k.supplier || '-',
-                    beschreibung: k.description || '-',
-                    // Ohne eigenen Lieferanten: der der verknuepften
-                    // Rechnung(en), grau angezeigt (C13)
-                    lieferantAusVerknuepfung: !(k.supplierName || k.supplier) && lieferantenJePlan[k.id]
-                        ? [...lieferantenJePlan[k.id]].join(', ') : '',
-                    notiz: k.notiz || '',
-                    kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
-                    typ: 'Geplant',
-                    betrag: k.amount || 0,
-                    pdfExists: !!k.file_path || !!k.filePath,
-                    filePath: k.file_path || k.filePath || null,
-                    isDatev: false,
-                    costId: k.id,
-                    verknuepft: isLinked,
-                    verknuepftCount: linkCount,
-                    verknuepftBetrag: plannedLinkSums[k.id] || 0,
-                    plCategory: k.plCategory || null,
+                    plPerson: k.plPerson || '',
                     created_by: k.created_by,
                     created_at: k.created_at,
                     updated_by: k.updated_by,
@@ -2805,83 +3018,58 @@ const App = {
                 };
             })
         ];
-
-        // Weitere Filter (Feld + Bedingung, 16.12.2026): auf den fertigen
-        // Zeilen, nach den Filtern oben. Alle Zeilen merken - daraus kommen
-        // die Werte fuer die Auswahl in der Filterleiste.
-        this.fpFilterAlleZeilen = this.allProjectCosts;
-        if ((this.fpFilterBedingungen || []).length) {
-            this.allProjectCosts = this.allProjectCosts.filter(k => this.erfuelltFpFilter(k));
-        }
-        const fpAnzahl = document.getElementById('fp-fb-anzahl');
-        if (fpAnzahl) fpAnzahl.textContent = this.fpFilterAnzahlText();
-
-        // Sortieren nach gewählter Spalte - innerhalb der Bloecke
-        // "Geplant" und "IST" (B4, 16.12.2026: zwei getrennte Listen,
-        // oben der Plan, darunter die IST-Kosten)
-        const blockRang = (k) => (k.typ === 'Geplant' ? 0 : 1);
-        this.allProjectCosts.sort((a, b) => {
-            if (blockRang(a) !== blockRang(b)) return blockRang(a) - blockRang(b);
-            let valA, valB;
-
-            switch (this.projectCostsSortColumn) {
-                case 'datum':
-                    valA = a.datum || '';
-                    valB = b.datum || '';
-                    break;
-                case 'pl':
-                    valA = a.plCategory || '';
-                    valB = b.plCategory || '';
-                    break;
-                case 'quelle':
-                    valA = a.quelle || '';
-                    valB = b.quelle || '';
-                    break;
-                case 'lieferant':
-                    valA = (a.lieferant || '').toLowerCase();
-                    valB = (b.lieferant || '').toLowerCase();
-                    break;
-                case 'beschreibung':
-                    valA = (a.beschreibung || '').toLowerCase();
-                    valB = (b.beschreibung || '').toLowerCase();
-                    break;
-                case 'kostentyp':
-                    valA = (a.kostentyp || '').toLowerCase();
-                    valB = (b.kostentyp || '').toLowerCase();
-                    break;
-                case 'typ':
-                    valA = a.typ || '';
-                    valB = b.typ || '';
-                    break;
-                case 'bezahlt':
-                    // Sortiere nach Status (bezahlt > kontrolliert > neu) und dann nach Datum
-                    const statusOrder = { 'bezahlt': 3, 'kontrolliert': 2, 'uploaded': 1, 'neu': 0 };
-                    valA = statusOrder[a.workflowStatus] || 0;
-                    valB = statusOrder[b.workflowStatus] || 0;
-                    if (valA !== valB) {
-                        return this.projectCostsSortDirection === 'asc' ? valA - valB : valB - valA;
-                    }
-                    // Bei gleichem Status nach Bezahlt-Datum sortieren
-                    valA = a.bezahltAm ? new Date(a.bezahltAm) : new Date(0);
-                    valB = b.bezahltAm ? new Date(b.bezahltAm) : new Date(0);
-                    return this.projectCostsSortDirection === 'asc' ? valA - valB : valB - valA;
-                case 'betrag':
-                    valA = a.betrag || 0;
-                    valB = b.betrag || 0;
-                    return this.projectCostsSortDirection === 'asc' ? valA - valB : valB - valA;
-                default:
-                    valA = a.datum || '';
-                    valB = b.datum || '';
-            }
-
-            const comparison = String(valA).localeCompare(String(valB));
-            return this.projectCostsSortDirection === 'asc' ? comparison : -comparison;
+        const zeilenBudget = geplanteKosten.map(k => {
+            const costId = String(k.id);
+            const isLinked = linkedPlannedIds.has(costId);
+            const linkCount = plannedLinkCounts[k.id] || 0;
+            return {
+                id: k.id,
+                datum: k.date || k.created_at,
+                quelle: App.tx('txt.manuell', "Manuell"),
+                lieferant: k.supplierName || k.supplier || '-',
+                beschreibung: k.description || '-',
+                // Ohne eigenen Lieferanten: der der verknuepften
+                // Rechnung(en), grau angezeigt (C13)
+                lieferantAusVerknuepfung: !(k.supplierName || k.supplier) && lieferantenJePlan[k.id]
+                    ? [...lieferantenJePlan[k.id]].join(', ') : '',
+                notiz: k.notiz || '',
+                kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
+                typ: 'Geplant',
+                betrag: k.amount || 0,
+                pdfExists: !!k.file_path || !!k.filePath,
+                filePath: k.file_path || k.filePath || null,
+                isDatev: false,
+                costId: k.id,
+                verknuepft: isLinked,
+                verknuepftCount: linkCount,
+                verknuepftBetrag: plannedLinkSums[k.id] || 0,
+                plCategory: k.plCategory || null,
+                plPerson: k.plPerson || '',
+                created_by: k.created_by,
+                created_at: k.created_at,
+                updated_by: k.updated_by,
+                updated_at: k.updated_at
+            };
         });
+
+        // Je Liste: "Weitere Filter" (Feld + Bedingung) auf den fertigen
+        // Zeilen, dann sortieren. Alle Zeilen merken - daraus kommen die
+        // Werte fuer die Auswahl in der Filterleiste.
+        const zeilen = { budget: zeilenBudget, rechnungen: zeilenRechnungen };
+        this.FP_LISTEN_NAMEN.forEach(liste => {
+            const zustand = this.fpZustand[liste];
+            zustand.alleZeilen = zeilen[liste];
+            zustand.zeilen = this.sortiereFpZeilen(liste,
+                zeilen[liste].filter(k => this.erfuelltFpFilter(liste, k)));
+            const anzahl = this.fpEl(liste, 'fb-anzahl');
+            if (anzahl) anzahl.textContent = this.fpFilterAnzahlText(liste);
+        });
+        this.allProjectCosts = [...this.fpZustand.budget.zeilen, ...this.fpZustand.rechnungen.zeilen];
 
         // Massenbearbeitung Dropdown mit Kostentypen befüllen
         this.populateMassKostentypDropdown();
+        this.updateMassEditBar();
 
-        // Pagination rendern
         this.renderProjectCostsPage();
     },
 
@@ -2934,7 +3122,7 @@ const App = {
     kontrollZelle: function(k) {
         if (!k.isDatev || !k.invoiceId) return '<span style="color: #999; font-size: 0.8rem;">-</span>';
 
-        const stand = (k.workflowStatus === 'uploaded' || !k.workflowStatus) ? 'neu' : k.workflowStatus;
+        const stand = this.kontrollStand(k);
         const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_rechnungen');
         const darfBezahlen = this.darfBezahltMarkieren();
 
@@ -3084,10 +3272,7 @@ const App = {
     /** Zählt die Stände für die drei Plaketten über der Tabelle. */
     aktualisiereKontrollBadges: function(kosten) {
         const rechnungen = (kosten || []).filter(k => k.isDatev && k.invoiceId);
-        const zaehle = (stand) => rechnungen.filter(k => {
-            const s = (k.workflowStatus === 'uploaded' || !k.workflowStatus) ? 'neu' : k.workflowStatus;
-            return s === stand;
-        }).length;
+        const zaehle = (stand) => rechnungen.filter(k => this.kontrollStand(k) === stand).length;
         const setze = (id, text) => { const el = document.getElementById(id); if (el) el.textContent = text; };
         const text = (k, d, n) => this.plText(k, d).replace('{n}', n);
         setze('fp-rechnungen-neu-badge', text('projectView.badgeNew', '{n} Neu (zu kontrollieren)', zaehle('neu')));
@@ -3096,261 +3281,285 @@ const App = {
     },
 
     /**
-     * Summenleiste ueber der Kostentabelle (B7 + D17, 16.12.2026).
+     * Summenleiste ueber jeder der beiden Listen (B7 + D17, 16.12.2026;
+     * je Liste seit 22.12.2026).
      *
-     * Rechnet ueber alle gefilterten Eintraege (allProjectCosts), nicht
-     * nur ueber die aktuelle Seite - vorher standen die Summen nur als
-     * Zeilen am Ende der letzten Seite.
+     * Rechnet ueber alle gefilterten Zeilen, nicht nur ueber die Seite.
      *
-     * Budget und "Verfuegbar" nur dort, wo der Vergleich stimmt:
-     * - PL-Filter auf PL1/PL2/PL3 und sonst kein Filter -> Budget des PL
-     * - gar kein Filter -> Projektbudget
-     * Sonst (Suche, Kategorie, ...) nur die Summen mit Hinweis.
-     * Verfuegbar = Budget - IST - Geplant, wie in der Kachel oben und in
-     * "Budget pro PL".
+     *   Budgetliste  Geplant und IST der gezeigten Positionen (IST = Summe
+     *                der verknuepften Rechnungen). Dazu Budget, IST gesamt
+     *                und Verfuegbar - aber nur, wo der Vergleich stimmt:
+     *                ohne Filter fuer das Projekt, mit PL-Filter fuer
+     *                diesen PL. Sonst nur die Summen mit Hinweis.
+     *   Rechnungen   Summe, davon verknuepft, noch nicht verknuepft
+     *
+     * Verfuegbar = Budget - IST (alle Rechnungen) - Geplant, wie in der
+     * Budget-Uebersicht und in "Budget pro PL".
      */
-    renderProjektKostenSumme() {
-        const leiste = document.getElementById('fp-costs-summe');
+    renderProjektKostenSumme(liste) {
+        const leiste = this.fpEl(liste, 'costs-summe');
         if (!leiste) return;
 
-        const kosten = this.allProjectCosts || [];
-        if (kosten.length === 0) {
+        const zeilen = this.fpZustand[liste].zeilen;
+        if (zeilen.length === 0) {
             leiste.style.display = 'none';
             leiste.innerHTML = '';
             return;
         }
 
-        const ist = kosten.filter(k => k.typ === 'IST');
-        const geplant = kosten.filter(k => k.typ === 'Geplant');
-        const summe = (liste) => liste.reduce((s, k) => s + (k.betrag || 0), 0);
-        const istSumme = summe(ist);
-        const geplantSumme = summe(geplant);
-
-        const wert = (id) => (document.getElementById(id)?.value || '');
-        const pl = wert('fp-filter-pl');
-        const andereFilter = [wert('fp-search').trim(), wert('fp-filter-category'), wert('fp-filter-supplier'), wert('fp-filter-kontrolle')]
-            .some(Boolean) || (this.projektKostenAnzeige || []).length > 0;
-
-        let budget = null;
-        let budgetText = '';
-        if (!andereFilter && this.PL_SCHLUESSEL.includes(pl)) {
-            budget = this.plBudget(this.currentProject, pl);
-            budgetText = this.plText('projectDetails.sumBudgetPl', 'Budget {pl}').replace('{pl}', pl);
-        } else if (!andereFilter && !pl) {
-            budget = (this.currentProject && this.currentProject.budget) || 0;
-            budgetText = this.plText('projectDetails.sumBudget', 'Budget');
-        }
-
         const t = (schluessel, rueckfall) => escapeHtml(this.plText(schluessel, rueckfall));
-        const anzahl = (n) => escapeHtml(this.plText('projectDetails.sumEntries', '{n} Einträge').replace('{n}', n));
-        const feld = (label, betrag, farbe, extra = '') => `
-            <span><span style="color: #666;">${label}:</span>
+        const summe = (wert) => zeilen.reduce((s, k) => s + (wert(k) || 0), 0);
+        const feld = (label, betrag, farbe, { extra = '', titel = '' } = {}) => `
+            <span${titel ? ` title="${titel}"` : ''}><span style="color: #666;">${label}:</span>
             <strong style="color: ${farbe};">${this.formatCurrency(betrag)}</strong>${extra}</span>`;
+        const anzahl = ` <span style="color: #999; font-size: 0.8rem;">(${escapeHtml(this.plText('projectDetails.sumEntries', '{n} Einträge').replace('{n}', zeilen.length))})</span>`;
 
-        let html = feld(t('projectDetails.sumPlanned', 'Geplant'), geplantSumme, '#f57f17',
-                ` <span style="color: #999; font-size: 0.8rem;">(${anzahl(geplant.length)})</span>`)
-            + feld(t('projectDetails.sumActual', 'IST'), istSumme, '#e74c3c',
-                ` <span style="color: #999; font-size: 0.8rem;">(${anzahl(ist.length)})</span>`)
-            + feld(t('projectDetails.sumTotal', 'Gesamt (IST + Geplant)'), istSumme + geplantSumme, '#333');
-
-        if (budget !== null && budget > 0) {
-            const verfuegbar = budget - istSumme - geplantSumme;
-            html += feld(escapeHtml(budgetText), budget, '#333')
-                + feld(t('projectDetails.sumAvailable', 'Verfügbar'), verfuegbar, verfuegbar < 0 ? '#c62828' : '#2e7d32');
-        } else if (budget === null) {
-            html += `<span style="color: #999; font-size: 0.8rem;">${t('projectDetails.sumFilteredHint', 'Summe der gefilterten Einträge – Budget nur ohne Filter oder mit PL-Filter')}</span>`;
-        }
-
-        leiste.innerHTML = html;
+        leiste.innerHTML = liste === 'budget'
+            ? this.budgetSummenHtml(summe, feld, anzahl, t)
+            : this.rechnungsSummenHtml(summe, feld, anzahl, t);
         leiste.style.display = 'flex';
     },
 
-    renderProjectCostsPage() {
-        const tbody = document.getElementById('fp-costs-table');
+    budgetSummenHtml(summe, feld, anzahl, t) {
+        let html = feld(t('projectDetails.sumPlanned', 'Geplant'), summe(k => k.betrag), '#f57f17', { extra: anzahl })
+            + feld(t('projectLists.sumActualLinked', 'IST verknüpft'), summe(k => k.verknuepftBetrag), '#e74c3c',
+                { titel: t('projectLists.actualHint', 'Summe der verknüpften Rechnungen') });
+
+        const f = this.leseFpFilter('budget');
+        const andereFilter = f.suche || f.kategorie || f.lieferant || f.anzeige.length > 0
+            || this.fpZustand.budget.bedingungen.length > 0;
+        const fuerPl = this.PL_SCHLUESSEL.includes(f.pl);
+        if (andereFilter || (f.pl && !fuerPl)) {
+            return html + `<span style="color: #999; font-size: 0.8rem;">${t('projectDetails.sumFilteredHint', 'Summe der gefilterten Einträge – Budget nur ohne Filter oder mit PL-Filter')}</span>`;
+        }
+
+        const projekt = this.currentProject || {};
+        const budget = fuerPl ? this.plBudget(projekt, f.pl) : (projekt.budget || 0);
+        if (budget > 0) {
+            const kostenBuchungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
+            const ist = this.istAnteile(this.currentProjectManuelleKosten || [], kostenBuchungen)
+                .filter(a => !fuerPl || a.pl === f.pl)
+                .reduce((s, a) => s + a.betrag, 0);
+            const verfuegbar = budget - ist - summe(k => k.betrag);
+            html += feld(fuerPl
+                ? escapeHtml(this.plText('projectDetails.sumBudgetPl', 'Budget {pl}').replace('{pl}', f.pl))
+                : t('projectDetails.sumBudget', 'Budget'), budget, '#333')
+                + feld(t('projectLists.sumActualAll', 'IST gesamt'), ist, '#e74c3c',
+                    { titel: t('projectLists.actualAllHint', 'Alle Rechnungen, auch ohne Verknüpfung') })
+                + feld(t('projectDetails.sumAvailable', 'Verfügbar'), verfuegbar, verfuegbar < 0 ? '#c62828' : '#2e7d32',
+                    { titel: t('projectLists.availableHint', 'Budget − IST gesamt − Geplant') });
+        }
+        return html;
+    },
+
+    rechnungsSummenHtml(summe, feld, anzahl, t) {
+        const gesamt = summe(k => k.betrag);
+        const verknuepft = summe(k => k.verknuepftBetrag);
+        return feld(t('projectLists.sumInvoices', 'Summe'), gesamt, '#e74c3c', { extra: anzahl })
+            + feld(t('projectLists.sumLinked', 'davon verknüpft'), verknuepft, '#2e7d32')
+            + feld(t('projectLists.sumUnlinked', 'noch nicht verknüpft'), gesamt - verknuepft, '#e65100');
+    },
+
+    /** Eine Liste neu zeichnen, ohne Angabe beide. */
+    renderProjectCostsPage(liste) {
+        this.fpListenVon(liste).forEach(l => this.zeichneFpListe(l));
+    },
+
+    /** Summenleiste, Zeilen der aktuellen Seite und Blaettern einer Liste. */
+    zeichneFpListe(liste) {
+        const tbody = this.fpEl(liste, 'costs-table');
         if (!tbody) return;
 
+        const zustand = this.fpZustand[liste];
+        const zeilen = zustand.zeilen;
+        if (liste === 'rechnungen') this.aktualisiereKontrollBadges(zeilen);
+        this.renderProjektKostenSumme(liste);
+
         tbody.innerHTML = '';
-        this.aktualisiereKontrollBadges(this.allProjectCosts);
-        this.renderProjektKostenSumme();
-
-        const totalItems = this.allProjectCosts.length;
-
-        if (totalItems === 0) {
-            tbody.innerHTML = `<tr><td colspan="15" style="text-align: center; color: #666;">${escapeHtml(this.plText('projectView.noEntries', 'Keine Buchungen gefunden'))}</td></tr>`;
-            this.updateCostsPagination(0, 0, 0);
+        if (zeilen.length === 0) {
+            const leer = liste === 'budget'
+                ? this.plText('projectLists.noItems', 'Keine Budgetpositionen gefunden')
+                : this.plText('projectLists.noInvoices', 'Keine Rechnungen gefunden');
+            tbody.innerHTML = `<tr><td colspan="${this.FP_LISTEN[liste].spaltenzahl}" style="text-align: center; color: #666;">${escapeHtml(leer)}</td></tr>`;
+            this.updateCostsPagination(liste, 0, 0, 0);
             return;
         }
 
-        // Pagination berechnen
-        // Mit "Weiteren Filtern" stehen alle Treffer auf einer Seite (16.12.2026)
-        const proSeite = this.fpKostenProSeite(totalItems);
-        const startIndex = (this.projectCostsPage - 1) * proSeite;
-        const endIndex = Math.min(startIndex + proSeite, totalItems);
-        const pageItems = this.allProjectCosts.slice(startIndex, endIndex);
+        // Seite begrenzen: nach dem Filtern, Loeschen oder in einem anderen
+        // Projekt kann es weniger Seiten geben als zuvor
+        const proSeite = this.fpKostenProSeite(liste);
+        zustand.seite = Math.min(Math.max(1, zustand.seite), Math.ceil(zeilen.length / proSeite));
+        const anfang = (zustand.seite - 1) * proSeite;
+        const seite = zeilen.slice(anfang, anfang + proSeite);
 
-        // Anzahl je Block fuer die Ueberschriftzeilen (B4)
-        const anzahlGeplant = this.allProjectCosts.filter(k => k.typ === 'Geplant').length;
-        const anzahlIst = this.allProjectCosts.length - anzahlGeplant;
-
-        // Zeilen rendern
-        pageItems.forEach((k, idx) => {
-            const globalIndex = startIndex + idx + 1; // 1-basierte Zeilennummer
-
-            // Ueberschrift, wenn ein Block beginnt - auch oben auf jeder
-            // Seite, damit klar ist, in welchem Block man steht (B4)
-            const vorige = idx > 0 ? pageItems[idx - 1] : null;
-            if (!vorige || vorige.typ !== k.typ) {
-                const geplantBlock = k.typ === 'Geplant';
-                const kopf = document.createElement('tr');
-                kopf.className = 'fp-block-kopf';
-                kopf.innerHTML = `<td colspan="15" style="background: ${geplantBlock ? '#fffbf0' : '#fef3f3'}; color: ${geplantBlock ? '#f57f17' : '#c62828'}; font-weight: 600; font-size: 0.8rem; letter-spacing: 0.04em;">${escapeHtml(geplantBlock ? this.plText('projectDetails.sumPlanned', 'Geplant') : this.plText('projectDetails.sumActual', 'IST'))} · ${escapeHtml(this.plText('projectDetails.sumEntries', '{n} Einträge').replace('{n}', geplantBlock ? anzahlGeplant : anzahlIst))}</td>`;
-                tbody.appendChild(kopf);
-            }
-
+        seite.forEach((k, i) => {
             const row = document.createElement('tr');
-            // Audit-Info als Tooltip
+            row.dataset.zeile = String(k.id);
+            // Wer hat angelegt/geaendert - als Tooltip
             const auditInfo = formatAuditInfo(k.created_by, k.created_at, k.updated_by, k.updated_at);
-            if (auditInfo) {
-                row.title = auditInfo;
-            }
-            const betragStyle = k.betrag < 0 ? 'color: #e74c3c;' : '';
-            const isSelected = this.selectedCostIds.has(k.id);
-
-            // Quelle-Badge Styling
-            const quelleBadge = k.isDatev
-                ? '<span class="badge" style="background: #e8f5e9; color: #2e7d32;">DATEV</span>'
-                : `<span class="badge" style="background: #fff3e0; color: #e65100;">${escapeHtml(this.plText('projectView.sourceManual', 'Manuell'))}</span>`;
-
-            // Typ-Badge Styling
-            const typBadge = k.typ === 'IST'
-                ? `<span class="badge badge-danger">${escapeHtml(this.plText('projectView.actualLabel', 'IST'))}</span>`
-                : `<span class="badge" style="background: #fff8e1; color: #f57f17;">${escapeHtml(this.plText('projectView.plannedLabel', 'Geplant'))}</span>`;
-
-            // Kostentyp Badge
-            const kostentypBadge = k.kostentyp
-                ? `<span class="badge" style="background: #e3f2fd; color: #1565c0;">${escapeHtml(k.kostentyp)}</span>`
-                : '<span style="color: #999;">-</span>';
-
-            // Kontrolle (Stand der Rechnung) und Notiz - frueher die
-            // zweite Tabelle "Rechnungskontrolle" unter dieser hier.
-            const bezahltCell = this.kontrollZelle(k);
-            const notizCell = this.notizZelle(k);
-
-            // Aktionen - PDFs + Edit/Delete Buttons
-            let aktionen = '';
-
-            // PDF-Buttons
-            if (k.pdfExists) {
-                const linkedInvoices = k.linkedInvoices || [];
-                if (linkedInvoices.length > 1) {
-                    // Mehrere PDFs - alle als Links anzeigen
-                    aktionen = linkedInvoices.map((inv, idx) =>
-                        `<button class="btn btn-sm btn-outline" style="padding: 0.1rem 0.3rem; margin-right: 0.15rem;" onclick="App.openPdf('${inv.filePath}')">PDF${idx + 1}</button>`
-                    ).join('');
-                } else if (k.filePath) {
-                    // Einzelnes PDF
-                    aktionen = `<button class="btn btn-sm btn-outline" onclick="App.openPdf('${k.filePath}')">PDF</button>`;
-                }
-            }
-
-            // In ein anderes Projekt verschieben - stand frueher in der
-            // Tabelle "Rechnungskontrolle".
-            if (k.isDatev && k.rechnungId) {
-                aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.15rem 0.35rem;"
-                        onclick="App.showMoveRechnungDialog('${k.rechnungId}', '${this.currentProjectId}')" title="${App.tx('txt.inAnderesProjektVerschieben', "In anderes Projekt verschieben")}">
-                        <img src="assets/icons/05-move.svg" alt="${App.tx('txt.verschieben', "Verschieben")}" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
-            }
-
-            // Preventivi (Angebote) - nur bei geplanten Positionen
-            aktionen += this.preventiviKnopf(k);
-
-            // Direkt verknuepfen (C11, 16.12.2026): oeffnet den Dialog
-            // mit dieser Zeile schon ausgewaehlt
-            aktionen += this.verknuepfenKnopf(k);
-
-            // Edit/Delete Buttons für manuelle Kosten (nicht DATEV)
-            if (!k.isDatev && k.costId) {
-                if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
-                    aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>`;
-                }
-                if (DataManager.hasDeleteAccess && DataManager.hasDeleteAccess('access_projekte')) {
-                    aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>`;
-                }
-            }
-
-            if (!aktionen) aktionen = '-';
-
-            // Verknüpft-Badge (klickbar wenn verknüpft)
-            let verknuepftBadge = '';
-            if (k.verknuepft) {
-                const costId = k.costId || k.rechnungId || k.id;
-                const costType = k.typ === 'Geplant' ? 'planned' : (k.isDatev ? 'datev' : 'actual');
-                const anzeige = this.verknuepftAnzeige(k);
-                verknuepftBadge = `<span class="badge" style="background: ${anzeige.teilweise ? '#fff3e0' : '#e8f5e9'}; color: ${anzeige.teilweise ? '#e65100' : '#2e7d32'}; cursor: pointer; white-space: nowrap;"
-                    title="${escapeAttr(anzeige.hinweis)}"
-                    onclick="event.stopPropagation(); App.showCostLinkDetails('${costId}', '${costType}')">${Icons.link} ${escapeHtml(anzeige.text)}</span>`;
-            } else {
-                verknuepftBadge = '<span style="color: #ccc;">-</span>';
-            }
-
-            // Bearbeiter-Info kompakt formatieren
-            let bearbeiterInfo = '';
-            if (k.updated_by || k.created_by) {
-                const userId = k.updated_by || k.created_by;
-                const date = k.updated_at || k.created_at;
-                const userName = resolveUserName(userId) || App.tx('txt.system', "System");
-                const shortDate = date ? new Date(date).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
-                bearbeiterInfo = `<span style="font-size: 0.7rem; color: #888;">${userName}<br>${shortDate}</span>`;
-            }
-
-            // PL-Dropdown - einheitlich für DATEV und manuelle Kosten
-            // Beschriftung mit dem Namen aus dem Projekt, Wert bleibt PL1/PL2/PL3
-            const plValue = k.plCategory || '';
-            const plColor = this.PL_FARBEN[plValue] || '#999';
-            const updateFn = k.isDatev
-                ? `App.updateDatevPlCategory(${k.rechnungId}, this.value)`
-                : `App.updateCostPlCategory('${k.costId}', this.value)`;
-            const plOptionen = this.PL_SCHLUESSEL.map(s =>
-                `<option value="${s}" ${plValue === s ? 'selected' : ''} style="color: ${this.PL_FARBEN[s]};">${escapeHtml(this.plOptionText(this.currentProject, s))}</option>`
-            ).join('');
-            const plCell = `
-                <select style="padding: 0.2rem 0.3rem; font-size: 0.7rem; border: 1px solid #ddd; border-radius: 3px; background: #fff; color: ${plColor}; font-weight: 500; cursor: pointer; min-width: 110px; max-width: 170px;"
-                        onchange="${updateFn}">
-                    <option value="" ${!plValue ? 'selected' : ''} style="color: #999;">-</option>
-                    ${plOptionen}
-                </select>`;
-
-            row.innerHTML = `
-                <td><input type="checkbox" class="cost-checkbox" data-id="${k.id}" ${isSelected ? 'checked' : ''} onchange="App.toggleCostSelection('${k.id}')"></td>
-                <td style="color: #999; font-size: 0.85rem;">${globalIndex}</td>
-                <td>${this.formatDate(k.datum)}</td>
-                <td>${plCell}</td>
-                <td>${quelleBadge}</td>
-                <td>${k.lieferantAusVerknuepfung && (!k.lieferant || k.lieferant === '-')
-                    ? `<span style="color: #888;" title="${escapeAttr(this.plText('projectDetails.supplierFromLink', 'Lieferant der verknüpften Rechnung'))}">${escapeHtml(k.lieferantAusVerknuepfung)}</span>`
-                    : escapeHtml(k.lieferant)}</td>
-                <td>${this.beschreibungZelle(k)}</td>
-                <td>${kostentypBadge}</td>
-                <td>${typBadge}</td>
-                <td>${verknuepftBadge}</td>
-                <td>${bezahltCell}</td>
-                <td>${notizCell}</td>
-                <td style="text-align: right; ${betragStyle}">${this.formatCurrency(k.betrag)}</td>
-                <td>${bearbeiterInfo}</td>
-                <td>${aktionen}</td>
-            `;
+            if (auditInfo) row.title = auditInfo;
+            row.innerHTML = liste === 'budget'
+                ? this.budgetZeileHtml(k, anfang + i + 1)
+                : this.rechnungsZeileHtml(k, anfang + i + 1);
             tbody.appendChild(row);
         });
 
-        // Summen stehen seit 16.12.2026 oben in der Summenleiste
-        // (renderProjektKostenSumme) statt als Zeilen am Ende der
-        // letzten Seite (B7).
+        this.updateCostsPagination(liste, anfang + 1, anfang + seite.length, zeilen.length);
+        this.updateSelectAllCheckboxKosten(liste);
+    },
 
-        // Pagination Info aktualisieren
-        this.updateCostsPagination(startIndex + 1, endIndex, totalItems);
+    /**
+     * Zeile der Budgetliste. Spalten wie in Adrianas Excel ("LISTA
+     * BUDGET"), Reihenfolge wie die Ueberschriften in app.html.
+     */
+    budgetZeileHtml(k, nr) {
+        return `
+                <td>${this.auswahlZelle('budget', k)}</td>
+                <td style="color: #999; font-size: 0.85rem;">${nr}</td>
+                <td>${this.formatDate(k.datum)}</td>
+                <td>${this.plZelle(k)}</td>
+                <td>${escapeHtml(k.beschreibung)}</td>
+                <td>${this.kostentypZelle(k)}</td>
+                <td>${this.lieferantZelle(k)}</td>
+                <td>${this.verknuepftZelle('budget', k)}</td>
+                <td>${this.notizZelle(k)}</td>
+                <td style="text-align: right;">${this.formatCurrency(k.betrag)}</td>
+                <td style="text-align: right;">${this.istZelle(k)}</td>
+                <td>${this.bearbeiterZelle(k)}</td>
+                <td>${this.aktionenZelle(k)}</td>
+            `;
+    },
 
-        // Select-All Checkbox aktualisieren
-        this.updateSelectAllCheckboxKosten();
+    /** Zeile der Rechnungen ("LISTA FATTURE"). */
+    rechnungsZeileHtml(k, nr) {
+        return `
+                <td>${this.auswahlZelle('rechnungen', k)}</td>
+                <td style="color: #999; font-size: 0.85rem;">${nr}</td>
+                <td>${this.formatDate(k.datum)}</td>
+                <td>${this.plZelle(k)}</td>
+                <td>${this.quelleZelle(k)}</td>
+                <td>${this.beschreibungZelle(k)}</td>
+                <td>${this.kostentypZelle(k)}</td>
+                <td>${this.lieferantZelle(k)}</td>
+                <td>${this.verknuepftZelle('rechnungen', k)}</td>
+                <td>${this.kontrollZelle(k)}</td>
+                <td>${this.notizZelle(k)}</td>
+                <td style="text-align: right; ${k.betrag < 0 ? 'color: #e74c3c;' : ''}">${this.formatCurrency(k.betrag)}</td>
+                <td>${this.bearbeiterZelle(k)}</td>
+                <td>${this.aktionenZelle(k)}</td>
+            `;
+    },
+
+    // ---------- Zellen, die beide Listen benutzen ----------
+
+    auswahlZelle(liste, k) {
+        return `<input type="checkbox" class="cost-checkbox" data-id="${escapeAttr(String(k.id))}" ${this.istZeileGewaehlt(k) ? 'checked' : ''} onchange="App.toggleCostSelection('${liste}', this)">`;
+    },
+
+    /** DATEV oder von Hand erfasst */
+    quelleZelle(k) {
+        return k.isDatev
+            ? '<span class="badge" style="background: #e8f5e9; color: #2e7d32;">DATEV</span>'
+            : `<span class="badge" style="background: #fff3e0; color: #e65100;">${escapeHtml(this.plText('projectView.sourceManual', 'Manuell'))}</span>`;
+    },
+
+    kostentypZelle(k) {
+        return k.kostentyp
+            ? `<span class="badge" style="background: #e3f2fd; color: #1565c0;">${escapeHtml(k.kostentyp)}</span>`
+            : '<span style="color: #999;">-</span>';
+    },
+
+    /** Eigener Lieferant; geplante Positionen ohne: grau der ihrer Rechnung(en) (C13). */
+    lieferantZelle(k) {
+        if (k.lieferantAusVerknuepfung && (!k.lieferant || k.lieferant === '-')) {
+            return `<span style="color: #888;" title="${escapeAttr(this.plText('projectDetails.supplierFromLink', 'Lieferant der verknüpften Rechnung'))}">${escapeHtml(k.lieferantAusVerknuepfung)}</span>`;
+        }
+        return escapeHtml(k.lieferant);
+    },
+
+    /** IST einer Budgetposition: Summe der verknuepften Rechnungen, rot wenn ueber Plan. */
+    istZelle(k) {
+        if (!k.verknuepft) return '<span style="color: #999;">–</span>';
+        const mehr = this.costLinkRunde(k.verknuepftBetrag - k.betrag);
+        const ueberPlan = mehr >= this.COST_LINK_CENT;
+        const hinweis = this.plText('projectLists.actualHint', 'Summe der verknüpften Rechnungen')
+            + (ueberPlan ? ` – ${this.plText('costLinks.overPlan', 'über Plan')}: ${this.formatCurrency(mehr)}` : '');
+        return `<span style="font-weight: 600; color: ${ueberPlan ? '#c62828' : '#2e7d32'};" title="${escapeAttr(hinweis)}">${this.formatCurrency(k.verknuepftBetrag)}</span>`;
+    },
+
+    /**
+     * Spalte "Verknuepft": die Plakette oeffnet die Verknuepfungen (von
+     * dort geht es zur Zeile in der anderen Liste). In der Budgetliste
+     * steht auch der Knopf zum Verknuepfen hier ("dovrebbe essere un
+     * bottone attivo"), bei den Rechnungen unter Aktionen.
+     */
+    verknuepftZelle(liste, k) {
+        const knopf = liste === 'budget' ? this.verknuepfenKnopf(k) : '';
+        if (!k.verknuepft) return knopf || '<span style="color: #ccc;">-</span>';
+
+        const id = k.costId || k.rechnungId || k.id;
+        const art = k.typ === 'Geplant' ? 'planned' : (k.isDatev ? 'datev' : 'actual');
+        const anzeige = this.verknuepftAnzeige(k);
+        const orange = liste === 'rechnungen' && anzeige.teilweise;
+        return `<div class="fp-verknuepft"><button type="button" class="fp-verknuepft-plakette${orange ? ' teilweise' : ''}"
+                    title="${escapeAttr(anzeige.hinweis)}"
+                    onclick="event.stopPropagation(); App.showCostLinkDetails('${escapeAttr(String(id))}', '${art}')">${Icons.link} <span>${escapeHtml(anzeige.text)}</span></button>${knopf}</div>`;
+    },
+
+    /** Wer hat zuletzt geaendert, und wann */
+    bearbeiterZelle(k) {
+        const userId = k.updated_by || k.created_by;
+        if (!userId) return '';
+        const datum = k.updated_at || k.created_at;
+        const name = resolveUserName(userId) || App.tx('txt.system', "System");
+        const kurz = datum ? new Date(datum).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) : '';
+        return `<span style="font-size: 0.7rem; color: #888;">${escapeHtml(name)}<br>${kurz}</span>`;
+    },
+
+    /** PDF, Verschieben, Preventivi, Verknuepfen, Bearbeiten, Loeschen - je nach Zeile. */
+    aktionenZelle(k) {
+        let aktionen = '';
+
+        // PDF-Buttons
+        if (k.pdfExists) {
+            const linkedInvoices = k.linkedInvoices || [];
+            if (linkedInvoices.length > 1) {
+                // Mehrere PDFs - alle als Links anzeigen
+                aktionen = linkedInvoices.map((inv, idx) =>
+                    `<button class="btn btn-sm btn-outline" style="padding: 0.1rem 0.3rem; margin-right: 0.15rem;" onclick="App.openPdf('${inv.filePath}')">PDF${idx + 1}</button>`
+                ).join('');
+            } else if (k.filePath) {
+                // Einzelnes PDF
+                aktionen = `<button class="btn btn-sm btn-outline" onclick="App.openPdf('${k.filePath}')">PDF</button>`;
+            }
+        }
+
+        // DATEV-Rechnung in ein anderes Projekt verschieben
+        if (k.isDatev && k.rechnungId) {
+            aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.15rem 0.35rem;"
+                        onclick="App.showMoveRechnungDialog('${k.rechnungId}', '${this.currentProjectId}')" title="${App.tx('txt.inAnderesProjektVerschieben', "In anderes Projekt verschieben")}">
+                        <img src="assets/icons/05-move.svg" alt="${App.tx('txt.verschieben', "Verschieben")}" class="icon-sm" onerror="this.outerHTML='&#8596;'"></button>`;
+        }
+
+        // Preventivi (Angebote) - nur bei geplanten Positionen
+        aktionen += this.preventiviKnopf(k);
+
+        // Direkt verknuepfen (C11, 16.12.2026): oeffnet den Dialog mit
+        // dieser Zeile schon ausgewaehlt. Bei geplanten Positionen steht
+        // der Knopf in der Spalte "Verknuepft".
+        if (k.typ !== 'Geplant') aktionen += this.verknuepfenKnopf(k);
+
+        // Bearbeiten/Löschen für manuelle Kosten (nicht DATEV)
+        if (!k.isDatev && k.costId) {
+            if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
+                aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>`;
+            }
+            if (DataManager.hasDeleteAccess && DataManager.hasDeleteAccess('access_projekte')) {
+                aktionen += `<button class="btn btn-sm" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; background: #e74c3c; color: white; border: 1px solid #c0392b;" onclick="App.confirmDeleteCost('${k.costId}', '${escapeHtml(k.beschreibung).replace(/'/g, "\\'")}')" title="${App.tx('txt.loeschen', "Löschen")}">${Icons.delete}</button>`;
+            }
+        }
+
+        return aktionen || '-';
     },
 
     /**
@@ -3366,18 +3575,18 @@ const App = {
     },
 
     /**
-     * Zeilen pro Seite der Kostentabelle. Sind "Weitere Filter" gesetzt,
-     * zeigt die Liste alle Treffer auf einer Seite (Wunsch 16.12.2026),
-     * sonst gilt die Auswahl unten (20/50/100).
+     * Zeilen pro Seite einer Liste. Sind "Weitere Filter" gesetzt, stehen
+     * alle Treffer auf einer Seite (Wunsch 16.12.2026), sonst gilt die
+     * Auswahl unter der Liste.
      */
-    fpKostenProSeite(anzahl) {
-        if ((this.fpFilterBedingungen || []).length) return Math.max(anzahl || 0, 1);
-        return this.projectCostsPerPage;
+    fpKostenProSeite(liste) {
+        const zustand = this.fpZustand[liste];
+        return zustand.bedingungen.length ? Math.max(zustand.zeilen.length, 1) : zustand.proSeite;
     },
 
-    updateCostsPagination(start, end, total) {
-        const info = document.getElementById('fp-costs-pagination-info');
-        const buttons = document.getElementById('fp-costs-pagination-buttons');
+    updateCostsPagination(liste, start, end, total) {
+        const info = this.fpEl(liste, 'costs-pagination-info');
+        const buttons = this.fpEl(liste, 'costs-pagination-buttons');
 
         if (info) {
             info.textContent = total > 0
@@ -3388,57 +3597,44 @@ const App = {
         if (!buttons) return;
         buttons.innerHTML = '';
 
-        const totalPages = Math.ceil(total / this.fpKostenProSeite(total));
+        const seite = this.fpZustand[liste].seite;
+        const totalPages = Math.ceil(total / this.fpKostenProSeite(liste));
         if (totalPages <= 1) return;
 
-        // Zurück-Button
-        const prevBtn = document.createElement('button');
-        prevBtn.className = 'btn btn-sm btn-outline';
-        prevBtn.innerHTML = '‹';
-        prevBtn.disabled = this.projectCostsPage === 1;
-        prevBtn.onclick = () => this.goToCostsPage(this.projectCostsPage - 1);
-        buttons.appendChild(prevBtn);
-
-        // Seiten-Buttons (max 5 sichtbar)
+        // Seiten-Buttons (max 5 sichtbar), davor und danach zurueck/weiter
         const maxVisible = 5;
-        let startPage = Math.max(1, this.projectCostsPage - Math.floor(maxVisible / 2));
-        let endPage = Math.min(totalPages, startPage + maxVisible - 1);
-        if (endPage - startPage < maxVisible - 1) {
-            startPage = Math.max(1, endPage - maxVisible + 1);
-        }
+        let startPage = Math.max(1, seite - Math.floor(maxVisible / 2));
+        const endPage = Math.min(totalPages, startPage + maxVisible - 1);
+        startPage = Math.max(1, endPage - maxVisible + 1);
 
-        for (let i = startPage; i <= endPage; i++) {
+        const knopf = (text, ziel, { aktiv = false, gesperrt = false } = {}) => {
             const btn = document.createElement('button');
-            btn.className = `btn btn-sm ${i === this.projectCostsPage ? 'btn-primary' : 'btn-outline'}`;
-            btn.textContent = i;
-            btn.onclick = () => this.goToCostsPage(i);
+            btn.className = `btn btn-sm ${aktiv ? 'btn-primary' : 'btn-outline'}`;
+            btn.textContent = text;
+            btn.disabled = gesperrt;
+            btn.onclick = () => this.goToCostsPage(liste, ziel);
             buttons.appendChild(btn);
-        }
-
-        // Vorwärts-Button
-        const nextBtn = document.createElement('button');
-        nextBtn.className = 'btn btn-sm btn-outline';
-        nextBtn.innerHTML = '›';
-        nextBtn.disabled = this.projectCostsPage === totalPages;
-        nextBtn.onclick = () => this.goToCostsPage(this.projectCostsPage + 1);
-        buttons.appendChild(nextBtn);
+        };
+        knopf('‹', seite - 1, { gesperrt: seite === 1 });
+        for (let i = startPage; i <= endPage; i++) knopf(String(i), i, { aktiv: i === seite });
+        knopf('›', seite + 1, { gesperrt: seite === totalPages });
     },
 
-    goToCostsPage(page) {
-        const totalPages = Math.ceil(this.allProjectCosts.length / this.fpKostenProSeite(this.allProjectCosts.length));
-        this.projectCostsPage = Math.max(1, Math.min(page, totalPages));
-        this.renderProjectCostsPage();
+    /** Zu einer Seite blaettern (zeichneFpListe haelt sie im gueltigen Bereich). */
+    goToCostsPage(liste, seite) {
+        this.fpZustand[liste].seite = seite;
+        this.renderProjectCostsPage(liste);
     },
 
-    changeCostsPerPage() {
-        const select = document.getElementById('fp-costs-per-page');
-        if (select) {
-            this.projectCostsPerPage = parseInt(select.value) || this.FP_PRO_SEITE_STANDARD;
-            this.projectCostsPage = 1; // Zurück zur ersten Seite
-            // Pro Benutzer merken (16.12.2026)
-            this.setzeEinstellung('projektKostenProSeite', this.projectCostsPerPage);
-            this.renderProjectCostsPage();
-        }
+    changeCostsPerPage(liste) {
+        const select = this.fpEl(liste, 'costs-per-page');
+        if (!select) return;
+        const zustand = this.fpZustand[liste];
+        zustand.proSeite = parseInt(select.value) || this.FP_PRO_SEITE_STANDARD;
+        zustand.seite = 1; // Zurück zur ersten Seite
+        // Pro Benutzer merken (16.12.2026)
+        this.setzeEinstellung(this.FP_LISTEN[liste].proSeite, zustand.proSeite);
+        this.renderProjectCostsPage(liste);
     },
 
     // Zeilen pro Seite: Auswahl 5/10/20/50/100, Standard 10 (16.12.2026)
@@ -3447,19 +3643,22 @@ const App = {
 
     /** Gespeicherte Zeilenzahl pro Seite setzen und im Auswahlfeld zeigen. */
     wendeFpProSeiteAn: function() {
-        const gespeichert = Number(this.einstellung('projektKostenProSeite'));
-        this.projectCostsPerPage = this.FP_PRO_SEITE.includes(gespeichert) ? gespeichert : this.FP_PRO_SEITE_STANDARD;
-        const select = document.getElementById('fp-costs-per-page');
-        if (select) select.value = String(this.projectCostsPerPage);
+        this.FP_LISTEN_NAMEN.forEach(liste => {
+            const gespeichert = Number(this.einstellung(this.FP_LISTEN[liste].proSeite));
+            const proSeite = this.FP_PRO_SEITE.includes(gespeichert) ? gespeichert : this.FP_PRO_SEITE_STANDARD;
+            this.fpZustand[liste].proSeite = proSeite;
+            const select = this.fpEl(liste, 'costs-per-page');
+            if (select) select.value = String(proSeite);
+        });
     },
 
-    // Massenbearbeitung Funktionen
-    populateMassKostentypDropdown() {
-        const select = document.getElementById('fp-mass-kostentyp');
-        if (!select) return;
+    // ---------- Massenbearbeitung ----------
+    // Jede Liste hat ihre eigene Leiste. Angehakte Zeilen stehen in
+    // selectedCostIds (beide Listen zusammen, die Ids ueberschneiden sich
+    // nicht); die Leiste zaehlt und bearbeitet nur die ihrer Liste.
 
+    populateMassKostentypDropdown() {
         // Wert ist immer die ID aus cost_types - nie der Name.
-        // Gespeichert wird genau dieser Wert (siehe applyMassKostentyp).
         // Nach Gruppen, wie die anderen Kostentyp-Listen, und gefiltert
         // nach der Art des Projekts: bei einer Ausstellung nur die
         // 5xxx, bei einem internen Projekt alle.
@@ -3469,139 +3668,123 @@ const App = {
                 ? DataManager.getProjectById(this.currentProjectId)
                 : null);
 
-        const optionen = this.kostentypOptionenFuerProjekt(
-            projekt, DataManager.getKostentypOptionen());
-        select.innerHTML = `<option value="">${escapeHtml(this.plText('projectView.assignCostType', 'Kostentyp zuweisen …'))}</option>`
-            + this.kostentypOptionenHtml(optionen);
+        const html = `<option value="">${escapeHtml(this.plText('projectView.assignCostType', 'Kostentyp zuweisen …'))}</option>`
+            + this.kostentypOptionenHtml(this.kostentypOptionenFuerProjekt(
+                projekt, DataManager.getKostentypOptionen()));
+        this.FP_LISTEN_NAMEN.forEach(liste => {
+            const select = this.fpEl(liste, 'mass-kostentyp');
+            if (select) select.innerHTML = html;
+        });
     },
 
-    toggleCostSelection(id) {
-        if (this.selectedCostIds.has(id)) {
-            this.selectedCostIds.delete(id);
-        } else {
-            this.selectedCostIds.add(id);
-        }
-        this.updateMassEditBar();
-        this.updateSelectAllCheckboxKosten();
+    /** Ist die Zeile angehakt? (Ids kommen je nach Quelle als Zahl oder Text) */
+    istZeileGewaehlt(k) {
+        const gewaehlt = this.selectedCostIds || new Set();
+        return gewaehlt.has(k.id) || gewaehlt.has(String(k.id));
     },
 
-    toggleAllCosts(checkbox) {
-        const checkboxes = document.querySelectorAll('.cost-checkbox');
-        checkboxes.forEach(cb => {
-            const id = cb.dataset.id;
-            if (checkbox.checked) {
-                this.selectedCostIds.add(id);
-                cb.checked = true;
-            } else {
-                this.selectedCostIds.delete(id);
-                cb.checked = false;
+    /** Die angehakten Zeilen einer Liste. */
+    gewaehlteZeilen(liste) {
+        return this.fpZustand[liste].zeilen.filter(k => this.istZeileGewaehlt(k));
+    },
+
+    toggleCostSelection(liste, haken) {
+        const id = haken.dataset.id;
+        if (haken.checked) this.selectedCostIds.add(id);
+        else this.selectedCostIds.delete(id);
+        this.updateMassEditBar(liste);
+        this.updateSelectAllCheckboxKosten(liste);
+    },
+
+    /** Alle Haken der gezeigten Seite setzen oder entfernen. */
+    toggleAllCosts(liste, haken) {
+        this.fpHaken(liste).forEach(cb => {
+            cb.checked = haken.checked;
+            if (haken.checked) this.selectedCostIds.add(cb.dataset.id);
+            else this.selectedCostIds.delete(cb.dataset.id);
+        });
+        this.updateMassEditBar(liste);
+    },
+
+    fpHaken(liste) {
+        return [...document.querySelectorAll(`#${this.FP_LISTEN[liste].praefix}costs-table .cost-checkbox`)];
+    },
+
+    /** "Alle auswaehlen" im Kopf einer Liste nachziehen. */
+    updateSelectAllCheckboxKosten(liste) {
+        const selectAll = this.fpEl(liste, 'select-all');
+        const haken = this.fpHaken(liste);
+        if (!selectAll || haken.length === 0) return;
+        const alle = haken.every(cb => cb.checked);
+        selectAll.checked = alle;
+        selectAll.indeterminate = !alle && haken.some(cb => cb.checked);
+    },
+
+    updateMassEditBar(liste) {
+        this.fpListenVon(liste).forEach(l => {
+            const bar = this.fpEl(l, 'mass-edit-bar');
+            const count = this.fpEl(l, 'selected-count');
+            if (!bar || !count) return;
+            const anzahl = this.gewaehlteZeilen(l).length;
+            bar.style.display = anzahl > 0 ? 'block' : 'none';
+            if (anzahl > 0) count.textContent = `${anzahl}${App.tx('txt.ausgewaehlt', " ausgewählt")}`;
+        });
+    },
+
+    /** Auswahl aufheben - einer Liste oder ohne Angabe beider. */
+    clearCostSelection(liste) {
+        this.fpListenVon(liste).forEach(l => {
+            this.gewaehlteZeilen(l).forEach(k => {
+                this.selectedCostIds.delete(k.id);
+                this.selectedCostIds.delete(String(k.id));
+            });
+            this.fpHaken(l).forEach(cb => { cb.checked = false; });
+            const selectAll = this.fpEl(l, 'select-all');
+            if (selectAll) {
+                selectAll.checked = false;
+                selectAll.indeterminate = false;
             }
         });
-        this.updateMassEditBar();
+        this.updateMassEditBar(liste);
     },
 
-    /**
-     * "Alle auswaehlen" in der Kostenplanung nachziehen
-     *
-     * Hiess bis zum 26.10.2026 updateSelectAllCheckbox - genauso wie
-     * die Funktion fuer die Rechnungsliste weiter unten. Im
-     * Objektliteral gewinnt die spaetere Definition, diese hier war
-     * also nie erreichbar: der Haken in der Kostenplanung wurde nie
-     * nachgezogen, und die Aufrufe arbeiteten auf den Checkboxen der
-     * Rechnungsliste.
-     */
-    updateSelectAllCheckboxKosten() {
-        const selectAll = document.getElementById('fp-select-all');
-        const checkboxes = document.querySelectorAll('.cost-checkbox');
-        if (selectAll && checkboxes.length > 0) {
-            const allChecked = Array.from(checkboxes).every(cb => cb.checked);
-            const someChecked = Array.from(checkboxes).some(cb => cb.checked);
-            selectAll.checked = allChecked;
-            selectAll.indeterminate = someChecked && !allChecked;
-        }
-    },
-
-    updateMassEditBar() {
-        const bar = document.getElementById('fp-mass-edit-bar');
-        const count = document.getElementById('fp-selected-count');
-
-        if (bar && count) {
-            const selectedCount = this.selectedCostIds.size;
-            if (selectedCount > 0) {
-                bar.style.display = 'block';
-                count.textContent = `${selectedCount}${App.tx('txt.ausgewaehlt', " ausgewählt")}`;
-            } else {
-                bar.style.display = 'none';
-            }
-        }
-    },
-
-    clearCostSelection() {
-        this.selectedCostIds.clear();
-        document.querySelectorAll('.cost-checkbox').forEach(cb => cb.checked = false);
-        const selectAll = document.getElementById('fp-select-all');
-        if (selectAll) selectAll.checked = false;
-        this.updateMassEditBar();
-    },
-
-    async applyMassKostentyp() {
-        const select = document.getElementById('fp-mass-kostentyp');
-        const kostentypValue = select ? select.value : '';
-
+    async applyMassKostentyp(liste) {
+        const kostentypValue = this.fpEl(liste, 'mass-kostentyp')?.value || '';
         if (!kostentypValue) {
             alert(App.tx('txt.bitteWaehlenSieEinenKostentypAus', "Bitte wählen Sie einen Kostentyp aus."));
             return;
         }
 
-        if (this.selectedCostIds.size === 0) {
+        const zeilen = this.gewaehlteZeilen(liste);
+        if (zeilen.length === 0) {
             alert(App.tx('txt.keineEintraegeAusgewaehlt', "Keine Einträge ausgewählt."));
             return;
         }
 
-        const costTypes = DataManager.getActiveCostTypes();
-        const selectedType = costTypes.find(ct => String(ct.id) === kostentypValue);
-        // Nur fuer Meldung und Anzeige. Gespeichert wird die ID.
-        const kostentypName = selectedType ? selectedType.name : kostentypValue;
+        const typ = DataManager.getActiveCostTypes().find(ct => String(ct.id) === kostentypValue);
+        const kostentypName = typ ? typ.name : kostentypValue;
 
         try {
-            // Anzahl vor dem Löschen speichern
-            const selectedCount = this.selectedCostIds.size;
-            let updatedCount = 0;
-
-            // Für jeden ausgewählten Eintrag den Kostentyp setzen
-            for (const id of this.selectedCostIds) {
-                // String/Number Vergleich: IDs können verschiedene Typen haben
-                const cost = this.allProjectCosts.find(c => String(c.id) === String(id));
-                if (cost) {
-                    // Gespeichert wird die ID aus cost_types, nicht der
-                    // Name. Vorher wurde hier kostentypName geschrieben -
-                    // damit stand in der Datenbank ein Wert, den kein
-                    // Dropdown und kein Filter kannte. Siehe
-                    // database/migrations/20261026c_kostentyp-vereinheitlichen.sql
-                    if (cost.isDatev) {
-                        // DATEV-Buchung: der Kostentyp steht an der
-                        // Buchung, ob ein PDF daran haengt oder nicht.
-                        // Mit PDF wurde er bis zum 18.11.2026 in die
-                        // Rechnung geschrieben - von dort las ihn nur
-                        // die Anzeige, das Dropdown in der
-                        // Bewegungsliste schrieb in die Buchung.
-                        await DataManager.setKostentyp(cost.rechnungId || cost.id, kostentypValue);
-                        updatedCount++;
-                    } else if (!cost.isDatev && cost.costId) {
-                        // Manuelle Kosten
-                        await DataManager.updateCost(cost.costId, { costTypeName: kostentypValue });
-                        updatedCount++;
-                    }
-                    // Lokales Update
-                    cost.kostentyp = kostentypValue;
+            for (const zeile of zeilen) {
+                if (zeile.isDatev) {
+                    // DATEV-Buchung: gespeichert wird die ID aus cost_types
+                    // (20261026c_kostentyp-vereinheitlichen.sql), und zwar
+                    // an der Buchung - ob ein PDF daran haengt oder nicht.
+                    await DataManager.setKostentyp(zeile.rechnungId || zeile.id, kostentypValue);
+                } else if (zeile.costId) {
+                    // Geplante und manuelle Kosten: costs.category enthaelt
+                    // den Namen, wie ihn das Kostenformular schreibt. Nur
+                    // dieses Feld senden - DataManager.updateCost() erwartet
+                    // die ganze Position, die Zuweisung scheiterte deshalb
+                    // bis zum 22.12.2026 an "amount ist leer".
+                    await ApiClient.updateCost(zeile.costId, { category: kostentypName });
                 }
             }
 
-            // Auswahl zurücksetzen und neu rendern
-            this.clearCostSelection();
-            this.renderProjectCostsPage();
-
-            alert(`${App.tx('txt.kostentypWurdeEintraegenZugewiesen', "Kostentyp \"{0}\" wurde {1} Einträgen zugewiesen.", [kostentypName, updatedCount])}`);
+            this.clearCostSelection(liste);
+            alert(`${App.tx('txt.kostentypWurdeEintraegenZugewiesen', "Kostentyp \"{0}\" wurde {1} Einträgen zugewiesen.", [kostentypName, zeilen.length])}`);
+            // Kostentyp-Karte, Filter und Listen haengen daran
+            if (this.currentProjectId) await this.loadProjectDetails(this.currentProjectId);
         } catch (error) {
             console.error('Fehler beim Zuweisen des Kostentyps:', error);
             alert(App.tx('txt.fehlerBeimZuweisen', "Fehler beim Zuweisen: ") + error.message);
@@ -3823,10 +4006,11 @@ const App = {
      * geplante und manuell erfasste IST-Kosten. DATEV-Rechnungen werden
      * verschoben, nicht kopiert (Hinweis, wenn welche ausgewaehlt sind).
      */
-    kopiereAuswahlDialog: async function() {
+    kopiereAuswahlDialog: async function(liste) {
         const t = (k, r) => this.plText(k, r);
-        const ids = this.ausgewaehlteKopierbareIds();
-        const datev = this.ausgewaehlteDatevAnzahl();
+        this.projektKopieListe = liste;
+        const ids = this.ausgewaehlteKopierbareIds(liste);
+        const datev = this.ausgewaehlteDatevAnzahl(liste);
         if (ids.length === 0) {
             this.showToast('info', t('projectCopy.copySelected', 'In Projekt kopieren'),
                 datev > 0
@@ -3852,18 +4036,17 @@ const App = {
         this.showModal('projekt-kopie-modal');
     },
 
+    // Liste, aus der "In Projekt kopieren" geoeffnet wurde
+    projektKopieListe: 'budget',
+
     /** costIds der ausgewaehlten Zeilen: geplante und manuelle IST-Kosten. */
-    ausgewaehlteKopierbareIds: function() {
-        const gewaehlt = this.selectedCostIds || new Set();
-        return (this.allProjectCosts || [])
-            .filter(k => gewaehlt.has(k.id) && !k.isDatev && k.costId)
-            .map(k => String(k.costId));
+    ausgewaehlteKopierbareIds: function(liste) {
+        return this.gewaehlteZeilen(liste).filter(k => !k.isDatev && k.costId).map(k => String(k.costId));
     },
 
     /** Wie viele DATEV-Rechnungen sind ausgewaehlt? (werden nicht kopiert) */
-    ausgewaehlteDatevAnzahl: function() {
-        const gewaehlt = this.selectedCostIds || new Set();
-        return (this.allProjectCosts || []).filter(k => gewaehlt.has(k.id) && k.isDatev).length;
+    ausgewaehlteDatevAnzahl: function(liste) {
+        return this.gewaehlteZeilen(liste).filter(k => k.isDatev).length;
     },
 
     /** OK im Dialog: duplizieren oder kopieren. */
@@ -3894,9 +4077,9 @@ const App = {
                     this.showToast('error', t('projectCopy.copySelected', 'In Projekt kopieren'), t('projectCopy.chooseProject', 'Projekt wählen'));
                     return;
                 }
-                const ergebnis = await ApiClient.kopiereGeplanteKosten(this.ausgewaehlteKopierbareIds(), ziel);
+                const ergebnis = await ApiClient.kopiereGeplanteKosten(this.ausgewaehlteKopierbareIds(this.projektKopieListe), ziel);
                 this.hideModal('projekt-kopie-modal');
-                this.clearCostSelection();
+                this.clearCostSelection(this.projektKopieListe);
                 this.showToast('success', t('projectCopy.copySelected', 'In Projekt kopieren'),
                     t('projectCopy.copied', '{n} Position(en) kopiert.').replace('{n}', ergebnis.kopiert || 0));
             }
@@ -3941,6 +4124,9 @@ const App = {
      * Teilbetraege beim Verknuepfen gibt es seit dem 18.11.2026 - aber in
      * den Summen zaehlte die ganze Rechnung zum PL der Buchung.
      *
+     * pl ist der Schluessel aus plSchluessel(): PL1-PL3, "person:<Name>"
+     * oder null.
+     *
      * Jetzt: Jeder verknuepfte Teil zaehlt zum PL und zur Kostenstelle
      * der geplanten Position, nur der nicht verknuepfte Rest zum PL und
      * Kostentyp der Rechnung selbst.
@@ -3960,7 +4146,7 @@ const App = {
             const plan = geplant.get(String(link.planned_cost_id));
             if (!plan) return;
             const teil = {
-                pl: plan.plCategory || null,
+                pl: this.plSchluessel(plan),
                 kostentyp: plan.costTypeName || plan.category || '',
                 betrag: this.costLinkLinkBetrag(link)
             };
@@ -3979,10 +4165,10 @@ const App = {
         };
 
         (kostenBuchungen || []).forEach(r =>
-            verteile(r.betrag || 0, r.plCategory, r.kostentyp, teileDatev[r.id]));
+            verteile(r.betrag || 0, this.plSchluessel(r), r.kostentyp, teileDatev[r.id]));
         (manuelleKosten || [])
             .filter(k => k.type === 'ist' || k.type === 'effektiv')
-            .forEach(k => verteile(k.amount || 0, k.plCategory, k.costTypeName || k.category, teileManuell[k.id]));
+            .forEach(k => verteile(k.amount || 0, this.plSchluessel(k), k.costTypeName || k.category, teileManuell[k.id]));
         return anteile;
     },
 
@@ -4274,7 +4460,10 @@ const App = {
         projektKostenSpalten: 'fpKostenSpalten_',
         projektKarten: 'fpKartenZu_',
         projektKostenFilter: 'fpKostenFilter_',
-        projektKostenProSeite: 'fpKostenProSeite_'
+        projektKostenProSeite: 'fpKostenProSeite_',
+        projektBudgetSpalten: 'fpBudgetSpalten_',
+        projektBudgetFilter: 'fpBudgetFilter_',
+        projektBudgetProSeite: 'fpBudgetProSeite_'
     },
 
     einstellungLokalSchluessel: function(schluessel) {
@@ -4353,15 +4542,15 @@ const App = {
     },
 
     // ==========================================
-    // SPALTEN DER PROJEKT-KOSTENTABELLE (B8, 16.12.2026)
+    // SPALTEN DER BEIDEN LISTEN (B8, 16.12.2026)
     // ==========================================
     //
     // Meeting Controlling Update 16.12.2026: Bei vielen Spalten muss man
-    // seitlich scrollen. Jetzt lassen sich Spalten ausblenden (Knopf
-    // "Spalten") und in der Breite ziehen (Rand der Ueberschrift).
+    // seitlich scrollen. Spalten lassen sich ausblenden (Knopf "Spalten")
+    // und in der Breite ziehen (Rand der Ueberschrift). Budgetliste und
+    // Rechnungen haben je ihre eigene Einstellung (22.12.2026).
     //
-    // Gespeichert pro Benutzer im Browser (localStorage, Schluessel mit
-    // der Benutzer-ID) - auf einem anderen Geraet gilt der Standard.
+    // Gespeichert pro Benutzer (projektBudgetSpalten, projektKostenSpalten).
     // Spalten sind ueber data-spalte im Kopf benannt, nicht ueber ihre
     // Position: kommt eine Spalte dazu, bleiben die Einstellungen gueltig.
     // Ausgeblendet wird ueber eine CSS-Regel (nth-child), damit auch neu
@@ -4371,50 +4560,40 @@ const App = {
     // laesst sich jede Spalte mit den Pfeilen oder per Ziehen verschieben.
     // Gespeichert wird die Reihenfolge der Schluessel (einstellung.reihenfolge).
     // Umgestellt werden die Zellen im DOM: Kopf und jede Zeile, deren
-    // Zellenzahl zum Kopf passt (Blocküberschriften mit colspan bleiben).
+    // Zellenzahl zum Kopf passt (Hinweiszeilen mit colspan bleiben).
     // Ein MutationObserver auf dem tbody ordnet neu gezeichnete Zeilen
     // sofort um. Auswahl (vorne) und Aktionen (hinten) bleiben fest.
 
     FP_SPALTEN_FEST: ['auswahl', 'aktionen'],   // immer sichtbar, nicht ziehbar
-    // Ohne eigene Einstellung ausgeblendet. "Quelle" (DATEV/Manuell) sagt
-    // in der getrennten Ansicht kaum noch etwas (B5, 16.12.2026).
-    FP_SPALTEN_STANDARD_VERSTECKT: ['quelle'],
-    fpSpaltenEingerichtet: false,
-    fpSpaltenOriginal: null,       // Schluessel in der Reihenfolge aus app.html
 
-    fpSpaltenSpeicherSchluessel: function() {
-        let benutzer = 'anon';
-        try {
-            benutzer = (typeof Auth !== 'undefined' && Auth.getCurrentUserId && Auth.getCurrentUserId()) || 'anon';
-        } catch (fehler) {
-            // ohne Benutzer-ID gemeinsamer Schluessel
+    /**
+     * Einstellung einer Liste: { breiten: {schluessel: px}, versteckt:
+     * [schluessel], reihenfolge: [schluessel] }. Ohne eigene Einstellung
+     * sind die Spalten aus FP_LISTEN[liste].versteckt ausgeblendet.
+     */
+    ladeFpSpalten: function(liste) {
+        const daten = this.einstellung(this.FP_LISTEN[liste].spalten);
+        if (daten === undefined || daten === null || typeof daten !== 'object') {
+            return { breiten: {}, versteckt: [...this.FP_LISTEN[liste].versteckt], reihenfolge: [] };
         }
-        return 'fpKostenSpalten_' + benutzer;
+        return {
+            breiten: (typeof daten.breiten === 'object' && daten.breiten) || {},
+            versteckt: Array.isArray(daten.versteckt) ? daten.versteckt : [],
+            reihenfolge: Array.isArray(daten.reihenfolge) ? daten.reihenfolge : []
+        };
     },
 
-    /** Gespeicherte Einstellung: { breiten: {schluessel: px}, versteckt: [schluessel] } */
-    ladeFpSpalten: function() {
-        try {
-            const daten = this.einstellung('projektKostenSpalten');
-            if (daten === undefined || daten === null || typeof daten !== 'object') {
-                return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
-            }
-            return {
-                breiten: (daten && typeof daten.breiten === 'object' && daten.breiten) || {},
-                versteckt: Array.isArray(daten && daten.versteckt) ? daten.versteckt : [],
-                reihenfolge: Array.isArray(daten && daten.reihenfolge) ? daten.reihenfolge : []
-            };
-        } catch (fehler) {
-            return { breiten: {}, versteckt: [...this.FP_SPALTEN_STANDARD_VERSTECKT], reihenfolge: [] };
-        }
+    speichereFpSpalten: function(liste, einstellung) {
+        this.setzeEinstellung(this.FP_LISTEN[liste].spalten, einstellung);
     },
 
-    speichereFpSpalten: function(einstellung) {
-        this.setzeEinstellung('projektKostenSpalten', einstellung);
+    /** CSS-Auswahl der Tabelle einer Liste. */
+    fpTabelle: function(liste) {
+        return `#${this.FP_LISTEN[liste].praefix}costs-tabelle`;
     },
 
-    fpSpaltenKoepfe: function() {
-        return [...document.querySelectorAll('#fp-costs-tabelle thead th')];
+    fpSpaltenKoepfe: function(liste) {
+        return [...document.querySelectorAll(`${this.fpTabelle(liste)} thead th`)];
     },
 
     /** Text einer Ueberschrift ohne Sortierpfeil. */
@@ -4425,26 +4604,28 @@ const App = {
         return eigen || th.textContent.trim();
     },
 
-    /** Griffe einmal anlegen, dann Einstellung anwenden. */
+    /** Griffe beider Listen einmal anlegen, dann die Einstellungen anwenden. */
     richteFpSpaltenEin: function() {
-        if (!this.fpSpaltenEingerichtet) {
-            // Urspruengliche Reihenfolge merken, bevor etwas umgestellt wird
-            this.fpSpaltenOriginal = this.fpSpaltenKoepfe().map(th => th.dataset.spalte || '');
-            this.beobachteFpSpaltenZeilen();
-            this.fpSpaltenKoepfe().forEach(th => {
-                // Breite aus app.html merken, fuer "Standard wiederherstellen"
-                th.dataset.standardBreite = th.style.width || '';
-                const schluessel = th.dataset.spalte;
-                if (!schluessel || this.FP_SPALTEN_FEST.includes(schluessel)) return;
-                this.spalteZiehbarMachen(th, (breite) => {
-                    const einstellung = this.ladeFpSpalten();
-                    einstellung.breiten[schluessel] = breite;
-                    this.speichereFpSpalten(einstellung);
+        this.FP_LISTEN_NAMEN.forEach(liste => {
+            const zustand = this.fpZustand[liste];
+            if (!zustand.spaltenOriginal) {
+                // Urspruengliche Reihenfolge merken, bevor etwas umgestellt wird
+                zustand.spaltenOriginal = this.fpSpaltenKoepfe(liste).map(th => th.dataset.spalte || '');
+                this.beobachteFpSpaltenZeilen(liste);
+                this.fpSpaltenKoepfe(liste).forEach(th => {
+                    // Breite aus app.html merken, fuer "Standard wiederherstellen"
+                    th.dataset.standardBreite = th.style.width || '';
+                    const schluessel = th.dataset.spalte;
+                    if (!schluessel || this.FP_SPALTEN_FEST.includes(schluessel)) return;
+                    this.spalteZiehbarMachen(th, (breite) => {
+                        const einstellung = this.ladeFpSpalten(liste);
+                        einstellung.breiten[schluessel] = breite;
+                        this.speichereFpSpalten(liste, einstellung);
+                    });
                 });
-            });
-            this.fpSpaltenEingerichtet = true;
-        }
-        this.wendeFpSpaltenAn();
+            }
+            this.wendeFpSpaltenAn(liste);
+        });
     },
 
     /**
@@ -4452,8 +4633,8 @@ const App = {
      * uebrigen wie gespeichert. Unbekannte Schluessel fallen weg, neue
      * Spalten (noch nicht gespeichert) kommen an ihrer Stelle aus app.html dazu.
      */
-    fpSpaltenZielReihenfolge: function(einstellung) {
-        const original = this.fpSpaltenOriginal || [];
+    fpSpaltenZielReihenfolge: function(liste, einstellung) {
+        const original = this.fpZustand[liste].spaltenOriginal || [];
         const beweglich = original.filter(s => s && !this.FP_SPALTEN_FEST.includes(s));
         const gespeichert = (einstellung.reihenfolge || []).filter(s => beweglich.includes(s));
         const fehlend = beweglich.filter(s => !gespeichert.includes(s));
@@ -4468,16 +4649,15 @@ const App = {
         return original.map(s => (s && !this.FP_SPALTEN_FEST.includes(s)) ? geordnet[i++] : s);
     },
 
-    /** Beweglichen Spalten in der aktuellen Reihenfolge (fuer die Liste). */
-    fpSpaltenBeweglich: function(einstellung) {
-        return this.fpSpaltenZielReihenfolge(einstellung).filter(s => s && !this.FP_SPALTEN_FEST.includes(s));
+    /** Bewegliche Spalten in der aktuellen Reihenfolge (fuer die Liste). */
+    fpSpaltenBeweglich: function(liste, einstellung) {
+        return this.fpSpaltenZielReihenfolge(liste, einstellung).filter(s => s && !this.FP_SPALTEN_FEST.includes(s));
     },
 
     /** Zellen einer Zeile in die Ziel-Reihenfolge bringen (Kopf oder Daten). */
-    ordneFpSpaltenZeile: function(tr, ziel) {
-        const original = this.fpSpaltenOriginal || [];
+    ordneFpSpaltenZeile: function(tr, original, ziel) {
         const zellen = [...tr.children];
-        if (zellen.length !== original.length) return;   // Blockzeile mit colspan
+        if (zellen.length !== original.length) return;   // Hinweiszeile mit colspan
         if (zellen.some(z => z.colSpan > 1)) return;
         const markiert = zellen.filter(z => z.dataset.sp).length;
         if (markiert === 0) {
@@ -4494,11 +4674,12 @@ const App = {
         ziel.forEach(s => tr.appendChild(nachSchluessel[s]));
     },
 
-    /** Kopf und alle Zeilen der Kostentabelle umstellen. */
-    ordneFpSpalten: function(einstellung) {
-        if (!this.fpSpaltenOriginal) return;
-        const ziel = this.fpSpaltenZielReihenfolge(einstellung || this.ladeFpSpalten());
-        document.querySelectorAll('#fp-costs-tabelle tr').forEach(tr => this.ordneFpSpaltenZeile(tr, ziel));
+    /** Kopf und alle Zeilen einer Liste umstellen. */
+    ordneFpSpalten: function(liste, einstellung) {
+        const original = this.fpZustand[liste].spaltenOriginal;
+        if (!original) return;
+        const ziel = this.fpSpaltenZielReihenfolge(liste, einstellung || this.ladeFpSpalten(liste));
+        document.querySelectorAll(`${this.fpTabelle(liste)} tr`).forEach(tr => this.ordneFpSpaltenZeile(tr, original, ziel));
     },
 
     /**
@@ -4506,10 +4687,10 @@ const App = {
      * wieder Aenderungen aus - beim zweiten Durchlauf steht dann alles
      * richtig und es wird nichts mehr bewegt.
      */
-    beobachteFpSpaltenZeilen: function() {
+    beobachteFpSpaltenZeilen: function(liste) {
         // nur beobachten, nicht zeichnen - gezeichnet wird weiter nur in
-        // displayProjectCosts/renderProjectCostsPage (kostentyp-filter.test.js)
-        const tbody = document.querySelector('#fp-costs-tabelle tbody');
+        // zeichneFpListe (kostentyp-filter.test.js)
+        const tbody = document.querySelector(`${this.fpTabelle(liste)} tbody`);
         if (!tbody || typeof MutationObserver === 'undefined') return;
         let geplant = false;
         new MutationObserver(() => {
@@ -4517,25 +4698,25 @@ const App = {
             geplant = true;
             Promise.resolve().then(() => {
                 geplant = false;
-                this.ordneFpSpalten();
+                this.ordneFpSpalten(liste);
             });
         }).observe(tbody, { childList: true, subtree: true });
     },
 
     /** Breiten setzen und ausgeblendete Spalten per CSS-Regel verbergen. */
-    wendeFpSpaltenAn: function() {
-        const einstellung = this.ladeFpSpalten();
+    wendeFpSpaltenAn: function(liste) {
+        const einstellung = this.ladeFpSpalten(liste);
         const regeln = [];
 
         // zuerst umstellen - nth-child unten zaehlt nach der neuen Reihenfolge
-        this.ordneFpSpalten(einstellung);
+        this.ordneFpSpalten(liste, einstellung);
 
-        this.fpSpaltenKoepfe().forEach((th, i) => {
+        this.fpSpaltenKoepfe(liste).forEach((th, i) => {
             const schluessel = th.dataset.spalte;
             if (!schluessel) return;
 
             if (einstellung.versteckt.includes(schluessel) && !this.FP_SPALTEN_FEST.includes(schluessel)) {
-                regeln.push(`#fp-costs-tabelle tr > :nth-child(${i + 1}) { display: none; }`);
+                regeln.push(`${this.fpTabelle(liste)} tr > :nth-child(${i + 1}) { display: none; }`);
             }
 
             const breite = einstellung.breiten[schluessel];
@@ -4544,47 +4725,49 @@ const App = {
             th.style.minWidth = breite ? breite + 'px' : '';
         });
 
-        let stil = document.getElementById('fp-spalten-stil');
+        const stilId = `${this.FP_LISTEN[liste].praefix}spalten-stil`;
+        let stil = document.getElementById(stilId);
         if (!stil) {
             stil = document.createElement('style');
-            stil.id = 'fp-spalten-stil';
+            stil.id = stilId;
             document.head.appendChild(stil);
         }
         stil.textContent = regeln.join('\n');
     },
 
     /** Auswahlliste "Spalten" oeffnen/schliessen. */
-    schalteFpSpaltenAuswahl: function(e) {
+    schalteFpSpaltenAuswahl: function(liste, e) {
         if (e) e.stopPropagation();
-        const liste = document.getElementById('fp-spalten-auswahl');
-        if (!liste) return;
-        if (!liste.hidden) {
-            this.schliesseFpSpaltenAuswahl();
-            return;
-        }
+        const auswahl = this.fpEl(liste, 'spalten-auswahl');
+        if (!auswahl) return;
+        const warOffen = !auswahl.hidden;
+        // Auch die der anderen Liste schliessen - es ist immer nur eine offen
+        this.FP_LISTEN_NAMEN.forEach(l => this.schliesseFpSpaltenAuswahl(l));
+        if (warOffen) return;
 
-        this.zeichneFpSpaltenListe();
-        liste.hidden = false;
-        document.getElementById('fp-spalten-knopf')?.setAttribute('aria-expanded', 'true');
+        this.zeichneFpSpaltenListe(liste);
+        auswahl.hidden = false;
+        this.fpEl(liste, 'spalten-knopf')?.setAttribute('aria-expanded', 'true');
 
         // Klick ausserhalb schliesst die Liste
-        this.fpSpaltenAussenKlick = (ev) => {
+        const aussenKlick = (ev) => {
             // Pfeile zeichnen die Liste neu - der geklickte Knopf ist dann
             // nicht mehr im Dokument und zaehlt nicht als Klick ausserhalb
             if (!ev.target.isConnected) return;
-            if (!ev.target.closest('.fp-spalten-wahl')) this.schliesseFpSpaltenAuswahl();
+            if (!ev.target.closest('.fp-spalten-wahl')) this.schliesseFpSpaltenAuswahl(liste);
         };
-        setTimeout(() => document.addEventListener('click', this.fpSpaltenAussenKlick), 0);
+        this.fpZustand[liste].spaltenAussenKlick = aussenKlick;
+        setTimeout(() => document.addEventListener('click', aussenKlick), 0);
     },
 
     /** Inhalt der Liste "Spalten": Haekchen, Pfeile, Ziehgriff. */
-    zeichneFpSpaltenListe: function() {
-        const liste = document.getElementById('fp-spalten-auswahl');
-        if (!liste) return;
-        const einstellung = this.ladeFpSpalten();
+    zeichneFpSpaltenListe: function(liste) {
+        const auswahl = this.fpEl(liste, 'spalten-auswahl');
+        if (!auswahl) return;
+        const einstellung = this.ladeFpSpalten(liste);
         const koepfe = {};
-        this.fpSpaltenKoepfe().forEach(th => { if (th.dataset.spalte) koepfe[th.dataset.spalte] = th; });
-        const reihe = this.fpSpaltenBeweglich(einstellung).filter(s => koepfe[s]);
+        this.fpSpaltenKoepfe(liste).forEach(th => { if (th.dataset.spalte) koepfe[th.dataset.spalte] = th; });
+        const reihe = this.fpSpaltenBeweglich(liste, einstellung).filter(s => koepfe[s]);
         const hoch = escapeAttr(this.plText('projectDetails.columnUp', 'Nach vorne'));
         const runter = escapeAttr(this.plText('projectDetails.columnDown', 'Nach hinten'));
         const ziehen = escapeAttr(this.plText('projectDetails.columnDrag', 'Ziehen zum Verschieben'));
@@ -4596,42 +4779,42 @@ const App = {
             const s = escapeAttr(schluessel);
             return `<div class="fp-spalten-zeile" draggable="true" data-spalte="${s}"
                     ondragstart="App.fpSpalteZiehStart(event, '${s}')" ondragover="App.fpSpalteZiehUeber(event)"
-                    ondragleave="this.classList.remove('ziel')" ondrop="App.fpSpalteAblegen(event, '${s}')" ondragend="App.fpSpalteZiehEnde()">
+                    ondragleave="this.classList.remove('ziel')" ondrop="App.fpSpalteAblegen(event, '${liste}', '${s}')" ondragend="App.fpSpalteZiehEnde()">
                 <span class="fp-spalten-griff" title="${ziehen}">${griff}</span>
                 <label><input type="checkbox" ${sichtbar ? 'checked' : ''}
-                    onchange="App.setzeFpSpalteSichtbar('${s}', this.checked)">
+                    onchange="App.setzeFpSpalteSichtbar('${liste}', '${s}', this.checked)">
                     ${escapeHtml(this.fpSpaltenText(koepfe[schluessel]))}</label>
                 <button type="button" class="fp-spalten-pfeil" title="${hoch}" aria-label="${hoch}" ${i === 0 ? 'disabled' : ''}
-                    onclick="App.verschiebeFpSpalte('${s}', -1)">${pfeil('M18 15l-6-6-6 6')}</button>
+                    onclick="App.verschiebeFpSpalte('${liste}', '${s}', -1)">${pfeil('M18 15l-6-6-6 6')}</button>
                 <button type="button" class="fp-spalten-pfeil" title="${runter}" aria-label="${runter}" ${i === reihe.length - 1 ? 'disabled' : ''}
-                    onclick="App.verschiebeFpSpalte('${s}', 1)">${pfeil('M6 9l6 6 6-6')}</button>
+                    onclick="App.verschiebeFpSpalte('${liste}', '${s}', 1)">${pfeil('M6 9l6 6 6-6')}</button>
             </div>`;
         });
 
-        liste.innerHTML = zeilen.join('') + `
+        auswahl.innerHTML = zeilen.join('') + `
             <div class="fp-spalten-hinweis">${escapeHtml(this.plText('projectDetails.columnWidthHint', 'Breite: den rechten Rand einer Überschrift ziehen'))}</div>
             <div class="fp-spalten-fuss">
-                <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck()">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
+                <button type="button" class="btn btn-outline btn-sm" onclick="App.setzeFpSpaltenZurueck('${liste}')">${escapeHtml(this.plText('projectDetails.columnsReset', 'Standard wiederherstellen'))}</button>
             </div>`;
     },
 
     /** Reihenfolge der beweglichen Spalten speichern und anwenden. */
-    speichereFpSpaltenReihenfolge: function(reihe) {
-        const einstellung = this.ladeFpSpalten();
+    speichereFpSpaltenReihenfolge: function(liste, reihe) {
+        const einstellung = this.ladeFpSpalten(liste);
         einstellung.reihenfolge = reihe;
-        this.speichereFpSpalten(einstellung);
-        this.wendeFpSpaltenAn();
-        this.zeichneFpSpaltenListe();
+        this.speichereFpSpalten(liste, einstellung);
+        this.wendeFpSpaltenAn(liste);
+        this.zeichneFpSpaltenListe(liste);
     },
 
     /** Spalte um eine Stelle nach vorne (-1) oder hinten (+1). */
-    verschiebeFpSpalte: function(schluessel, richtung) {
-        const reihe = this.fpSpaltenBeweglich(this.ladeFpSpalten());
+    verschiebeFpSpalte: function(liste, schluessel, richtung) {
+        const reihe = this.fpSpaltenBeweglich(liste, this.ladeFpSpalten(liste));
         const von = reihe.indexOf(schluessel);
         const nach = von + richtung;
         if (von < 0 || nach < 0 || nach >= reihe.length) return;
         [reihe[von], reihe[nach]] = [reihe[nach], reihe[von]];
-        this.speichereFpSpaltenReihenfolge(reihe);
+        this.speichereFpSpaltenReihenfolge(liste, reihe);
     },
 
     fpSpalteZiehStart: function(e, schluessel) {
@@ -4651,19 +4834,19 @@ const App = {
     },
 
     /** Gezogene Spalte an die Stelle der Zielzeile setzen. */
-    fpSpalteAblegen: function(e, ziel) {
+    fpSpalteAblegen: function(e, liste, ziel) {
         e.preventDefault();
         e.stopPropagation();
         const gezogen = this.fpSpalteGezogen;
         this.fpSpalteGezogen = null;
-        if (!gezogen || gezogen === ziel) { this.zeichneFpSpaltenListe(); return; }
-        const reihe = this.fpSpaltenBeweglich(this.ladeFpSpalten());
+        if (!gezogen || gezogen === ziel) { this.zeichneFpSpaltenListe(liste); return; }
+        const reihe = this.fpSpaltenBeweglich(liste, this.ladeFpSpalten(liste));
         const von = reihe.indexOf(gezogen);
         const nach = reihe.indexOf(ziel);
         if (von < 0 || nach < 0) return;
         reihe.splice(von, 1);
         reihe.splice(nach, 0, gezogen);
-        this.speichereFpSpaltenReihenfolge(reihe);
+        this.speichereFpSpaltenReihenfolge(liste, reihe);
     },
 
     fpSpalteZiehEnde: function() {
@@ -4671,29 +4854,30 @@ const App = {
         document.querySelectorAll('.fp-spalten-zeile').forEach(z => z.classList.remove('gezogen', 'ziel'));
     },
 
-    schliesseFpSpaltenAuswahl: function() {
-        const liste = document.getElementById('fp-spalten-auswahl');
-        if (liste) liste.hidden = true;
-        document.getElementById('fp-spalten-knopf')?.setAttribute('aria-expanded', 'false');
-        if (this.fpSpaltenAussenKlick) {
-            document.removeEventListener('click', this.fpSpaltenAussenKlick);
-            this.fpSpaltenAussenKlick = null;
+    schliesseFpSpaltenAuswahl: function(liste) {
+        const auswahl = this.fpEl(liste, 'spalten-auswahl');
+        if (auswahl) auswahl.hidden = true;
+        this.fpEl(liste, 'spalten-knopf')?.setAttribute('aria-expanded', 'false');
+        const zustand = this.fpZustand[liste];
+        if (zustand.spaltenAussenKlick) {
+            document.removeEventListener('click', zustand.spaltenAussenKlick);
+            zustand.spaltenAussenKlick = null;
         }
     },
 
-    setzeFpSpalteSichtbar: function(schluessel, sichtbar) {
-        const einstellung = this.ladeFpSpalten();
+    setzeFpSpalteSichtbar: function(liste, schluessel, sichtbar) {
+        const einstellung = this.ladeFpSpalten(liste);
         const rest = einstellung.versteckt.filter(s => s !== schluessel);
         einstellung.versteckt = sichtbar ? rest : [...rest, schluessel];
-        this.speichereFpSpalten(einstellung);
-        this.wendeFpSpaltenAn();
+        this.speichereFpSpalten(liste, einstellung);
+        this.wendeFpSpaltenAn(liste);
     },
 
-    setzeFpSpaltenZurueck: function() {
-        // Eigene Einstellung entfernen -> Standard (FP_SPALTEN_STANDARD_VERSTECKT)
-        this.setzeEinstellung('projektKostenSpalten', null);
-        this.wendeFpSpaltenAn();
-        this.schliesseFpSpaltenAuswahl();
+    setzeFpSpaltenZurueck: function(liste) {
+        // Eigene Einstellung entfernen -> Standard (FP_LISTEN[liste].versteckt)
+        this.setzeEinstellung(this.FP_LISTEN[liste].spalten, null);
+        this.wendeFpSpaltenAn(liste);
+        this.schliesseFpSpaltenAuswahl(liste);
     },
 
     // ==========================================
@@ -4786,6 +4970,11 @@ const App = {
         this.wendeFpKartenAn();
     },
 
+    /** Eine Karte aufklappen, falls sie zu ist (z. B. vor dem Sprung zu einer Zeile). */
+    klappeFpKarteAuf: function(name) {
+        if (this.ladeFpKartenZu().includes(name)) this.schalteFpKarte(name);
+    },
+
     /** Sind alle zu: alle auf. Sonst: alle zu. */
     schalteAlleFpKarten: function() {
         const namen = this.fpKarten().map(k => k.dataset.karte);
@@ -4796,7 +4985,7 @@ const App = {
     },
 
     // ==========================================
-    // WEITERE FILTER DER KOSTENTABELLE (16.12.2026)
+    // WEITERE FILTER DER BEIDEN LISTEN (16.12.2026)
     // ==========================================
     //
     // Wunsch Sophie: jedes Feld filtern koennen - erst das Feld waehlen,
@@ -4805,48 +4994,50 @@ const App = {
     // Die Kombination laesst sich unter einem Namen speichern und spaeter
     // wieder laden.
     //
-    // Gefiltert wird auf den fertig aufbereiteten Zeilen
-    // (allProjectCosts in displayProjectCosts), damit DATEV-Buchungen,
-    // manuelle und geplante Kosten gleich behandelt werden - nach den
-    // bestehenden Filtern oben (Suche, Kategorie, Lieferant, PL, ...).
+    // Seit 22.12.2026 hat jede Liste (Budgetliste, Rechnungen) ihre eigene
+    // Leiste mit den Feldern, die es dort gibt.
     //
-    // Aktive Bedingungen: this.fpFilterBedingungen = [{feld, op, wert}]
-    // Gespeicherte Filter: Einstellung "projektKostenFilter"
-    //   = [{name, bedingungen: [...]}] - pro Benutzer (Server und Browser).
-    // Gespeicherte Filter stehen als Knoepfe in der Leiste; ein Klick
-    // wendet sie an, das x loescht sie.
+    // Gefiltert wird auf den fertig aufbereiteten Zeilen
+    // (displayProjectCosts), nach den Filtern oben (Suche, Kategorie, ...).
+    //
+    // Aktive Bedingungen: fpZustand[liste].bedingungen = [{feld, op, wert}]
+    // Gespeicherte Filter: Einstellung "projektBudgetFilter" bzw.
+    //   "projektKostenFilter" = [{name, bedingungen: [...]}] - pro
+    //   Benutzer (Server und Browser). Sie stehen als Knoepfe in der
+    //   Leiste; ein Klick wendet sie an, das x loescht sie.
 
-    fpFilterBedingungen: [],
-    fpFilterAlleZeilen: [],
-    fpFilterGewaehlt: '',
-
-    /** Felder: Schluessel, Art und wie der Wert aus einer Zeile kommt. */
-    fpFilterFelder: function() {
+    /**
+     * Felder: Schluessel, Art und wie der Wert aus einer Zeile kommt.
+     * nur: gibt es das Feld nur in einer der beiden Listen?
+     * @param {string} [liste] ohne Angabe alle Felder
+     */
+    fpFilterFelder: function(liste) {
         const leer = (w) => (w === '-' || w === null || w === undefined) ? '' : String(w);
         const tag = (w) => (w ? String(w).slice(0, 10) : '');
-        return [
+        const felder = [
             { feld: 'datum', art: 'datum', wert: k => tag(k.datum) },
-            { feld: 'typ', art: 'auswahl', wert: k => (k.typ === 'Geplant' ? 'geplant' : 'ist') },
-            { feld: 'pl', art: 'auswahl', wert: k => (this.PL_SCHLUESSEL.includes(k.plCategory) ? k.plCategory : '') },
-            { feld: 'quelle', art: 'auswahl', wert: k => (k.isDatev ? 'DATEV' : leer(k.quelle)) },
+            { feld: 'pl', art: 'auswahl', wert: k => this.plSchluessel(k) || '' },
+            { feld: 'quelle', art: 'auswahl', nur: 'rechnungen', wert: k => (k.isDatev ? 'DATEV' : leer(k.quelle)) },
             { feld: 'lieferant', art: 'text', wert: k => leer(k.lieferant) || leer(k.lieferantAusVerknuepfung) },
             { feld: 'beschreibung', art: 'text', wert: k => leer(k.beschreibung) },
             { feld: 'kostentyp', art: 'auswahl', wert: k => leer(k.kostentyp) },
             { feld: 'notiz', art: 'text', wert: k => leer(k.notiz || k.notizen) },
-            { feld: 'betrag', art: 'zahl', wert: k => Number(k.betrag) || 0 },
-            { feld: 'kontrolle', art: 'auswahl', wert: k => (k.isDatev
-                ? ((!k.workflowStatus || k.workflowStatus === 'uploaded') ? 'neu' : k.workflowStatus) : '') },
+            { feld: 'geplant', art: 'zahl', nur: 'budget', wert: k => Number(k.betrag) || 0 },
+            { feld: 'ist', art: 'zahl', nur: 'budget', wert: k => Number(k.verknuepftBetrag) || 0 },
+            { feld: 'betrag', art: 'zahl', nur: 'rechnungen', wert: k => Number(k.betrag) || 0 },
+            { feld: 'kontrolle', art: 'auswahl', nur: 'rechnungen', wert: k => (k.isDatev ? this.kontrollStand(k) : '') },
             { feld: 'verknuepft', art: 'auswahl', wert: k => (k.verknuepft ? 'ja' : 'nein') },
             { feld: 'bearbeiter', art: 'auswahl', wert: k => {
                 const id = k.updated_by || k.created_by;
                 return id && typeof resolveUserName === 'function' ? leer(resolveUserName(id)) : '';
             } },
-            { feld: 'dokumentNr', art: 'text', wert: k => leer(k.dokumentNr) },
-            { feld: 'zahlungsart', art: 'auswahl', wert: k => (k.zahlungsart ? leer(this.zahlungsartText(k.zahlungsart)) : '') },
-            { feld: 'bezahltAm', art: 'datum', wert: k => tag(k.bezahltAm) },
-            { feld: 'kontrolliertAm', art: 'datum', wert: k => tag(k.kontrolliertAm) },
+            { feld: 'dokumentNr', art: 'text', nur: 'rechnungen', wert: k => leer(k.dokumentNr) },
+            { feld: 'zahlungsart', art: 'auswahl', nur: 'rechnungen', wert: k => (k.zahlungsart ? leer(this.zahlungsartText(k.zahlungsart)) : '') },
+            { feld: 'bezahltAm', art: 'datum', nur: 'rechnungen', wert: k => tag(k.bezahltAm) },
+            { feld: 'kontrolliertAm', art: 'datum', nur: 'rechnungen', wert: k => tag(k.kontrolliertAm) },
             { feld: 'erfasstAm', art: 'datum', wert: k => tag(k.created_at) }
         ];
+        return liste ? felder.filter(f => !f.nur || f.nur === liste) : felder;
     },
 
     FP_FILTER_OPS: {
@@ -4862,8 +5053,9 @@ const App = {
 
     fpFilterFeldText: function(feld) {
         const standard = {
-            datum: 'Datum', typ: 'Art (Geplant/IST)', pl: 'PL', quelle: 'Quelle', lieferant: 'Lieferant',
+            datum: 'Datum', pl: 'PL / Person', quelle: 'Quelle', lieferant: 'Lieferant',
             beschreibung: 'Beschreibung', kostentyp: 'Kostentyp', notiz: 'Notiz', betrag: 'Betrag',
+            geplant: 'Geplant', ist: 'IST',
             kontrolle: 'Kontrolle', verknuepft: 'Verknüpft', bearbeiter: 'Bearbeiter', dokumentNr: 'Dokument-Nr.',
             zahlungsart: 'Zahlungsart', bezahltAm: 'Bezahlt am', kontrolliertAm: 'Kontrolliert am', erfasstAm: 'Erfasst am'
         };
@@ -4886,14 +5078,14 @@ const App = {
     fpFilterWertText: function(feld, wert) {
         if (wert === '' || wert === null || wert === undefined) return this.plText('fpFilter.empty', '(leer)');
         const def = this.fpFilterFeld(feld);
-        if (feld === 'typ') return wert === 'geplant' ? App.tx('txt.geplant', 'Geplant') : 'IST';
+        if (feld === 'pl') return this.personAusSchluessel(wert) || String(wert);
         if (feld === 'kontrolle') {
             return { neu: App.tx('txt.neu', 'Neu'), kontrolliert: App.tx('txt.kontrolliert', 'Kontrolliert'),
                 bezahlt: App.tx('txt.bezahlt', 'Bezahlt') }[wert] || wert;
         }
         if (feld === 'verknuepft') return wert === 'ja' ? this.plText('fpFilter.yes', 'Ja') : this.plText('fpFilter.no', 'Nein');
         if (def && def.art === 'datum') return this.formatDate ? this.formatDate(wert) : wert;
-        if (def && def.art === 'zahl') return this.formatCurrency(Number(wert));
+        if (def && def.art === 'zahl') return this.formatCurrency(this.fpFilterZahl(wert));
         return String(wert);
     },
 
@@ -4905,12 +5097,12 @@ const App = {
         return Number.isFinite(zahl) ? zahl : NaN;
     },
 
-    /** Erfuellt eine Zeile alle aktiven Bedingungen? */
-    erfuelltFpFilter: function(k) {
-        const bedingungen = this.fpFilterBedingungen || [];
+    /** Erfuellt eine Zeile alle aktiven Bedingungen ihrer Liste? */
+    erfuelltFpFilter: function(liste, k) {
+        const bedingungen = this.fpZustand[liste].bedingungen;
         if (!bedingungen.length) return true;
         const felder = {};
-        this.fpFilterFelder().forEach(f => { felder[f.feld] = f; });
+        this.fpFilterFelder(liste).forEach(f => { felder[f.feld] = f; });
         return bedingungen.every(b => {
             const def = felder[b.feld];
             if (!def) return true;   // Feld gibt es nicht mehr - ignorieren
@@ -4936,65 +5128,95 @@ const App = {
         });
     },
 
-    /** Werte eines Felds in den aktuellen Zeilen (fuer Auswahl und Vorschlaege). */
-    fpFilterWerte: function(feld) {
+    /** Werte eines Felds in den Zeilen der Liste (fuer Auswahl und Vorschlaege). */
+    fpFilterWerte: function(liste, feld) {
         const def = this.fpFilterFeld(feld);
         if (!def) return [];
         const werte = new Set();
-        (this.fpFilterAlleZeilen || []).forEach(k => {
+        this.fpZustand[liste].alleZeilen.forEach(k => {
             const v = def.wert(k);
             if (v !== '' && v !== null && v !== undefined) werte.add(String(v));
         });
         return [...werte].sort((a, b) => a.localeCompare(b, 'de', { numeric: true }));
     },
 
-    ladeGespeicherteFpFilter: function() {
-        const daten = this.einstellung('projektKostenFilter');
+    ladeGespeicherteFpFilter: function(liste) {
+        const daten = this.einstellung(this.FP_LISTEN[liste].filter);
         return Array.isArray(daten) ? daten.filter(f => f && f.name && Array.isArray(f.bedingungen)) : [];
     },
 
-    speichereGespeicherteFpFilter: function(liste) {
-        this.setzeEinstellung('projektKostenFilter', liste);
+    speichereGespeicherteFpFilter: function(liste, filter) {
+        this.setzeEinstellung(this.FP_LISTEN[liste].filter, filter);
         return true;
     },
 
-    /** Leiste "Weitere Filter" zeichnen. */
-    zeichneFpFilterBau: function() {
-        const box = document.getElementById('fp-filter-bau');
-        if (!box) return;
+    /**
+     * Filter, die vor dem 22.12.2026 fuer die gemeinsame Tabelle
+     * gespeichert wurden, einmal auf die beiden Listen verteilen: mit
+     * "Art ist Geplant" gehoeren sie zur Budgetliste, sonst zu den
+     * Rechnungen. Die Bedingung "Art" faellt weg - danach ist nichts mehr
+     * zu verteilen.
+     */
+    verteileAlteFpFilter: function() {
+        const alle = this.ladeGespeicherteFpFilter('rechnungen');
+        if (!alle.some(f => f.bedingungen.some(b => b.feld === 'typ'))) return;
+
+        const fuerBudget = (f) => f.bedingungen.some(b => b.feld === 'typ' && (b.op === 'gleich') === (b.wert === 'geplant'));
+        const ohneArt = (f) => ({ ...f, bedingungen: f.bedingungen.filter(b => b.feld !== 'typ') });
+        const mitInhalt = (f) => f.bedingungen.length > 0;
+
+        const budget = alle.filter(fuerBudget).map(ohneArt).filter(mitInhalt).map(f => ({
+            ...f, bedingungen: f.bedingungen.map(b => (b.feld === 'betrag' ? { ...b, feld: 'geplant' } : b))
+        }));
+        if (budget.length) {
+            this.speichereGespeicherteFpFilter('budget', [...this.ladeGespeicherteFpFilter('budget'), ...budget]);
+        }
+        this.speichereGespeicherteFpFilter('rechnungen', alle.filter(f => !fuerBudget(f)).map(ohneArt).filter(mitInhalt));
+    },
+
+    /** Leiste "Weitere Filter" zeichnen - einer Liste oder ohne Angabe beider. */
+    zeichneFpFilterBau: function(liste) {
+        this.fpListenVon(liste).forEach(l => {
+            const box = this.fpEl(l, 'filter-bau');
+            if (box) box.innerHTML = this.fpFilterBauHtml(l);
+        });
+    },
+
+    fpFilterBauHtml: function(liste) {
+        const zustand = this.fpZustand[liste];
+        const id = `${this.FP_LISTEN[liste].praefix}fb-`;
         const t = (k, d) => escapeHtml(this.plText(k, d));
-        const felder = this.fpFilterFelder()
+        const felder = this.fpFilterFelder(liste)
             .map(f => ({ feld: f.feld, text: this.fpFilterFeldText(f.feld) }))
             .sort((a, b) => a.text.localeCompare(b.text, 'de'));
-        const gespeichert = this.ladeGespeicherteFpFilter();
+        const gespeichert = this.ladeGespeicherteFpFilter(liste);
         const kreuz = '<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>';
-        const aktiv = this.fpFilterBedingungen || [];
 
-        const chips = aktiv.map((b, i) => {
+        const chips = zustand.bedingungen.map((b, i) => {
             const ohneWert = b.op === 'leer' || b.op === 'nicht_leer';
             const text = `${this.fpFilterFeldText(b.feld)} ${this.fpFilterOpText(b.op)}${ohneWert ? '' : ' ' + this.fpFilterWertText(b.feld, b.wert)}`;
             const weg = escapeAttr(this.plText('fpFilter.remove', 'Filter entfernen'));
-            return `<span class="fp-fb-chip">${escapeHtml(text)}<button type="button" title="${weg}" aria-label="${weg}" onclick="App.entferneFpFilter(${i})">${kreuz}</button></span>`;
+            return `<span class="fp-fb-chip">${escapeHtml(text)}<button type="button" title="${weg}" aria-label="${weg}" onclick="App.entferneFpFilter('${liste}', ${i})">${kreuz}</button></span>`;
         }).join('');
 
         const anwenden = escapeAttr(this.plText('fpFilter.applySaved', 'Filter anwenden'));
         const loeschen = escapeAttr(this.plText('fpFilter.deleteSaved', 'Gespeicherten Filter löschen'));
         const gespeichertKnoepfe = gespeichert.map((f, i) => `
-            <span class="fp-fb-gespeichert${f.name === this.fpFilterGewaehlt ? ' aktiv' : ''}">
-                <button type="button" class="fp-fb-gespeichert-name" title="${anwenden}" onclick="App.ladeGespeichertenFpFilterNr(${i})">${escapeHtml(f.name)}</button>
-                <button type="button" class="fp-fb-gespeichert-weg" title="${loeschen}" aria-label="${loeschen}" onclick="App.loescheGespeichertenFpFilterNr(${i})">${kreuz}</button>
+            <span class="fp-fb-gespeichert${f.name === zustand.filterName ? ' aktiv' : ''}">
+                <button type="button" class="fp-fb-gespeichert-name" title="${anwenden}" onclick="App.ladeGespeichertenFpFilterNr('${liste}', ${i})">${escapeHtml(f.name)}</button>
+                <button type="button" class="fp-fb-gespeichert-weg" title="${loeschen}" aria-label="${loeschen}" onclick="App.loescheGespeichertenFpFilterNr('${liste}', ${i})">${kreuz}</button>
             </span>`).join('');
 
-        box.innerHTML = `
+        return `
             <div class="fp-filter-bau-zeile">
                 <span class="fp-filter-bau-titel">${t('fpFilter.title', 'Weitere Filter')}</span>
-                <select id="fp-fb-feld" class="form-control" onchange="App.fpFilterFeldGewaehlt()">
+                <select id="${id}feld" class="form-control" onchange="App.fpFilterFeldGewaehlt('${liste}')">
                     <option value="">${t('fpFilter.chooseField', 'Feld wählen')}</option>
                     ${felder.map(f => `<option value="${escapeAttr(f.feld)}">${escapeHtml(f.text)}</option>`).join('')}
                 </select>
-                <select id="fp-fb-op" class="form-control" onchange="App.fpFilterOpGewaehlt()" disabled></select>
-                <span id="fp-fb-wert-box"></span>
-                <button type="button" class="btn btn-primary btn-sm" onclick="App.fuegeFpFilterHinzu()"
+                <select id="${id}op" class="form-control" onchange="App.fpFilterOpGewaehlt('${liste}')" disabled></select>
+                <span id="${id}wert-box"></span>
+                <button type="button" class="btn btn-primary btn-sm" onclick="App.fuegeFpFilterHinzu('${liste}')"
                     title="${escapeAttr(this.plText('fpFilter.addHint', 'Bedingung hinzufügen und die Liste sofort filtern'))}">${t('fpFilter.add', '+ Filter anwenden')}</button>
             </div>
             ${gespeichert.length ? `
@@ -5006,76 +5228,75 @@ const App = {
             <div class="fp-filter-chips-zeile">
                 <span class="fp-filter-bau-titel">${t('fpFilter.active', 'Aktiv')}</span>
                 ${chips}
-                <span class="fp-fb-anzahl" id="fp-fb-anzahl">${escapeHtml(this.fpFilterAnzahlText())}</span>
-                <button type="button" class="btn btn-link btn-sm" onclick="App.entferneAlleFpFilter()">${t('fpFilter.removeAll', 'Alle entfernen')}</button>
+                <span class="fp-fb-anzahl" id="${id}anzahl">${escapeHtml(this.fpFilterAnzahlText(liste))}</span>
+                <button type="button" class="btn btn-link btn-sm" onclick="App.entferneAlleFpFilter('${liste}')">${t('fpFilter.removeAll', 'Alle entfernen')}</button>
                 <span class="fp-fb-speichern">
-                    <input type="text" id="fp-fb-name" class="form-control" maxlength="60"
+                    <input type="text" id="${id}name" class="form-control" maxlength="60"
                         placeholder="${escapeAttr(this.plText('fpFilter.namePlaceholder', 'Name des Filters'))}"
-                        value="${escapeAttr(this.fpFilterGewaehlt || '')}"
-                        onkeydown="if (event.key === 'Enter') App.speichereFpFilterKombi()">
-                    <button type="button" class="btn btn-outline btn-sm" onclick="App.speichereFpFilterKombi()">${t('fpFilter.save', 'Filter speichern')}</button>
+                        value="${escapeAttr(zustand.filterName)}"
+                        onkeydown="if (event.key === 'Enter') App.speichereFpFilterKombi('${liste}')">
+                    <button type="button" class="btn btn-outline btn-sm" onclick="App.speichereFpFilterKombi('${liste}')">${t('fpFilter.save', 'Filter speichern')}</button>
                 </span>
             </div>` : ''}`;
     },
 
     /** "12 von 24 Einträgen" fuer die aktiven Filter. */
-    fpFilterAnzahlText: function() {
-        const gefiltert = (this.allProjectCosts || []).length;
-        const alle = (this.fpFilterAlleZeilen || []).length;
+    fpFilterAnzahlText: function(liste) {
+        const { zeilen, alleZeilen } = this.fpZustand[liste];
         return this.plText('fpFilter.resultCount', '{n} von {gesamt} Einträgen')
-            .replace('{n}', gefiltert).replace('{gesamt}', alle);
+            .replace('{n}', zeilen.length).replace('{gesamt}', alleZeilen.length);
     },
 
     /** Nach der Feldwahl: passende Bedingungen und Werteingabe. */
-    fpFilterFeldGewaehlt: function() {
-        const feld = document.getElementById('fp-fb-feld')?.value || '';
-        const op = document.getElementById('fp-fb-op');
-        const def = this.fpFilterFeld(feld);
+    fpFilterFeldGewaehlt: function(liste) {
+        const op = this.fpEl(liste, 'fb-op');
         if (!op) return;
+        const def = this.fpFilterFeld(this.fpEl(liste, 'fb-feld')?.value || '');
         if (!def) {
             op.innerHTML = '';
             op.disabled = true;
-            document.getElementById('fp-fb-wert-box').innerHTML = '';
+            this.fpEl(liste, 'fb-wert-box').innerHTML = '';
             return;
         }
         op.innerHTML = this.FP_FILTER_OPS[def.art]
             .map(o => `<option value="${o}">${escapeHtml(this.fpFilterOpText(o))}</option>`).join('');
         op.disabled = false;
-        this.fpFilterOpGewaehlt();
+        this.fpFilterOpGewaehlt(liste);
     },
 
-    fpFilterOpGewaehlt: function() {
-        const feld = document.getElementById('fp-fb-feld')?.value || '';
-        const op = document.getElementById('fp-fb-op')?.value || '';
-        const box = document.getElementById('fp-fb-wert-box');
+    fpFilterOpGewaehlt: function(liste) {
+        const feld = this.fpEl(liste, 'fb-feld')?.value || '';
+        const op = this.fpEl(liste, 'fb-op')?.value || '';
+        const box = this.fpEl(liste, 'fb-wert-box');
         const def = this.fpFilterFeld(feld);
         if (!box || !def) return;
         if (op === 'leer' || op === 'nicht_leer') {
             box.innerHTML = '';
             return;
         }
-        const enter = `onkeydown="if (event.key === 'Enter') App.fuegeFpFilterHinzu()"`;
+        const id = `${this.FP_LISTEN[liste].praefix}fb-`;
+        const enter = `onkeydown="if (event.key === 'Enter') App.fuegeFpFilterHinzu('${liste}')"`;
         const wertText = escapeAttr(this.plText('fpFilter.value', 'Wert'));
         if (def.art === 'auswahl') {
-            const werte = this.fpFilterWerte(feld);
-            box.innerHTML = `<select id="fp-fb-wert" class="form-control">
+            const werte = this.fpFilterWerte(liste, feld);
+            box.innerHTML = `<select id="${id}wert" class="form-control">
                 ${werte.map(w => `<option value="${escapeAttr(w)}">${escapeHtml(this.fpFilterWertText(feld, w))}</option>`).join('')}
             </select>`;
         } else if (def.art === 'datum') {
-            box.innerHTML = `<input type="date" id="fp-fb-wert" class="form-control" ${enter}>`;
+            box.innerHTML = `<input type="date" id="${id}wert" class="form-control" ${enter}>`;
         } else if (def.art === 'zahl') {
-            box.innerHTML = `<input type="text" id="fp-fb-wert" class="form-control" inputmode="decimal" placeholder="0,00" ${enter}>`;
+            box.innerHTML = `<input type="text" id="${id}wert" class="form-control" inputmode="decimal" placeholder="0,00" ${enter}>`;
         } else {
-            const vorschlaege = this.fpFilterWerte(feld).slice(0, 300);
-            box.innerHTML = `<input type="text" id="fp-fb-wert" class="form-control" list="fp-fb-vorschlaege" placeholder="${wertText}" ${enter}>
-                <datalist id="fp-fb-vorschlaege">${vorschlaege.map(w => `<option value="${escapeAttr(w)}"></option>`).join('')}</datalist>`;
+            const vorschlaege = this.fpFilterWerte(liste, feld).slice(0, 300);
+            box.innerHTML = `<input type="text" id="${id}wert" class="form-control" list="${id}vorschlaege" placeholder="${wertText}" ${enter}>
+                <datalist id="${id}vorschlaege">${vorschlaege.map(w => `<option value="${escapeAttr(w)}"></option>`).join('')}</datalist>`;
         }
-        document.getElementById('fp-fb-wert')?.focus();
+        this.fpEl(liste, 'fb-wert')?.focus();
     },
 
-    fuegeFpFilterHinzu: function() {
-        const feld = document.getElementById('fp-fb-feld')?.value || '';
-        const op = document.getElementById('fp-fb-op')?.value || '';
+    fuegeFpFilterHinzu: function(liste) {
+        const feld = this.fpEl(liste, 'fb-feld')?.value || '';
+        const op = this.fpEl(liste, 'fb-op')?.value || '';
         const def = this.fpFilterFeld(feld);
         if (!def || !op) {
             this.showToast('warning', this.plText('fpFilter.title', 'Weitere Filter'), this.plText('fpFilter.chooseFieldFirst', 'Bitte zuerst ein Feld wählen'));
@@ -5083,74 +5304,71 @@ const App = {
         }
         let wert = '';
         if (op !== 'leer' && op !== 'nicht_leer') {
-            wert = (document.getElementById('fp-fb-wert')?.value || '').trim();
+            wert = (this.fpEl(liste, 'fb-wert')?.value || '').trim();
             const ungueltig = !wert || (def.art === 'zahl' && !Number.isFinite(this.fpFilterZahl(wert)));
             if (ungueltig) {
                 this.showToast('warning', this.plText('fpFilter.title', 'Weitere Filter'), this.plText('fpFilter.valueMissing', 'Bitte einen gültigen Wert angeben'));
                 return;
             }
         }
-        this.fpFilterBedingungen = [...(this.fpFilterBedingungen || []), { feld, op, wert }];
-        this.fpFilterGewaehlt = '';
-        this.fpFilterGeaendert();
+        this.setzeFpBedingungen(liste, [...this.fpZustand[liste].bedingungen, { feld, op, wert }]);
     },
 
-    entferneFpFilter: function(index) {
-        this.fpFilterBedingungen = (this.fpFilterBedingungen || []).filter((b, i) => i !== index);
-        this.fpFilterGewaehlt = '';
-        this.fpFilterGeaendert();
+    entferneFpFilter: function(liste, index) {
+        this.setzeFpBedingungen(liste, this.fpZustand[liste].bedingungen.filter((b, i) => i !== index));
     },
 
-    entferneAlleFpFilter: function() {
-        this.fpFilterBedingungen = [];
-        this.fpFilterGewaehlt = '';
-        this.fpFilterGeaendert();
+    entferneAlleFpFilter: function(liste) {
+        this.setzeFpBedingungen(liste, []);
     },
 
-    /** Tabelle neu filtern und Leiste neu zeichnen. */
-    fpFilterGeaendert: function() {
-        this.filterProjectCosts();
-        this.zeichneFpFilterBau();
+    /** Bedingungen setzen, Liste neu filtern und Leiste neu zeichnen. */
+    setzeFpBedingungen: function(liste, bedingungen, name = '') {
+        const zustand = this.fpZustand[liste];
+        zustand.bedingungen = bedingungen;
+        zustand.filterName = name;
+        this.filterProjectCosts(liste);
+        this.zeichneFpFilterBau(liste);
     },
 
-    speichereFpFilterKombi: function() {
-        const name = (document.getElementById('fp-fb-name')?.value || '').trim();
+    speichereFpFilterKombi: function(liste) {
+        const zustand = this.fpZustand[liste];
+        const name = (this.fpEl(liste, 'fb-name')?.value || '').trim();
         const titel = this.plText('fpFilter.title', 'Weitere Filter');
         if (!name) {
             this.showToast('warning', titel, this.plText('fpFilter.nameMissing', 'Bitte einen Namen für den Filter angeben'));
             return;
         }
-        if (!(this.fpFilterBedingungen || []).length) return;
-        const liste = this.ladeGespeicherteFpFilter().filter(f => f.name !== name);
-        liste.push({ name, bedingungen: this.fpFilterBedingungen.map(b => ({ ...b })) });
-        liste.sort((a, b) => a.name.localeCompare(b.name, 'de'));
-        if (!this.speichereGespeicherteFpFilter(liste)) {
+        if (!zustand.bedingungen.length) return;
+        const alle = this.ladeGespeicherteFpFilter(liste).filter(f => f.name !== name);
+        alle.push({ name, bedingungen: zustand.bedingungen.map(b => ({ ...b })) });
+        alle.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+        if (!this.speichereGespeicherteFpFilter(liste, alle)) {
             this.showToast('error', titel, this.plText('fpFilter.saveFailed', 'Der Filter konnte im Browser nicht gespeichert werden'));
             return;
         }
-        this.fpFilterGewaehlt = name;
-        this.zeichneFpFilterBau();
+        zustand.filterName = name;
+        this.zeichneFpFilterBau(liste);
         this.showToast('success', titel, this.plText('fpFilter.savedToast', 'Filter „{name}“ gespeichert').replace('{name}', name));
     },
 
     /** Gespeicherten Filter anwenden (Knopf in der Leiste). */
-    ladeGespeichertenFpFilterNr: function(nr) {
-        const filter = this.ladeGespeicherteFpFilter()[nr];
+    ladeGespeichertenFpFilterNr: function(liste, nr) {
+        const filter = this.ladeGespeicherteFpFilter(liste)[nr];
         if (!filter) return;
-        this.fpFilterBedingungen = filter.bedingungen.map(b => ({ ...b }));
-        this.fpFilterGewaehlt = filter.name;
-        this.fpFilterGeaendert();
+        this.setzeFpBedingungen(liste, filter.bedingungen.map(b => ({ ...b })), filter.name);
     },
 
-    loescheGespeichertenFpFilterNr: function(nr) {
-        const liste = this.ladeGespeicherteFpFilter();
-        const filter = liste[nr];
+    loescheGespeichertenFpFilterNr: function(liste, nr) {
+        const alle = this.ladeGespeicherteFpFilter(liste);
+        const filter = alle[nr];
         if (!filter) return;
         const name = filter.name;
         if (!confirm(this.plText('fpFilter.confirmDelete', 'Gespeicherten Filter „{name}“ löschen?').replace('{name}', name))) return;
-        this.speichereGespeicherteFpFilter(liste.filter((f, i) => i !== nr));
-        if (this.fpFilterGewaehlt === name) this.fpFilterGewaehlt = '';
-        this.zeichneFpFilterBau();
+        this.speichereGespeicherteFpFilter(liste, alle.filter((f, i) => i !== nr));
+        const zustand = this.fpZustand[liste];
+        if (zustand.filterName === name) zustand.filterName = '';
+        this.zeichneFpFilterBau(liste);
         this.showToast('success', this.plText('fpFilter.title', 'Weitere Filter'),
             this.plText('fpFilter.deletedToast', 'Filter „{name}“ gelöscht').replace('{name}', name));
     },
@@ -5237,83 +5455,84 @@ const App = {
     },
 
     /**
-     * Dropdowns "Kategorie" und "Lieferant" in der Projektansicht füllen.
+     * Auswahlfelder "Kategorie", "Lieferant" und "PL / Person" ueber den
+     * beiden Listen fuellen (D16, D17, 16.12.2026).
      *
-     * Bis zum 16.12.2026 wurde diese Funktion nirgends aufgerufen - die
-     * beiden Filter zeigten deshalb nur "Alle ..." und keine Optionen
-     * (Meeting Controlling Update 16.12.2026, Punkt D16).
-     *
-     * Jetzt ruft loadProjectDetails() sie nach jedem Laden auf. Gefüllt
-     * wird nur mit dem, was im Projekt vorkommt (DATEV-Buchungen ohne
-     * Erlöse + manuelle/geplante Kosten), nicht mit allen Kostentypen
+     * loadProjectDetails() ruft das nach jedem Laden auf. Angeboten wird
+     * nur, was in der jeweiligen Liste vorkommt, nicht alle Kostentypen
      * und Lieferanten des Hauses. Eine gewählte Option bleibt nach dem
-     * Neuladen stehen, solange es sie im Projekt noch gibt.
+     * Neuladen stehen, solange es sie noch gibt.
      *
      * Werte: Kategorie = Kostentyp-Name, Lieferant = Name in
-     * Kleinbuchstaben (manuelle Kosten haben keine Partita IVA, nur den
-     * Namen - siehe gefilterteProjektKosten).
+     * Kleinbuchstaben (manuelle Kosten haben keine Partita IVA), PL =
+     * Schluessel aus plSchluessel() oder "ohne" - siehe
+     * gefilterteProjektKosten().
      */
     populateProjectFilters: function() {
-        const rechnungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
         const manuelle = this.currentProjectManuelleKosten || [];
+        const istGeplant = (k) => k.type === 'provisorisch' || k.type === 'geplant';
+        const ausKosten = (k) => ({
+            kategorie: this.kostentypName(k.costTypeName || k.category),
+            lieferant: k.supplierName || k.supplier,
+            pl: this.plSchluessel(k)
+        });
+        const ausBuchung = (r) => ({
+            kategorie: this.kostentypName(r.kostentyp),
+            lieferant: this.lieferantNameVonBuchung(r),
+            pl: this.plSchluessel(r)
+        });
 
-        const kategorien = new Set();
-        rechnungen.forEach(r => {
-            const name = this.kostentypName(r.kostentyp);
-            if (name) kategorien.add(name);
-        });
-        manuelle.forEach(k => {
-            const name = this.kostentypName(k.costTypeName || k.category);
-            if (name) kategorien.add(name);
-        });
+        this.fuelleFpFilter('budget', manuelle.filter(istGeplant).map(ausKosten));
+        this.fuelleFpFilter('rechnungen', [
+            ...(this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r)).map(ausBuchung),
+            ...manuelle.filter(k => !istGeplant(k)).map(ausKosten)
+        ]);
+    },
+
+    /**
+     * @param {string} liste
+     * @param {Array<{kategorie, lieferant, pl}>} zeilen alle Zeilen der Liste, ungefiltert
+     */
+    fuelleFpFilter: function(liste, zeilen) {
+        const sortiere = (a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' });
+
+        const kategorien = new Set(zeilen.map(z => z.kategorie).filter(Boolean));
 
         // Schlüssel = Name klein, Wert = Anzeigename (erste Schreibweise)
         const lieferanten = new Map();
-        const merke = (name) => {
-            const sauber = (name || '').trim();
-            if (!sauber) return;
-            const schluessel = sauber.toLowerCase();
-            if (!lieferanten.has(schluessel)) lieferanten.set(schluessel, sauber);
-        };
-        rechnungen.forEach(r => merke(this.lieferantNameVonBuchung(r)));
-        manuelle.forEach(k => merke(k.supplierName || k.supplier));
+        zeilen.forEach(z => {
+            const name = String(z.lieferant || '').trim();
+            if (name && !lieferanten.has(name.toLowerCase())) lieferanten.set(name.toLowerCase(), name);
+        });
 
-        const sortiere = (a, b) => a.localeCompare(b, 'de', { sensitivity: 'base' });
-
-        const fuelle = (id, alleText, optionen) => {
-            const select = document.getElementById(id);
+        const fuelle = (name, alleText, optionen) => {
+            const select = this.fpEl(liste, name);
             if (!select) return;
             const bisher = select.value;
             select.innerHTML = `<option value="">${escapeHtml(alleText)}</option>` +
-                optionen.map(o => `<option value="${escapeHtml(o.wert)}">${escapeHtml(o.text)}</option>`).join('');
+                optionen.map(o => `<option value="${escapeAttr(o.wert)}">${escapeHtml(o.text)}</option>`).join('');
             select.value = optionen.some(o => o.wert === bisher) ? bisher : '';
         };
 
-        fuelle('fp-filter-category', this.plText('forms.allCategories', 'Alle Kategorien'),
+        fuelle('filter-category', this.plText('forms.allCategories', 'Alle Kategorien'),
             [...kategorien].sort(sortiere).map(n => ({ wert: n, text: n })));
 
-        fuelle('fp-filter-supplier', this.plText('forms.allSuppliers', 'Alle Lieferanten'),
+        fuelle('filter-supplier', this.plText('forms.allSuppliers', 'Alle Lieferanten'),
             [...lieferanten.entries()]
                 .sort((a, b) => sortiere(a[1], b[1]))
                 .map(([schluessel, text]) => ({ wert: schluessel, text })));
 
-        // PL (D17, 16.12.2026): ein PL wird angeboten, wenn er ein Budget
-        // hat oder Kosten zugeordnet sind. "Ohne PL" nur, wenn es Kosten
-        // ohne Zuordnung gibt.
-        const projekt = this.currentProject || {};
-        const plMitKosten = new Set();
-        let gibtOhnePl = false;
-        [...rechnungen, ...manuelle].forEach(k => {
-            if (this.PL_SCHLUESSEL.includes(k.plCategory)) plMitKosten.add(k.plCategory);
-            else gibtOhnePl = true;
-        });
-        const plOptionen = this.PL_SCHLUESSEL
-            .filter(pl => (this.plBudget(projekt, pl) > 0) || plMitKosten.has(pl))
-            .map(pl => ({ wert: pl, text: this.plOptionText(this.currentProject, pl) }));
-        if (gibtOhnePl) {
-            plOptionen.push({ wert: this.PL_OHNE, text: this.plText('projectDetails.noPl', 'Ohne PL') });
-        }
-        fuelle('fp-filter-pl', this.plText('projectDetails.allPl', 'Alle PL'), plOptionen);
+        // PL, wenn er ein Budget hat oder Kosten zugeordnet sind; dann die
+        // Personen; "Ohne PL" nur, wenn es Zeilen ohne Zuordnung gibt.
+        const projekt = this.currentProject;
+        const vorhanden = new Set(zeilen.map(z => z.pl || this.PL_OHNE));
+        const schluessel = [
+            ...this.PL_SCHLUESSEL.filter(pl => vorhanden.has(pl) || this.plBudget(projekt, pl) > 0),
+            ...[...vorhanden].filter(s => this.personAusSchluessel(s)).sort(sortiere),
+            ...(vorhanden.has(this.PL_OHNE) ? [this.PL_OHNE] : [])
+        ];
+        fuelle('filter-pl', this.plText('projectDetails.allPl', 'Alle PL'),
+            schluessel.map(s => ({ wert: s, text: this.plSchluesselText(projekt, s) })));
     },
 
     // Filterwert fuer "keinem PL zugeordnet" (D17). PL_SCHLUESSEL steht
@@ -5374,14 +5593,12 @@ const App = {
     },
 
     /**
-     * Alter Name der Filter-Funktion. Bis zum 26.10.2026 lag hier ein
-     * zweiter, eigener Renderer, der 8 Spalten in die 14-spaltige
-     * Kostentabelle schrieb. Die drei Dropdowns in app.html rufen
-     * weiterhin diesen Namen auf, deshalb bleibt er bestehen.
+     * Listen neu filtern - eine oder ohne Angabe beide (z. B. nachdem
+     * in der Rechnungsmaske ein Kostentyp geaendert wurde).
      */
-    filterProjectCosts: function() {
+    filterProjectCosts: function(liste) {
         if (!this.currentProjectId) return;
-        this.wendeProjektKostenFilterAn();
+        this.wendeProjektKostenFilterAn(liste);
     },
 
     /**
@@ -5393,44 +5610,6 @@ const App = {
         if (!this.currentProject) return;
         const kostenBuchungen = (this.currentProjectRechnungen || []).filter(r => !this.istErloesBuchung(r));
         this.renderPlBudgetBreakdown(this.currentProject, this.currentProjectManuelleKosten || [], kostenBuchungen);
-    },
-
-    /**
-     * Aktualisiert die PL-Kategorie einer DATEV-Buchung
-     */
-    updateDatevPlCategory: async function(datevId, plCategory) {
-        try {
-            await ApiClient.updateDatevBooking(datevId, { pl_category: plCategory || null });
-            this.showToast('PL aktualisiert', 'success');
-            // Cache aktualisieren
-            if (this.currentProjectRechnungen) {
-                const buchung = this.currentProjectRechnungen.find(r => String(r.id) === String(datevId));
-                if (buchung) buchung.plCategory = plCategory || null;
-            }
-            this.aktualisierePlBudgetNachWechsel();
-        } catch (error) {
-            console.error('Fehler beim Aktualisieren des PL:', error);
-            this.showToast(App.tx('txt.fehlerBeimSpeichern', "Fehler beim Speichern"), 'error');
-        }
-    },
-
-    /**
-     * Aktualisiert die PL-Kategorie einer manuellen Kosten-Position
-     */
-    updateCostPlCategory: async function(costId, plCategory) {
-        try {
-            await DataManager.updateCostPlCategory(costId, plCategory);
-            this.showToast('PL aktualisiert', 'success');
-            // Cache aktualisieren
-            if (this.currentProjectManuelleKosten) {
-                const cost = this.currentProjectManuelleKosten.find(c => c.id === costId);
-                if (cost) cost.plCategory = plCategory || null;
-            }
-            this.aktualisierePlBudgetNachWechsel();
-        } catch (error) {
-            console.error('Fehler beim Aktualisieren des PL:', error);
-            this.showToast(App.tx('txt.fehlerBeimSpeichern', "Fehler beim Speichern"), 'error');
-        }
     },
 
     loadCategoryBreakdown: function(projectId) {
@@ -5474,8 +5653,13 @@ const App = {
         }
     },
 
-    showNewCostFormForProject: function() {
+    /**
+     * @param {'geplant'|'ist'} modus Reiter, der offen sein soll: "geplant"
+     *        aus der Budgetliste, "ist" aus den Rechnungen
+     */
+    showNewCostFormForProject: function(modus = 'ist') {
         this.showNewCostForm(this.currentProjectId);
+        this.setCostMode(modus);
     },
 
     // ==========================================
@@ -6710,6 +6894,7 @@ const App = {
         this.showModal('cost-form-modal');
 
         document.getElementById('cost-form').reset();
+        this.zeigeKostenPersonFeld();
         document.getElementById('cost-form-id').value = '';
         document.getElementById('cost-modal-title').textContent = App.tx('txt.kostenErfassen', "Kosten erfassen");
 
@@ -6882,7 +7067,9 @@ const App = {
         // Formular-Felder setzen
         document.getElementById('cost-form-id').value = cost.id;
         document.getElementById('cost-type').value = cost.type;
-        document.getElementById('cost-pl').value = cost.plCategory || '';
+        document.getElementById('cost-pl').value = cost.plCategory || (cost.plPerson ? this.PL_ANDERE_PERSON : '');
+        this.zeigeKostenPersonFeld();
+        document.getElementById('cost-person').value = cost.plPerson || '';
         this.fuellePlAuswahl(cost.projectId); // Namen nachladen, Auswahl bleibt
         document.getElementById('cost-description').value = cost.description;
         document.getElementById('cost-amount').value = cost.amount;
@@ -7083,11 +7270,15 @@ const App = {
         }
 
         const projectIdValue = document.getElementById('cost-project').value;
+        const plAuswahl = document.getElementById('cost-pl').value;
         const costData = {
             projectId: projectIdValue, // UUID oder Zahl - nicht parseInt verwenden
             type: document.getElementById('cost-type').value,
             category: document.getElementById('cost-category').value,
-            plCategory: document.getElementById('cost-pl').value, // PL1, PL2 oder PL3
+            // PL1, PL2 oder PL3 - oder eine andere Person mit Namen
+            plCategory: plAuswahl === this.PL_ANDERE_PERSON ? '' : plAuswahl,
+            plPerson: plAuswahl === this.PL_ANDERE_PERSON
+                ? this.saubererPersonenname(document.getElementById('cost-person').value) : '',
             description: document.getElementById('cost-description').value,
             amount: Math.round(gesamt * 100) / 100, // Effektive Kosten (inkl. MwSt)
             amountNetto: Math.round(netto * 100) / 100,
@@ -7311,7 +7502,11 @@ const App = {
         return rest > this.COST_LINK_CENT ? this.costLinkRunde(vorzeichen * rest) : 0;
     },
 
-    /** Knopf "Verknuepfen" fuer eine Zeile - geplante Position oder DATEV-Rechnung (C11). */
+    /**
+     * Knopf "Verknuepfen" einer Zeile (C11). In der Budgetliste mit Text,
+     * solange noch keine Rechnung daran haengt - er steht dort in der
+     * Spalte "Verknuepft".
+     */
     verknuepfenKnopf: function(k) {
         if (DataManager.hasWriteAccess && !DataManager.hasWriteAccess('access_projekte')) return '';
         let art = null;
@@ -7319,9 +7514,13 @@ const App = {
         if (k.typ === 'Geplant' && k.costId) { art = 'planned'; id = k.costId; }
         else if (k.isDatev && k.rechnungId) { art = 'ist'; id = k.rechnungId; }
         if (!art) return '';
-        const titel = this.plText('costLinks.linkThisRow', 'Mit dieser Zeile verknüpfen');
-        return `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.45rem;"
-                    onclick="App.verknuepfeAusZeile('${art}', '${escapeAttr(String(id))}')" title="${escapeAttr(titel)}" aria-label="${escapeAttr(titel)}">${Icons.link}</button>`;
+        const titel = art === 'planned'
+            ? this.plText('projectLists.linkInvoice', 'Rechnung verknüpfen')
+            : this.plText('costLinks.linkThisRow', 'Mit dieser Zeile verknüpfen');
+        const text = art === 'planned' && !k.verknuepft
+            ? ` ${escapeHtml(this.plText('costLinks.openButton', 'Verknüpfen'))}` : '';
+        return `<button class="btn btn-sm btn-outline" style="margin-left: ${art === 'planned' ? '0' : '0.25rem'}; padding: 0.2rem 0.45rem; white-space: nowrap;"
+                    onclick="App.verknuepfeAusZeile('${art}', '${escapeAttr(String(id))}')" title="${escapeAttr(titel)}" aria-label="${escapeAttr(titel)}">${Icons.link}${text}</button>`;
     },
 
     /**
@@ -7344,17 +7543,41 @@ const App = {
     },
 
     /**
-     * Aus den Verknuepfungsdetails zur Rechnung (C12): Details schliessen
-     * und die Tabelle per Suche auf diese Rechnung eingrenzen.
+     * Aus den Verknuepfungsdetails zur Zeile in der jeweils anderen Liste
+     * (C12): zur Rechnung oder zur Budgetposition.
      */
-    zeigeVerknuepfteRechnung: function(bookingId) {
-        const zeile = (this.allProjectCosts || []).find(k => k.isDatev && String(k.rechnungId) === String(bookingId));
+    zeigeVerknuepfteRechnung: function(art, id) {
         this.closeCostLinkDetailsModal();
-        const suche = document.getElementById('fp-search');
-        if (!zeile || !suche) return;
-        suche.value = zeile.dokumentNr || zeile.beschreibung || '';
-        this.wendeProjektKostenFilterAn();
-        document.getElementById('fp-costs-tabelle')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        this.springeZuFpZeile('rechnungen', k => (art === 'datev'
+            ? k.isDatev && String(k.rechnungId) === String(id)
+            : !k.isDatev && String(k.costId) === String(id)));
+    },
+
+    zeigeBudgetposition: function(costId) {
+        this.closeCostLinkDetailsModal();
+        this.springeZuFpZeile('budget', k => String(k.costId) === String(costId));
+    },
+
+    /**
+     * Zu einer Zeile springen: Karte aufklappen, zur richtigen Seite
+     * blaettern, hinscrollen und kurz hervorheben. Blendet ein Filter die
+     * Zeile gerade aus, werden die Filter dieser Liste zurueckgesetzt.
+     */
+    springeZuFpZeile: function(liste, istGesucht) {
+        const zustand = this.fpZustand[liste];
+        if (!zustand.zeilen.some(istGesucht)) this.setzeFpFilterZurueck(liste);
+        const stelle = zustand.zeilen.findIndex(istGesucht);
+        if (stelle === -1) return;
+
+        this.klappeFpKarteAuf(this.FP_LISTEN[liste].karte);
+        this.goToCostsPage(liste, Math.floor(stelle / this.fpKostenProSeite(liste)) + 1);
+
+        const id = String(zustand.zeilen[stelle].id);
+        const zeile = [...document.querySelectorAll(`${this.fpTabelle(liste)} tbody tr`)].find(tr => tr.dataset.zeile === id);
+        if (!zeile) return;
+        zeile.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        zeile.classList.add('fp-markiert');
+        setTimeout(() => zeile.classList.remove('fp-markiert'), 2500);
     },
 
     openCostLinkModal: async function(projectId) {
@@ -7981,16 +8204,29 @@ const App = {
     /**
      * Zeigt die Verknüpfungsdetails für eine Kosten-Position in einem Popup
      */
-    /** "PDF" und "Zur Zeile" fuer die Rechnung einer Verknuepfung (C12). */
-    verknuepfteRechnungKnoepfe: function(link) {
-        if (!link.datev_booking_id) return '';
-        const zeile = (this.allProjectCosts || []).find(k => k.isDatev && String(k.rechnungId) === String(link.datev_booking_id));
-        let html = `<button type="button" class="btn btn-sm btn-outline" style="margin-top: 0.4rem; margin-right: 0.3rem;"
-                        onclick="App.zeigeVerknuepfteRechnung('${escapeAttr(String(link.datev_booking_id))}')">${escapeHtml(this.plText('costLinks.showRow', 'Zur Zeile'))}</button>`;
-        if (zeile && zeile.filePath) {
-            html += `<button type="button" class="btn btn-sm btn-outline" style="margin-top: 0.4rem;"
-                        onclick="App.openPdf('${escapeAttr(zeile.filePath)}')">PDF</button>`;
+    /**
+     * Knoepfe in den Verknuepfungsdetails: von der Budgetposition zur
+     * Rechnung (und ihrem PDF), von der Rechnung zur Budgetposition (C12).
+     * @param {Object} link eine Verknuepfung
+     * @param {string} von  Art der Zeile, aus der geoeffnet wurde ('planned' | 'datev' | 'actual')
+     */
+    verknuepfungKnoepfe: function(link, von) {
+        const knopf = (aktion, text) => `<button type="button" class="btn btn-sm btn-outline" style="margin-top: 0.4rem; margin-right: 0.3rem;"
+                        onclick="${aktion}">${escapeHtml(text)}</button>`;
+
+        if (von !== 'planned') {
+            return `<div>${knopf(`App.zeigeBudgetposition('${escapeAttr(String(link.planned_cost_id))}')`,
+                this.plText('projectLists.toBudgetItem', 'Zur Budgetposition'))}</div>`;
         }
+
+        const art = link.datev_booking_id ? 'datev' : 'actual';
+        const id = art === 'datev' ? link.datev_booking_id : link.actual_cost_id;
+        let html = knopf(`App.zeigeVerknuepfteRechnung('${art}', '${escapeAttr(String(id))}')`,
+            this.plText('projectLists.toInvoice', 'Zur Rechnung'));
+        // PDF aus den Daten des Projekts - die Zeile kann gerade weggefiltert sein
+        const quelle = (art === 'datev' ? this.currentProjectRechnungen : this.currentProjectManuelleKosten) || [];
+        const pfad = (quelle.find(z => String(z.id) === String(id)) || {}).filePath;
+        if (pfad) html += knopf(`App.openPdf('${escapeAttr(pfad)}')`, 'PDF');
         return `<div>${html}</div>`;
     },
 
@@ -8043,7 +8279,7 @@ const App = {
                                 <span style="color: #666; margin-left: 0.5rem;">(${istAmountStr})</span>
                                 ${istDate ? `<span style="color: #999; margin-left: 0.5rem; font-size: 0.85rem;">${istDate}</span>` : ''}
                             </div>
-                            ${this.verknuepfteRechnungKnoepfe(link)}
+                            ${this.verknuepfungKnoepfe(link, costType)}
                             <div style="margin-top: 0.5rem; font-weight: 600; color: ${nurTeil ? '#e65100' : '#2e7d32'};">
                                 ${text('linkedAmount', 'Verknüpfter Betrag')}: ${this.formatCurrency(zugeordnet)}${nurTeil
                                     ? ` <span style="font-weight: normal; color: #666;">${text('of', 'von')} ${istAmountStr}</span>` : ''}

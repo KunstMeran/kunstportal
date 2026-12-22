@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission, projektZeileSichtbarSql } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler, ergaenzeAudit } = require('../middleware/spalten');
+const { ordnePlZuordnung } = require('../middleware/pl-zuordnung');
 
 // GET all DATEV bookings
 router.get('/', requireAuth, requirePermission('bewegungen', 'read'), async (req, res) => {
@@ -252,6 +253,8 @@ router.put('/:id', requireAuth, requirePermission('bewegungen', 'write'), async 
     const data = req.body;
 
     try {
+        // PL oder andere Person (22.12.2026) - nie beides
+        await ordnePlZuordnung(pool, 'datev_bookings', data);
         // Bearbeiter mitschreiben (16.12.2026, siehe ergaenzeAudit)
         await ergaenzeAudit(pool, 'datev_bookings', data, req.user && req.user.id);
         const roheSpalten = Object.keys(data);

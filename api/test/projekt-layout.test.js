@@ -122,8 +122,34 @@ test('Auswertungen oben: Kostentyp-Karte und "Budget pro PL" in Zeile 2, vor den
     assert.doesNotMatch(html, /class="fp-seite"/);
 });
 
-test('ohne PL-Budgets nimmt die Kostentyp-Karte die ganze Breite', () => {
-    assert.match(rasterStil(), /\.fullpage-grid\.ohne-pl \.fp-budgetpos \{ grid-column: 1 \/ -1; \}/);
+// Seit 22.12.2026 (Wunsch Adriana Ghimp): "l'overview del budget per PL
+// non risulta visibile, ad esempio nel progetto Stadtraum Meran" - die
+// Karte war ohne PL-Budgets ausgeblendet.
+test('"Budget pro PL" wird nie ausgeblendet', () => {
+    assert.doesNotMatch(HTML, /ohne-pl/);
+    const app = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'js', 'app.js'), 'utf8');
+    assert.doesNotMatch(app, /ohne-pl/);
+    const start = app.indexOf('    renderPlBudgetBreakdown: ');
+    assert.doesNotMatch(app.slice(start, app.indexOf('\n    },', start)), /style\.display = 'none'/);
+});
+
+test('Budgetliste und Rechnungen: zwei Karten, die Rechnungen direkt darunter', () => {
+    const p = plaetze();
+    assert.deepEqual(p['fp-kosten'], { spalte: '1 / -1', zeile: 3 });
+    assert.deepEqual(p['fp-rechnungen'], { spalte: '1 / -1', zeile: 4 });
+    const html = rasterHtml();
+    const budget = html.indexOf('<div class="card fp-kosten"');
+    const rechnungen = html.indexOf('<div class="card fp-rechnungen"');
+    const zeit = html.indexOf('<div class="card fp-zeit"');
+    assert.ok(budget !== -1 && rechnungen > budget && zeit > rechnungen);
+    // Kontrolle gibt es nur bei den Rechnungen, Geplant und IST nur im Budget
+    const b = html.slice(budget, rechnungen);
+    const r = html.slice(rechnungen, zeit);
+    assert.match(b, /data-spalte="geplant"/);
+    assert.match(b, /data-spalte="ist"/);
+    assert.doesNotMatch(b, /data-spalte="(kontrolle|quelle|betrag)"/);
+    assert.match(r, /data-spalte="kontrolle"/);
+    assert.doesNotMatch(r, /data-spalte="(geplant|ist)"/);
 });
 
 test('schmales Fenster: alles untereinander', () => {

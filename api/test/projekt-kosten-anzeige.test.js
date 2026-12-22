@@ -10,17 +10,17 @@
 // Provisorisch - eines von dreien, und von der Zuordnung wusste es
 // nichts. Jetzt sind es Schalter, die sich kombinieren lassen:
 //
-//   Geplant            die geplanten Positionen
-//   IST                alle IST-Kosten (Rechnungen und von Hand erfasste)
 //   Zugeordnet         IST-Kosten, die einer geplanten Position
 //                      zugeordnet sind - auch teilweise
 //   Nicht zugeordnet   IST-Kosten ohne Zuordnung oder mit offenem Rest
 //
-// Auf Rueckfrage festgelegt:
-//   - Mehrere Schalter zeigen ihre Gruppen NEBENEINANDER (Vereinigung):
-//     "Geplant" + "Zugeordnet" = alle geplanten Positionen und dazu die
-//     zugeordneten Rechnungen; nicht zugeordnete sind ausgeblendet.
-//   - "Nicht zugeordnet" als vierter Schalter.
+// Auf Rueckfrage festgelegt: Mehrere Schalter zeigen ihre Gruppen
+// NEBENEINANDER (Vereinigung).
+//
+// Seit 22.12.2026 (Wunsch Adriana Ghimp) stehen Geplantes und Rechnungen
+// in zwei Listen. Die Schalter "Geplant" und "IST" sind damit weg; die
+// Budgetliste hat "Mit Rechnung" / "Ohne Rechnung", und jede Liste hat
+// ihre eigenen Filter.
 //
 // Dabei aufgefallen und mit behoben, weil die Schalter genau diesen Weg
 // benutzen:
@@ -45,7 +45,7 @@ const WURZEL = path.join(__dirname, '..', '..');
 const APP_JS = path.join(WURZEL, 'public', 'js', 'app.js');
 const APP_HTML = fs.readFileSync(path.join(WURZEL, 'public', 'app.html'), 'utf8');
 
-const SCHALTER = ['', 'geplant', 'ist', 'zugeordnet', 'nicht_zugeordnet'];
+const SCHALTER = ['', 'zugeordnet', 'nicht_zugeordnet'];
 
 /** Ein Schalter aus app.html, soweit die App ihn anfasst. */
 function chip(schluessel) {
@@ -71,18 +71,24 @@ function chip(schluessel) {
  *   Buchung  504   36.100  Einnahme (Ertragskonto 6010) - gehoert nie in die Tabelle
  *   von Hand m1     90,00  ganz zugeordnet
  *   von Hand m2     60,00  nicht zugeordnet
- *   geplant  cuffie 300,00 und licht 450,00
+ *   geplant  cuffie 300,00, licht 450,00 (PL1) und stampa 88,00
+ *            (Person, noch ohne Rechnung)
  */
 function ladeApp(felder = {}) {
     const elemente = {};
-    for (const id of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle']) {
+    for (const id of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle', 'fp-filter-pl',
+        'fp-b-search', 'fp-b-filter-category', 'fp-b-filter-supplier', 'fp-b-filter-pl']) {
         elemente[id] = { value: felder[id] || '' };
     }
     const chips = SCHALTER.map(chip);
+    const chipsBudget = SCHALTER.map(chip);
     const sandbox = {
         document: {
             addEventListener() {},
-            querySelectorAll: (auswahl) => (auswahl === '#fp-filter-anzeige [data-anzeige]' ? chips : []),
+            querySelectorAll: (auswahl) => ({
+                '#fp-filter-anzeige [data-anzeige]': chips,
+                '#fp-b-filter-anzeige [data-anzeige]': chipsBudget
+            }[auswahl] || []),
             getElementById: (id) => elemente[id] || null,
             createElement: () => ({ style: {}, classList: { add() {}, remove() {} } })
         },
@@ -108,7 +114,8 @@ function ladeApp(felder = {}) {
     ];
     App.currentProjectManuelleKosten = [
         { id: 'cuffie', type: 'geplant', description: 'Tecnica Cuffie', amount: 300 },
-        { id: 'licht', type: 'provisorisch', description: 'Lichttechnik', amount: 450 },
+        { id: 'licht', type: 'provisorisch', description: 'Lichttechnik', amount: 450, plCategory: 'PL1' },
+        { id: 'stampa', type: 'geplant', description: 'Stampa Blueback', amount: 88, plPerson: 'Paula Beispiel' },
         { id: 'm1', type: 'effektiv', description: 'Barauslage Material', amount: 90 },
         { id: 'm2', type: 'ist', description: 'Barauslage Porto', amount: 60 }
     ];
@@ -126,76 +133,66 @@ function ladeApp(felder = {}) {
             manuelleIst: Array.from(manuelleIst, (k) => k.id)
         };
     };
-    /** Schalter umlegen und zurueckgeben, was die Tabelle bekommt. */
-    const mit = (...schluessel) => {
-        App.schalteProjektKostenAnzeige('');
-        schluessel.forEach((s) => App.schalteProjektKostenAnzeige(s));
+    /** Schalter einer Liste umlegen und zurueckgeben, was die Tabellen bekommen. */
+    const schalte = (liste) => (...schluessel) => {
+        App.schalteProjektKostenAnzeige(liste, '');
+        schluessel.forEach((s) => App.schalteProjektKostenAnzeige(liste, s));
         return gezeigt;
     };
     const aktiv = () => chips.filter((c) => c.classList.contains('active')).map((c) => c.dataset.anzeige);
-    return { App, sandbox, elemente, chips, mit, aktiv, gezeigt: () => gezeigt };
+    return { App, sandbox, elemente, chips, chipsBudget, mit: schalte('rechnungen'), mitBudget: schalte('budget'), aktiv, gezeigt: () => gezeigt };
 }
 
+const ALLE_GEPLANTEN = ['cuffie', 'licht', 'stampa'];
+
 // =====================================================================
-// 1. Jeder Schalter fuer sich
+// 1. Rechnungen
 // =====================================================================
 
 test('kein Schalter: alles - Rechnungen, von Hand erfasste und geplante', () => {
     const { mit } = ladeApp();
-    assert.deepEqual(mit(), { rechnungen: [501, 502, 503], geplante: ['cuffie', 'licht'], manuelleIst: ['m1', 'm2'] });
-});
-
-test('"Geplant": nur die geplanten Positionen', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('geplant'), { rechnungen: [], geplante: ['cuffie', 'licht'], manuelleIst: [] });
-});
-
-test('"IST": alle IST-Kosten, keine geplanten', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('ist'), { rechnungen: [501, 502, 503], geplante: [], manuelleIst: ['m1', 'm2'] });
+    assert.deepEqual(mit(), { rechnungen: [501, 502, 503], geplante: ALLE_GEPLANTEN, manuelleIst: ['m1', 'm2'] });
 });
 
 test('"Zugeordnet": IST-Kosten mit Zuordnung - auch die nur teilweise zugeordnete Rechnung', () => {
     const { mit } = ladeApp();
-    assert.deepEqual(mit('zugeordnet'), { rechnungen: [501, 502], geplante: [], manuelleIst: ['m1'] });
+    assert.deepEqual(mit('zugeordnet'), { rechnungen: [501, 502], geplante: ALLE_GEPLANTEN, manuelleIst: ['m1'] });
 });
 
 test('"Nicht zugeordnet": IST-Kosten ohne Zuordnung - und die mit offenem Rest', () => {
     const { mit } = ladeApp();
     // 501: 300 von 800 zugeordnet, 500 sind noch offen. 502: alte
     // Verknuepfung ohne Betrag gilt ueber den ganzen Betrag.
-    assert.deepEqual(mit('nicht_zugeordnet'), { rechnungen: [501, 503], geplante: [], manuelleIst: ['m2'] });
-});
-
-// =====================================================================
-// 2. Mehrere gleichzeitig: nebeneinander
-// =====================================================================
-
-test('"Geplant" und "Zugeordnet" gleichzeitig: alle geplanten und dazu die zugeordneten', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('geplant', 'zugeordnet'),
-        { rechnungen: [501, 502], geplante: ['cuffie', 'licht'], manuelleIst: ['m1'] });
-});
-
-test('"Geplant" und "Nicht zugeordnet": der Plan und was noch zuzuordnen ist', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('geplant', 'nicht_zugeordnet'),
-        { rechnungen: [501, 503], geplante: ['cuffie', 'licht'], manuelleIst: ['m2'] });
+    assert.deepEqual(mit('nicht_zugeordnet'), { rechnungen: [501, 503], geplante: ALLE_GEPLANTEN, manuelleIst: ['m2'] });
 });
 
 test('"Zugeordnet" und "Nicht zugeordnet" zusammen sind alle IST-Kosten', () => {
     const { mit } = ladeApp();
-    assert.deepEqual(mit('zugeordnet', 'nicht_zugeordnet'), mit('ist'));
+    assert.deepEqual(mit('zugeordnet', 'nicht_zugeordnet'), mit());
 });
 
-test('"IST" schliesst die zugeordneten ein - ein zweiter Schalter nimmt nichts weg', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('ist', 'zugeordnet'), mit('ist'));
+// =====================================================================
+// 2. Budgetliste
+// =====================================================================
+
+test('Budgetliste "Mit Rechnung" / "Ohne Rechnung" - die Rechnungen bleiben, wie sie sind', () => {
+    const { mitBudget } = ladeApp();
+    assert.deepEqual(mitBudget('zugeordnet'), { rechnungen: [501, 502, 503], geplante: ['cuffie', 'licht'], manuelleIst: ['m1', 'm2'] });
+    assert.deepEqual(mitBudget('nicht_zugeordnet').geplante, ['stampa']);
+    assert.deepEqual(mitBudget('zugeordnet', 'nicht_zugeordnet').geplante, ALLE_GEPLANTEN);
 });
 
-test('alle vier Schalter zeigen dasselbe wie keiner', () => {
-    const { mit } = ladeApp();
-    assert.deepEqual(mit('geplant', 'ist', 'zugeordnet', 'nicht_zugeordnet'), mit());
+test('die Suche einer Liste laesst die andere unveraendert', () => {
+    const budget = ladeApp({ 'fp-b-search': 'licht' }).mit();
+    assert.deepEqual(budget, { rechnungen: [501, 502, 503], geplante: ['licht'], manuelleIst: ['m1', 'm2'] });
+    const rechnungen = ladeApp({ 'fp-search': 'huber' }).mit();
+    assert.deepEqual(rechnungen, { rechnungen: [501], geplante: ALLE_GEPLANTEN, manuelleIst: [] });
+});
+
+test('Filter PL / Person: PL, Person und "Ohne PL"', () => {
+    assert.deepEqual(ladeApp({ 'fp-b-filter-pl': 'PL1' }).mit().geplante, ['licht']);
+    assert.deepEqual(ladeApp({ 'fp-b-filter-pl': 'person:Paula Beispiel' }).mit().geplante, ['stampa']);
+    assert.deepEqual(ladeApp({ 'fp-b-filter-pl': 'ohne' }).mit().geplante, ['cuffie']);
 });
 
 // =====================================================================
@@ -203,48 +200,49 @@ test('alle vier Schalter zeigen dasselbe wie keiner', () => {
 // =====================================================================
 
 test('ein zweiter Klick schaltet wieder aus, "Alle" schaltet alles aus', () => {
-    const { App, aktiv } = ladeApp();
-    App.schalteProjektKostenAnzeige('geplant');
-    App.schalteProjektKostenAnzeige('zugeordnet');
-    assert.deepEqual(Array.from(App.projektKostenAnzeige), ['geplant', 'zugeordnet']);
-    assert.deepEqual(aktiv(), ['geplant', 'zugeordnet'], '"Alle" ist noch als aktiv markiert');
+    const { App, aktiv, chipsBudget } = ladeApp();
+    App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet');
+    App.schalteProjektKostenAnzeige('rechnungen', 'nicht_zugeordnet');
+    assert.deepEqual(Array.from(App.fpZustand.rechnungen.anzeige), ['zugeordnet', 'nicht_zugeordnet']);
+    assert.deepEqual(aktiv(), ['zugeordnet', 'nicht_zugeordnet'], '"Alle" ist noch als aktiv markiert');
+    assert.ok(chipsBudget[0].classList.contains('active'), 'die Schalter der Budgetliste haben sich mitbewegt');
 
-    App.schalteProjektKostenAnzeige('geplant');
-    assert.deepEqual(aktiv(), ['zugeordnet']);
+    App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet');
+    assert.deepEqual(aktiv(), ['nicht_zugeordnet']);
 
-    App.schalteProjektKostenAnzeige('');
-    assert.deepEqual(Array.from(App.projektKostenAnzeige), []);
+    App.schalteProjektKostenAnzeige('rechnungen', '');
+    assert.deepEqual(Array.from(App.fpZustand.rechnungen.anzeige), []);
     assert.deepEqual(aktiv(), ['']);
 });
 
 test('ist der letzte Schalter aus, ist wieder "Alle" aktiv', () => {
-    const { App, aktiv, gezeigt } = ladeApp();
-    App.schalteProjektKostenAnzeige('ist');
-    App.schalteProjektKostenAnzeige('ist');
+    const { App, aktiv } = ladeApp();
+    App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet');
+    App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet');
     assert.deepEqual(aktiv(), ['']);
-    assert.equal(gezeigt().geplante.length, 2);
 });
 
 test('aria-pressed folgt dem Zustand', () => {
     const { App, chips } = ladeApp();
-    App.schalteProjektKostenAnzeige('nicht_zugeordnet');
+    App.schalteProjektKostenAnzeige('rechnungen', 'nicht_zugeordnet');
     const gedrueckt = Object.fromEntries(chips.map((c) => [c.dataset.anzeige || 'alle', c.getAttribute('aria-pressed')]));
-    assert.deepEqual(gedrueckt, { alle: 'false', geplant: 'false', ist: 'false', zugeordnet: 'false', nicht_zugeordnet: 'true' });
+    assert.deepEqual(gedrueckt, { alle: 'false', zugeordnet: 'false', nicht_zugeordnet: 'true' });
 });
 
 test('ein unbekannter Schluessel aendert nichts', () => {
     const { App, mit } = ladeApp();
-    const vorher = mit('geplant');
-    App.schalteProjektKostenAnzeige('sonstwas');
-    assert.deepEqual(Array.from(App.projektKostenAnzeige), ['geplant']);
-    assert.deepEqual(vorher.geplante, ['cuffie', 'licht']);
+    mit('zugeordnet');
+    App.schalteProjektKostenAnzeige('rechnungen', 'geplant');
+    assert.deepEqual(Array.from(App.fpZustand.rechnungen.anzeige), ['zugeordnet']);
 });
 
-test('jeder Klick beginnt wieder auf Seite 1', () => {
+test('jeder Klick beginnt wieder auf Seite 1 - nur in dieser Liste', () => {
     const { App } = ladeApp();
-    App.projectCostsPage = 4;
-    App.schalteProjektKostenAnzeige('ist');
-    assert.equal(App.projectCostsPage, 1);
+    App.fpZustand.rechnungen.seite = 4;
+    App.fpZustand.budget.seite = 2;
+    App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet');
+    assert.equal(App.fpZustand.rechnungen.seite, 1);
+    assert.equal(App.fpZustand.budget.seite, 2);
 });
 
 // =====================================================================
@@ -253,12 +251,12 @@ test('jeder Klick beginnt wieder auf Seite 1', () => {
 
 test('Schalter und Suche gelten zusammen', () => {
     const { mit } = ladeApp({ 'fp-search': 'huber' });
-    assert.deepEqual(mit('geplant', 'zugeordnet'), { rechnungen: [501], geplante: [], manuelleIst: [] });
+    assert.deepEqual(mit('zugeordnet').rechnungen, [501]);
 });
 
 test('Schalter und Kontrolle: der Stand der Rechnung grenzt weiter ein', () => {
     const { mit } = ladeApp({ 'fp-filter-kontrolle': 'kontrolliert' });
-    assert.deepEqual(mit('nicht_zugeordnet'), { rechnungen: [501], geplante: [], manuelleIst: [] });
+    assert.deepEqual(mit('nicht_zugeordnet'), { rechnungen: [501], geplante: ALLE_GEPLANTEN, manuelleIst: [] });
 });
 
 // =====================================================================
@@ -272,18 +270,18 @@ test('Einnahmen stehen auch nach dem Filtern nicht in der Kostentabelle', () => 
         assert.ok(!gezeigt().rechnungen.includes(504), `mit ${JSON.stringify(felder)} steht die Einnahme in der Tabelle`);
     }
     const { mit } = ladeApp();
-    assert.ok(!mit('ist').rechnungen.includes(504));
+    assert.ok(!mit('zugeordnet').rechnungen.includes(504));
     assert.ok(!mit('nicht_zugeordnet').rechnungen.includes(504));
 });
 
 test('gefilterteProjektKosten laesst die Seite stehen, erst ein Filterwechsel springt auf Seite 1', () => {
     const { App } = ladeApp();
-    App.projectCostsPage = 3;
+    App.fpZustand.rechnungen.seite = 3;
     const ergebnis = App.gefilterteProjektKosten();
-    assert.equal(App.projectCostsPage, 3);
+    assert.equal(App.fpZustand.rechnungen.seite, 3);
     assert.equal(ergebnis.rechnungen.length, 3);
     App.wendeProjektKostenFilterAn();
-    assert.equal(App.projectCostsPage, 1);
+    assert.equal(App.fpZustand.rechnungen.seite, 1);
 });
 
 test('nach dem Neuladen des Projekts gelten die eingestellten Filter weiter', () => {
@@ -300,19 +298,22 @@ test('nach dem Neuladen des Projekts gelten die eingestellten Filter weiter', ()
 // 6. Seite und Texte
 // =====================================================================
 
-test('fuenf Schalter stehen in der Seite, das Auswahlfeld "Typ" ist weg', () => {
+test('jede Liste hat ihre drei Schalter, "Geplant" und "IST" gibt es nicht mehr', () => {
     assert.doesNotMatch(APP_HTML, /id="fp-filter-type"/);
-    const start = APP_HTML.indexOf('<div class="filter-chips" id="fp-filter-anzeige"');
-    assert.notEqual(start, -1);
-    const gruppe = APP_HTML.slice(start, APP_HTML.indexOf('</div>', start));
-    const gefunden = [...gruppe.matchAll(/<button type="button" class="filter-chip( active)?" data-anzeige="(\w*)" aria-pressed="(true|false)" onclick="App\.schalteProjektKostenAnzeige\('(\w*)'\)" data-i18n="projectDetails\.(\w+)" data-i18n-title="projectDetails\.(\w+)" title="[^"]+">[^<]+<\/button>/g)];
-    assert.deepEqual(gefunden.map((m) => m[2]), SCHALTER);
-    gefunden.forEach((m) => assert.equal(m[2], m[4], 'data-anzeige und onclick nennen verschiedene Schalter'));
-    // Am Anfang ist nur "Alle" aktiv
-    assert.deepEqual(gefunden.map((m) => [!!m[1], m[3]]),
-        [[true, 'true'], [false, 'false'], [false, 'false'], [false, 'false'], [false, 'false']]);
-    assert.match(APP_HTML, /role="group" aria-labelledby="fp-anzeige-label"/);
-    assert.match(APP_HTML, /<label class="form-label" id="fp-anzeige-label" data-i18n="projectDetails\.showLabel">Anzeigen<\/label>/);
+    for (const [liste, praefix] of [['budget', 'fp-b-'], ['rechnungen', 'fp-']]) {
+        const start = APP_HTML.indexOf(`<div class="filter-chips" id="${praefix}filter-anzeige"`);
+        assert.notEqual(start, -1, liste);
+        const gruppe = APP_HTML.slice(start, APP_HTML.indexOf('</div>', start));
+        const gefunden = [...gruppe.matchAll(/<button type="button" class="filter-chip( active)?" data-anzeige="(\w*)" aria-pressed="(true|false)" onclick="App\.schalteProjektKostenAnzeige\('(\w+)', '(\w*)'\)" data-i18n="[\w.]+" data-i18n-title="[\w.]+" title="[^"]+">[^<]+<\/button>/g)];
+        assert.deepEqual(gefunden.map((m) => m[2]), SCHALTER, liste);
+        gefunden.forEach((m) => {
+            assert.equal(m[4], liste, 'ein Schalter bedient die andere Liste');
+            assert.equal(m[2], m[5], 'data-anzeige und onclick nennen verschiedene Schalter');
+        });
+        // Am Anfang ist nur "Alle" aktiv
+        assert.deepEqual(gefunden.map((m) => [!!m[1], m[3]]), [[true, 'true'], [false, 'false'], [false, 'false']]);
+        assert.ok(APP_HTML.includes(`role="group" aria-labelledby="${praefix}anzeige-label"`));
+    }
 });
 
 test('die App kennt genau die Schalter der Seite', () => {
@@ -326,10 +327,13 @@ test('die Schalter haben ein eigenes Aussehen, aktiv ist ausgefuellt', () => {
 });
 
 test('alle Texte der Schalter gibt es auf Deutsch, Italienisch und Englisch', () => {
-    const start = APP_HTML.indexOf('id="fp-anzeige-label"');
-    const block = APP_HTML.slice(start - 200, APP_HTML.indexOf('</div>', APP_HTML.indexOf('id="fp-filter-anzeige"')));
-    const schluessel = new Set([...block.matchAll(/data-i18n(?:-title)?="projectDetails\.(\w+)"/g)].map((m) => m[1]));
-    assert.equal(schluessel.size, 11, [...schluessel].join(', '));
+    const schluessel = new Set();
+    for (const praefix of ['fp-b-', 'fp-']) {
+        const start = APP_HTML.indexOf(`id="${praefix}anzeige-label"`);
+        const block = APP_HTML.slice(start - 200, APP_HTML.indexOf('</div>', APP_HTML.indexOf(`id="${praefix}filter-anzeige"`)));
+        [...block.matchAll(/data-i18n(?:-title)?="(\w+\.\w+)"/g)].forEach((m) => schluessel.add(m[1]));
+    }
+    assert.ok(schluessel.size >= 11, [...schluessel].join(', '));
 
     const texte = {};
     for (const sprache of ['de', 'it', 'en']) {
@@ -338,7 +342,8 @@ test('alle Texte der Schalter gibt es auf Deutsch, Italienisch und Englisch', ()
         vm.runInContext(fs.readFileSync(path.join(WURZEL, 'public', 'js', 'translations', `${sprache}.js`), 'utf8')
             + `\n;globalThis.__t = translations_${sprache};`, sandbox);
         texte[sprache] = sandbox.__t.projectDetails;
-        const fehlen = [...schluessel].filter((s) => typeof texte[sprache][s] !== 'string' || !texte[sprache][s]);
+        const hole = (s) => s.split('.').reduce((o, teil) => (o || {})[teil], sandbox.__t);
+        const fehlen = [...schluessel].filter((s) => typeof hole(s) !== 'string' || !hole(s));
         assert.deepEqual(fehlen, [], `${sprache}.js`);
     }
     assert.equal(texte.de.showAssigned, 'Zugeordnet');

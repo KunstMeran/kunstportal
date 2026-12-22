@@ -3618,3 +3618,50 @@ Object.assign(translations_de.fpFilter, {
     "resultCount": "{n} von {gesamt} Einträgen"
 });
 translations_de.projectDetails.columnWidthHint = "Breite: den rechten Rand einer Überschrift ziehen";
+
+// Budgetliste und Rechnungen, Kosten einer Person zuordnen, Budget pro PL immer sichtbar, 22.12.2026
+translations_de.projectLists = {
+    "budgetTitle": "Budgetliste",
+    "invoicesTitle": "Rechnungen",
+    "addItem": "+ Position hinzufügen",
+    "plOrPerson": "PL / Person",
+    "showAllItemsTitle": "Alle Budgetpositionen",
+    "withInvoice": "Mit Rechnung",
+    "withInvoiceTitle": "Positionen, mit denen mindestens eine Rechnung verknüpft ist",
+    "withoutInvoice": "Ohne Rechnung",
+    "withoutInvoiceTitle": "Positionen, mit denen noch keine Rechnung verknüpft ist",
+    "showAllInvoicesTitle": "Alle Rechnungen und von Hand erfassten Kosten",
+    "linkInvoice": "Rechnung verknüpfen",
+    "oneInvoice": "1 Rechnung",
+    "nInvoices": "{n} Rechnungen",
+    "actualHint": "Summe der verknüpften Rechnungen",
+    "sumActualLinked": "IST verknüpft",
+    "sumActualAll": "IST gesamt",
+    "actualAllHint": "Alle Rechnungen, auch ohne Verknüpfung",
+    "availableHint": "Budget − IST gesamt − Geplant",
+    "sumInvoices": "Summe",
+    "sumLinked": "davon verknüpft",
+    "sumUnlinked": "noch nicht verknüpft",
+    "noItems": "Keine Budgetpositionen gefunden",
+    "noInvoices": "Keine Rechnungen gefunden",
+    "toBudgetItem": "Zur Budgetposition",
+    "toInvoice": "Zur Rechnung"
+};
+Object.assign(translations_de.pl, {
+    "otherPerson": "Andere Person …",
+    "personTitle": "Person zuordnen",
+    "personName": "Name der Person",
+    "personHint": "Für Kosten, die keinem PL des Projekts gehören. Der Name steht danach in der Auswahl dieses Projekts.",
+    "personMissing": "Bitte einen Namen eingeben",
+    "assign": "Zuordnen",
+    "assignment": "PL / Person",
+    "saved": "Zuordnung gespeichert"
+});
+Object.assign(translations_de.projectView, {
+    "plBudgetMissing": "Für dieses Projekt ist noch kein Budget pro PL erfasst. Unter „Budget bearbeiten“ je Kostenstelle einen PL wählen – die Summe pro PL entsteht automatisch."
+});
+Object.assign(translations_de.fpFilter, {
+    "field_pl": "PL / Person",
+    "field_geplant": "Geplant",
+    "field_ist": "IST"
+});

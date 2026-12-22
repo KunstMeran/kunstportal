@@ -235,19 +235,25 @@ test('Massenzuweisung schreibt in die Buchung, auch wenn ein PDF an der Zeile ha
         getActiveCostTypes: () => [{ id: '2212', name: 'Strom' }],
         setKostentyp: async (id, wert) => { aufrufe.push(['buchung', String(id), wert]); return { updated: 1 }; },
         updateInvoiceKostentyp: async (id, wert) => { aufrufe.push(['rechnung', id, wert]); },
-        updateCost: async (id, daten) => { aufrufe.push(['kosten', id, daten]); }
+        updateCost: async (id, daten) => { aufrufe.push(['kosten ueber DataManager', id, daten]); }
     };
+    sandbox.ApiClient = { updateCost: async (id, daten) => { aufrufe.push(['kosten', id, { ...daten }]); } };
     App.clearCostSelection = () => {};
     App.renderProjectCostsPage = () => {};
-    App.allProjectCosts = [
+    App.fpZustand.rechnungen.zeilen = [
         { id: 11, rechnungId: 11, isDatev: true, invoiceId: 'p1' },   // mit PDF
-        { id: 12, rechnungId: 12, isDatev: true, invoiceId: null }    // ohne PDF
+        { id: 12, rechnungId: 12, isDatev: true, invoiceId: null },   // ohne PDF
+        { id: 'k1', costId: 'k1', isDatev: false },                   // von Hand erfasst
+        { id: 13, rechnungId: 13, isDatev: true, invoiceId: null }    // nicht angehakt
     ];
-    App.selectedCostIds = new Set([11, 12]);
+    App.selectedCostIds = new Set([11, '12', 'k1']);
 
-    await App.applyMassKostentyp();
+    await App.applyMassKostentyp('rechnungen');
 
-    assert.deepEqual(aufrufe, [['buchung', '11', '2212'], ['buchung', '12', '2212']]);
+    // Von Hand erfasste Kosten: nur die Kategorie, als Name - bis zum
+    // 22.12.2026 ging die Zuweisung ueber DataManager.updateCost(), das die
+    // ganze Position erwartet, und scheiterte am fehlenden Betrag
+    assert.deepEqual(aufrufe, [['buchung', '11', '2212'], ['buchung', '12', '2212'], ['kosten', 'k1', { category: 'Strom' }]]);
 });
 
 // ---------------------------------------------------------------------

@@ -628,20 +628,26 @@ test('lehnt die API ab, steht ihre Begruendung in der Meldung', async () => {
 // Bewegungstabelle des Projekts: Betrag in der Spalte "Verknuepft"
 // ---------------------------------------------------------------------
 
-test('Spalte "Verknuepft": Anzahl und Betrag; bei einem Teil auch der Rechnungsbetrag', () => {
+// Seit 22.12.2026 stehen Budgetliste und Rechnungen in zwei Tabellen.
+// Bei der Rechnung steht die geplante Position, der Betrag nur bei einem
+// Teil (Adriana: der volle Betrag "non è necessario perché è uguale al
+// totale della fattura"); bei der Position die Zahl der Rechnungen, die
+// Betraege haben dort eigene Spalten. Der Hinweis nennt sie weiterhin.
+test('Spalte "Verknuepft", Rechnung: geplante Position; bei einem Teil auch die Betraege', () => {
     const { App } = ladeApp();
-    const ganz = App.verknuepftAnzeige({ typ: 'IST', betrag: 800, verknuepftCount: 1, verknuepftBetrag: 800 });
-    assert.match(ganz.text, /^1 · 800,00\s€$/);
+    const ganz = App.verknuepftAnzeige({ typ: 'IST', betrag: 800, verknuepftCount: 1, verknuepftBetrag: 800, planBeschreibung: 'Transport' });
+    assert.equal(ganz.text, 'Transport');
     assert.equal(ganz.teilweise, false);
+    assert.match(ganz.hinweis, /800,00\s€/);
 
-    const teil = App.verknuepftAnzeige({ typ: 'IST', betrag: 800, verknuepftCount: 1, verknuepftBetrag: 300 });
-    assert.match(teil.text, /^1 · 300,00\s€ von 800,00\s€$/);
+    const teil = App.verknuepftAnzeige({ typ: 'IST', betrag: 800, verknuepftCount: 1, verknuepftBetrag: 300, planBeschreibung: 'Transport' });
+    assert.match(teil.text, /^Transport · 300,00\s€ von 800,00\s€$/);
     assert.equal(teil.teilweise, true);
     assert.match(teil.hinweis, /offen: 500,00\s€/);
 
     // geplante Position ueber Plan: gedeckt, der Mehrbetrag im Hinweis
     const geplant = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 1000, verknuepftCount: 2, verknuepftBetrag: 1150 });
-    assert.match(geplant.text, /^2 · 1\.150,00\s€$/);
+    assert.equal(geplant.text, '2 Rechnungen');
     assert.equal(geplant.teilweise, false);
     assert.match(geplant.hinweis, /über Plan: 150,00\s€/);
 });
@@ -649,12 +655,12 @@ test('Spalte "Verknuepft": Anzahl und Betrag; bei einem Teil auch der Rechnungsb
 test('Spalte "Verknuepft", geplante Position: erst ein Teil gedeckt', () => {
     const { App } = ladeApp();
     const teil = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 450, verknuepftCount: 1, verknuepftBetrag: 300 });
-    assert.match(teil.text, /^1 · 300,00\s€ von 450,00\s€$/);
+    assert.equal(teil.text, '1 Rechnung');
     assert.equal(teil.teilweise, true);
     assert.match(teil.hinweis, /^Durch IST-Kosten gedeckt: 300,00\s€ von 450,00\s€ – offen: 150,00\s€\./);
 
     const genau = App.verknuepftAnzeige({ typ: 'Geplant', betrag: 450, verknuepftCount: 2, verknuepftBetrag: 450 });
-    assert.match(genau.text, /^2 · 450,00\s€$/);
+    assert.equal(genau.text, '2 Rechnungen');
     assert.equal(genau.teilweise, false);
     assert.doesNotMatch(genau.hinweis, /über Plan|offen/);
 });
@@ -789,8 +795,10 @@ test('Rueckfrage vor dem Loeschen: Symbol statt Emoji, Texte aus den Uebersetzun
 });
 
 test('Spaltentitel "Verknuepft" im Projektdetail ist uebersetzt', () => {
-    assert.match(APP_HTML,
-        /onclick="App\.sortProjectCosts\('verknuepft'\)"><span data-i18n="costLinks\.column">Verknüpft<\/span> <span id="fp-sort-verknuepft"><\/span><\/th>/);
+    for (const [liste, praefix] of [['budget', 'fp-b-'], ['rechnungen', 'fp-']]) {
+        assert.match(APP_HTML, new RegExp(
+            `onclick="App\\.sortProjectCosts\\('${liste}', 'verknuepft'\\)"><span data-i18n="costLinks\\.column">Verknüpft</span> <span id="${praefix}sort-verknuepft"></span></th>`), liste);
+    }
 });
 
 test('der Knopf "Verknuepfen" im Projektdetail ist uebersetzt', () => {

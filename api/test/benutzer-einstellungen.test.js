@@ -29,14 +29,29 @@ test('die Route ist eingebunden und arbeitet nur mit dem eigenen Benutzer', () =
 test('nur bekannte Schluessel sind erlaubt', () => {
     const { ERLAUBT } = require('../routes/einstellungen');
     assert.deepEqual([...ERLAUBT].sort(),
-        ['projektKarten', 'projektKostenFilter', 'projektKostenProSeite', 'projektKostenSpalten']);
+        ['projektBudgetFilter', 'projektBudgetProSeite', 'projektBudgetSpalten',
+            'projektKarten', 'projektKostenFilter', 'projektKostenProSeite', 'projektKostenSpalten']);
 });
 
 test('die Oberflaeche speichert Spalten, Karten und Filter ueber setzeEinstellung', () => {
     const app = lies('public/js/app.js');
-    for (const schluessel of ['projektKostenSpalten', 'projektKarten', 'projektKostenFilter', 'projektKostenProSeite']) {
-        assert.match(app, new RegExp(`setzeEinstellung\\('${schluessel}'`), `${schluessel} wird nicht gespeichert`);
+    assert.match(app, /setzeEinstellung\('projektKarten'/);
+    // Spalten, Filter und Zeilen pro Seite je Liste (22.12.2026): der
+    // Schluessel steht in FP_LISTEN
+    for (const feld of ['spalten', 'filter', 'proSeite']) {
+        assert.match(app, new RegExp(`setzeEinstellung\\(this\\.FP_LISTEN\\[liste\\]\\.${feld}, `), `${feld} wird nicht gespeichert`);
     }
+    // Jeder Schluessel aus FP_LISTEN ist auf dem Server erlaubt und hat
+    // einen Platz im Browser-Speicher
+    const { ERLAUBT } = require('../routes/einstellungen');
+    const listen = app.slice(app.indexOf('    FP_LISTEN: {'), app.indexOf('    fpZustand: {'));
+    const schluessel = [...listen.matchAll(/(?:spalten|filter|proSeite): '(\w+)'/g)].map(m => m[1]);
+    assert.equal(schluessel.length, 6);
+    const lokal = app.slice(app.indexOf('    EINSTELLUNG_LOKAL: {'), app.indexOf('    einstellungLokalSchluessel:'));
+    schluessel.forEach(s => {
+        assert.ok(ERLAUBT.includes(s), `${s} lehnt der Server ab`);
+        assert.ok(lokal.includes(`${s}: '`), `${s} fehlt in EINSTELLUNG_LOKAL`);
+    });
     // keine direkten localStorage-Zugriffe mehr fuer diese Einstellungen
     assert.doesNotMatch(app, /localStorage\.(get|set|remove)Item\(this\.fpSpaltenSpeicherSchluessel\(\)/);
 });

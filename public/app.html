@@ -8,11 +8,11 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261216f">
+    <meta name="app-version" content="20261222a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/style.css?v=20261216f">
+    <link rel="stylesheet" href="css/style.css?v=20261222a">
     <style>
         /* Design System Font Override - wird jetzt via tokens.css gehandhabt */
 
@@ -146,17 +146,20 @@
         /* Projektansicht: alle Auswertungen oben, die Kosten darunter
            Zeile 1: Projektinfo | Budget-Übersicht
            Zeile 2: Nach Kostentyp (Budget/Geplant/IST) | Budget pro PL
-           Zeile 3: Kosten (volle Breite)
-           Zeile 4: Zeiterfassung (volle Breite)
-           Zeile 5: Zugeordnete Einnahmen (volle Breite)
-           Zeile 6: Budget-Protokoll (volle Breite)
+           Zeile 3: Budgetliste (volle Breite)
+           Zeile 4: Rechnungen (volle Breite)
+           Zeile 5: Zeiterfassung (volle Breite)
+           Zeile 6: Zugeordnete Einnahmen (volle Breite)
+           Zeile 7: Budget-Protokoll (volle Breite)
 
            Seit 16.12.2026 (Wunsch Sophie): "die ganzen Statistiken sollen
            oben sein, auch die zu den Kostentypen, mit Geplant, IST und
            Budget". Die fruehere Karte "Nach Kostentyp" (nur IST) ist in
-           "Nach Kostentyp: Budget, Geplant, IST" aufgegangen. Ohne
-           PL-Budgets ist "Budget pro PL" ausgeblendet - dann nimmt die
-           Kostentyp-Karte die ganze Breite (Klasse .ohne-pl am Raster).
+           "Nach Kostentyp: Budget, Geplant, IST" aufgegangen. "Budget pro
+           PL" ist seit dem 22.12.2026 immer da, auch ohne PL-Budgets.
+
+           Seit 22.12.2026 (Wunsch Adriana Ghimp) zwei Karten statt einer
+           Kostentabelle: Budgetliste und Rechnungen.
 
            Die Karten einer Zeile sind gleich hoch (align-items: stretch).
            Bis zum 18.11.2026 stand hier "start": jede Karte war so hoch
@@ -176,11 +179,11 @@
         .fullpage-grid .fp-budget { grid-column: 2; grid-row: 1; }
         .fullpage-grid .fp-budgetpos { grid-column: 1; grid-row: 2; }
         .fullpage-grid .fp-pl { grid-column: 2; grid-row: 2; }
-        .fullpage-grid.ohne-pl .fp-budgetpos { grid-column: 1 / -1; }
         .fullpage-grid .fp-kosten { grid-column: 1 / -1; grid-row: 3; }
-        .fullpage-grid .fp-zeit { grid-column: 1 / -1; grid-row: 4; }
-        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 5; }
-        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 6; }
+        .fullpage-grid .fp-rechnungen { grid-column: 1 / -1; grid-row: 4; }
+        .fullpage-grid .fp-zeit { grid-column: 1 / -1; grid-row: 5; }
+        .fullpage-grid .fp-einnahmen { grid-column: 1 / -1; grid-row: 6; }
+        .fullpage-grid .fp-budget-log { grid-column: 1 / -1; grid-row: 7; }
         @media (max-width: 1024px) {
             .fullpage-grid { grid-template-columns: minmax(0, 1fr); }
             .fullpage-grid .card { grid-column: 1 !important; grid-row: auto !important; }
@@ -3903,23 +3906,134 @@
                         </div>
                     </div>
 
-                    <!-- Kosten-Filter und Liste (volle Breite) -->
+                    <!-- Zwei Listen statt einer Kostentabelle (22.12.2026, Wunsch
+                         Adriana Ghimp): Budgetliste und Rechnungen. Beide Karten
+                         sind gleich aufgebaut; die ids unterscheiden sich nur im
+                         Praefix (fp-b-... / fp-...), siehe App.FP_LISTEN.
+                         Spalten nach ihrer Excel "Controlling proposal and doubts". -->
+
+                    <!-- Budgetliste: geplante Positionen mit Geplant und IST -->
                     <div class="card fp-kosten">
                         <div class="card-header">
-                            <h3 class="card-title" data-i18n="projectDetails.costs">Kosten</h3>
+                            <h3 class="card-title" data-i18n="projectLists.budgetTitle">Budgetliste</h3>
+                            <div style="display: flex; gap: 0.5rem;">
+                                <!-- Spalten ein-/ausblenden (B8, 16.12.2026) -->
+                                <div class="fp-spalten-wahl">
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="App.schalteFpSpaltenAuswahl('budget', event)" data-i18n-title="projectDetails.columnsHint" title="Spalten ein- oder ausblenden und Reihenfolge ändern; Breite am Rand der Überschrift ziehen" aria-haspopup="true" aria-expanded="false" id="fp-b-spalten-knopf"><span data-i18n="projectDetails.columns">Spalten</span></button>
+                                    <div id="fp-b-spalten-auswahl" class="fp-spalten-auswahl" hidden></div>
+                                </div>
+                                <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" data-i18n="costLinks.openButton" data-i18n-title="costLinks.openButtonTitle" title="Geplante mit IST-Kosten verknüpfen">Verknüpfen</button>
+                                <button class="btn btn-primary btn-sm" onclick="App.showNewCostFormForProject('geplant')" data-i18n="projectLists.addItem">
+                                    + Position hinzufügen
+                                </button>
+                            </div>
+                        </div>
+                        <div class="filter-row" style="flex-wrap: wrap;">
+                            <div class="form-group" style="flex: 2; min-width: 200px;">
+                                <label class="form-label" data-i18n="projectDetails.searchDescSupplier">Suche (Beschreibung/Lieferant)</label>
+                                <input type="text" id="fp-b-search" class="form-control" data-i18n-placeholder="projectDetails.enterSearchTerm" placeholder="Suchbegriff eingeben..." oninput="App.filterProjectCostsDebounced('budget')">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="forms.category">Kategorie</label>
+                                <select id="fp-b-filter-category" class="form-control" onchange="App.filterProjectCosts('budget')">
+                                    <option value="" data-i18n="forms.allCategories">Alle Kategorien</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" data-i18n="forms.supplier">Lieferant</label>
+                                <select id="fp-b-filter-supplier" class="form-control" onchange="App.filterProjectCosts('budget')">
+                                    <option value="" data-i18n="forms.allSuppliers">Alle Lieferanten</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <!-- PL, Personen und "Ohne PL": Optionen füllt App.fuelleFpFilter() -->
+                                <label class="form-label" data-i18n="projectLists.plOrPerson">PL / Person</label>
+                                <select id="fp-b-filter-pl" class="form-control" onchange="App.filterProjectCosts('budget')">
+                                    <option value="" data-i18n="projectDetails.allPl">Alle PL</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="flex: 0 0 auto;">
+                                <label class="form-label" id="fp-b-anzeige-label" data-i18n="projectDetails.showLabel">Anzeigen</label>
+                                <!-- Schalter, siehe App.PROJEKT_KOSTEN_ANZEIGEN -->
+                                <div class="filter-chips" id="fp-b-filter-anzeige" role="group" aria-labelledby="fp-b-anzeige-label">
+                                    <button type="button" class="filter-chip active" data-anzeige="" aria-pressed="true" onclick="App.schalteProjektKostenAnzeige('budget', '')" data-i18n="projectDetails.showAll" data-i18n-title="projectLists.showAllItemsTitle" title="Alle Budgetpositionen">Alle</button>
+                                    <button type="button" class="filter-chip" data-anzeige="zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('budget', 'zugeordnet')" data-i18n="projectLists.withInvoice" data-i18n-title="projectLists.withInvoiceTitle" title="Positionen, mit denen mindestens eine Rechnung verknüpft ist">Mit Rechnung</button>
+                                    <button type="button" class="filter-chip" data-anzeige="nicht_zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('budget', 'nicht_zugeordnet')" data-i18n="projectLists.withoutInvoice" data-i18n-title="projectLists.withoutInvoiceTitle" title="Positionen, mit denen noch keine Rechnung verknüpft ist">Ohne Rechnung</button>
+                                </div>
+                            </div>
+                        </div>
+                        <!-- Weitere Filter: App.fpFilterBauHtml() -->
+                        <div id="fp-b-filter-bau" class="fp-filter-bau"></div>
+                        <!-- Summen der gefilterten Positionen: App.renderProjektKostenSumme() -->
+                        <div id="fp-b-costs-summe" class="fp-costs-summe" style="display: none;"></div>
+                        <!-- Massenbearbeitung -->
+                        <div id="fp-b-mass-edit-bar" class="fp-mass-edit-bar" style="display: none;">
+                            <div style="display: flex; align-items: center; gap: 1rem;">
+                                <span id="fp-b-selected-count" data-i18n="projectDetails.nSelected">0 ausgewählt</span>
+                                <select id="fp-b-mass-kostentyp" class="form-control" style="width: auto;">
+                                    <option value="" data-i18n="projectDetails.assignCostType">Kostentyp zuweisen...</option>
+                                </select>
+                                <button class="btn btn-primary btn-sm" onclick="App.applyMassKostentyp('budget')" data-i18n="projectDetails.assign">Zuweisen</button>
+                                <!-- Positionen in ein anderes Projekt kopieren (E21) -->
+                                <button class="btn btn-outline btn-sm" onclick="App.kopiereAuswahlDialog('budget')" data-i18n="projectCopy.copySelected">In Projekt kopieren</button>
+                                <button class="btn btn-outline btn-sm" onclick="App.clearCostSelection('budget')" data-i18n="actions.cancel">Abbrechen</button>
+                            </div>
+                        </div>
+                        <div class="table-container">
+                            <!-- Zeilen: App.budgetZeileHtml() - gleiche Reihenfolge -->
+                            <table id="fp-b-costs-tabelle" class="fp-liste-tabelle">
+                                <thead>
+                                    <tr>
+                                        <th data-spalte="auswahl" style="width: 40px;"><input type="checkbox" id="fp-b-select-all" onchange="App.toggleAllCosts('budget', this)"></th>
+                                        <th data-spalte="nr" style="width: 40px;" data-i18n="projectDetails.nr">Nr.</th>
+                                        <th data-spalte="datum" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'datum')"><span data-i18n="forms.date">Datum</span> <span id="fp-b-sort-datum"></span></th>
+                                        <th data-spalte="pl" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'pl')"><span data-i18n="projectLists.plOrPerson">PL / Person</span> <span id="fp-b-sort-pl"></span></th>
+                                        <th data-spalte="beschreibung" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-b-sort-beschreibung"></span></th>
+                                        <th data-spalte="kostentyp" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-b-sort-kostentyp"></span></th>
+                                        <th data-spalte="lieferant" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-b-sort-lieferant"></span></th>
+                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-b-sort-verknuepft"></span></th>
+                                        <th data-spalte="notiz" data-i18n="forms.notes">Notiz</th>
+                                        <th data-spalte="geplant" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('budget', 'betrag')"><span data-i18n="projectDetails.sumPlanned">Geplant</span> <span id="fp-b-sort-betrag"></span></th>
+                                        <th data-spalte="ist" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('budget', 'ist')" title="Summe der verknüpften Rechnungen" data-i18n-title="projectLists.actualHint"><span data-i18n="projectDetails.sumActual">IST</span> <span id="fp-b-sort-ist"></span></th>
+                                        <th data-spalte="bearbeiter" style="font-size: 0.75rem;" data-i18n="projectView.editor">Bearbeiter</th>
+                                        <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fp-b-costs-table">
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="fp-costs-pagination">
+                            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                                <span style="font-size: 0.875rem; color: #666;" data-i18n="pagination.showing">Zeige</span>
+                                <select id="fp-b-costs-per-page" class="form-control" style="width: auto;" onchange="App.changeCostsPerPage('budget')">
+                                    <option value="5">5</option>
+                                    <option value="10" selected>10</option>
+                                    <option value="20">20</option>
+                                    <option value="50">50</option>
+                                    <option value="100">100</option>
+                                </select>
+                            </div>
+                            <div id="fp-b-costs-pagination-info" style="font-size: 0.875rem; color: #666;"></div>
+                            <div id="fp-b-costs-pagination-buttons" style="display: flex; gap: 0.25rem;"></div>
+                        </div>
+                    </div>
+
+                    <!-- Rechnungen: DATEV und von Hand erfasste IST-Kosten -->
+                    <div class="card fp-rechnungen">
+                        <div class="card-header">
+                            <h3 class="card-title" data-i18n="projectLists.invoicesTitle">Rechnungen</h3>
                             <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap;">
                                 <span class="badge" style="background: #e0e0e0; color: #616161;" id="fp-rechnungen-neu-badge" title="Rechnungen, die noch zu kontrollieren sind" data-i18n-title="ui.rechnungenDieNochZuKontrollierenSind">0 Neu (zu kontrollieren)</span>
                                 <span class="badge" style="background: #fff3e0; color: #e65100;" id="fp-rechnungen-kontrolliert-badge" title="kontrolliert, noch nicht bezahlt" data-i18n-title="ui.kontrolliertNochNichtBezahlt">0 Kontrolliert</span>
                                 <span class="badge" style="background: #e8f5e9; color: #2e7d32;" id="fp-rechnungen-bezahlt-badge">0 Bezahlt</span>
                             </div>
                             <div style="display: flex; gap: 0.5rem;">
-                                <!-- Spalten ein-/ausblenden (B8, 16.12.2026) -->
                                 <div class="fp-spalten-wahl">
-                                    <button type="button" class="btn btn-outline btn-sm" onclick="App.schalteFpSpaltenAuswahl(event)" data-i18n-title="projectDetails.columnsHint" title="Spalten ein- oder ausblenden und Reihenfolge ändern; Breite am Rand der Überschrift ziehen" aria-haspopup="true" aria-expanded="false" id="fp-spalten-knopf"><span data-i18n="projectDetails.columns">Spalten</span></button>
+                                    <button type="button" class="btn btn-outline btn-sm" onclick="App.schalteFpSpaltenAuswahl('rechnungen', event)" data-i18n-title="projectDetails.columnsHint" title="Spalten ein- oder ausblenden und Reihenfolge ändern; Breite am Rand der Überschrift ziehen" aria-haspopup="true" aria-expanded="false" id="fp-spalten-knopf"><span data-i18n="projectDetails.columns">Spalten</span></button>
                                     <div id="fp-spalten-auswahl" class="fp-spalten-auswahl" hidden></div>
                                 </div>
-                                <button class="btn btn-outline btn-sm" onclick="App.openCostLinkModal()" data-i18n="costLinks.openButton" data-i18n-title="costLinks.openButtonTitle" title="Geplante mit IST-Kosten verknüpfen">Verknüpfen</button>
-                                <button class="btn btn-primary btn-sm" onclick="App.showNewCostFormForProject()" data-i18n="projectDetails.addCost">
+                                <button class="btn btn-primary btn-sm" onclick="App.showNewCostFormForProject('ist')" data-i18n="projectDetails.addCost">
                                     + Kosten hinzufügen
                                 </button>
                             </div>
@@ -3927,44 +4041,38 @@
                         <div class="filter-row" style="flex-wrap: wrap;">
                             <div class="form-group" style="flex: 2; min-width: 200px;">
                                 <label class="form-label" data-i18n="projectDetails.searchDescSupplier">Suche (Beschreibung/Lieferant)</label>
-                                <input type="text" id="fp-search" class="form-control" data-i18n-placeholder="projectDetails.enterSearchTerm" placeholder="Suchbegriff eingeben..." oninput="App.filterProjectCostsDebounced()">
+                                <input type="text" id="fp-search" class="form-control" data-i18n-placeholder="projectDetails.enterSearchTerm" placeholder="Suchbegriff eingeben..." oninput="App.filterProjectCostsDebounced('rechnungen')">
                             </div>
                             <div class="form-group">
                                 <label class="form-label" data-i18n="forms.category">Kategorie</label>
-                                <select id="fp-filter-category" class="form-control" onchange="App.filterProjectCosts()">
+                                <select id="fp-filter-category" class="form-control" onchange="App.filterProjectCosts('rechnungen')">
                                     <option value="" data-i18n="forms.allCategories">Alle Kategorien</option>
                                 </select>
                             </div>
                             <div class="form-group">
                                 <label class="form-label" data-i18n="forms.supplier">Lieferant</label>
-                                <select id="fp-filter-supplier" class="form-control" onchange="App.filterProjectCosts()">
+                                <select id="fp-filter-supplier" class="form-control" onchange="App.filterProjectCosts('rechnungen')">
                                     <option value="" data-i18n="forms.allSuppliers">Alle Lieferanten</option>
                                 </select>
                             </div>
                             <div class="form-group">
-                                <!-- PL-Filter (D17, 16.12.2026): Optionen füllt populateProjectFilters() -->
-                                <label class="form-label" data-i18n="projectDetails.plFilter">PL</label>
-                                <select id="fp-filter-pl" class="form-control" onchange="App.filterProjectCosts()">
+                                <label class="form-label" data-i18n="projectLists.plOrPerson">PL / Person</label>
+                                <select id="fp-filter-pl" class="form-control" onchange="App.filterProjectCosts('rechnungen')">
                                     <option value="" data-i18n="projectDetails.allPl">Alle PL</option>
                                 </select>
                             </div>
                             <div class="form-group" style="flex: 0 0 auto;">
                                 <label class="form-label" id="fp-anzeige-label" data-i18n="projectDetails.showLabel">Anzeigen</label>
-                                <!-- Schalter statt des frueheren Auswahlfelds "Typ" (Alle /
-                                     IST-Kosten / Provisorisch). Mehrere gleichzeitig moeglich;
-                                     gezeigt wird, was zu mindestens einem eingeschalteten
-                                     Schalter gehoert. Zustand: App.projektKostenAnzeige. -->
+                                <!-- Schalter, siehe App.PROJEKT_KOSTEN_ANZEIGEN -->
                                 <div class="filter-chips" id="fp-filter-anzeige" role="group" aria-labelledby="fp-anzeige-label">
-                                    <button type="button" class="filter-chip active" data-anzeige="" aria-pressed="true" onclick="App.schalteProjektKostenAnzeige('')" data-i18n="projectDetails.showAll" data-i18n-title="projectDetails.showAllTitle" title="Alles anzeigen: geplante Kosten und alle IST-Kosten">Alle</button>
-                                    <button type="button" class="filter-chip" data-anzeige="geplant" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('geplant')" data-i18n="projectDetails.showPlanned" data-i18n-title="projectDetails.showPlannedTitle" title="Geplante Kosten">Geplant</button>
-                                    <button type="button" class="filter-chip" data-anzeige="ist" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('ist')" data-i18n="projectDetails.showActual" data-i18n-title="projectDetails.showActualTitle" title="Alle IST-Kosten: Rechnungen und von Hand erfasste Kosten">IST</button>
-                                    <button type="button" class="filter-chip" data-anzeige="zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('zugeordnet')" data-i18n="projectDetails.showAssigned" data-i18n-title="projectDetails.showAssignedTitle" title="IST-Kosten, die einer geplanten Position zugeordnet sind – auch teilweise">Zugeordnet</button>
-                                    <button type="button" class="filter-chip" data-anzeige="nicht_zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('nicht_zugeordnet')" data-i18n="projectDetails.showUnassigned" data-i18n-title="projectDetails.showUnassignedTitle" title="IST-Kosten, die noch keiner geplanten Position zugeordnet sind oder bei denen noch ein Rest offen ist">Nicht zugeordnet</button>
+                                    <button type="button" class="filter-chip active" data-anzeige="" aria-pressed="true" onclick="App.schalteProjektKostenAnzeige('rechnungen', '')" data-i18n="projectDetails.showAll" data-i18n-title="projectLists.showAllInvoicesTitle" title="Alle Rechnungen und von Hand erfassten Kosten">Alle</button>
+                                    <button type="button" class="filter-chip" data-anzeige="zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('rechnungen', 'zugeordnet')" data-i18n="projectDetails.showAssigned" data-i18n-title="projectDetails.showAssignedTitle" title="IST-Kosten, die einer geplanten Position zugeordnet sind – auch teilweise">Zugeordnet</button>
+                                    <button type="button" class="filter-chip" data-anzeige="nicht_zugeordnet" aria-pressed="false" onclick="App.schalteProjektKostenAnzeige('rechnungen', 'nicht_zugeordnet')" data-i18n="projectDetails.showUnassigned" data-i18n-title="projectDetails.showUnassignedTitle" title="IST-Kosten, die noch keiner geplanten Position zugeordnet sind oder bei denen noch ein Rest offen ist">Nicht zugeordnet</button>
                                 </div>
                             </div>
                             <div class="form-group">
                                 <label class="form-label" data-i18n="projectDetails.control">Kontrolle</label>
-                                <select id="fp-filter-kontrolle" class="form-control" onchange="App.filterProjectCosts()" title="Nur Rechnungen mit diesem Stand" data-i18n-title="ui.nurRechnungenMitDiesemStand">
+                                <select id="fp-filter-kontrolle" class="form-control" onchange="App.filterProjectCosts('rechnungen')" title="Nur Rechnungen mit diesem Stand" data-i18n-title="ui.nurRechnungenMitDiesemStand">
                                     <option value="" data-i18n="forms.allStatus">Alle Status</option>
                                     <option value="neu" data-i18n="projectDetails.newToCheck">Neu (zu kontrollieren)</option>
                                     <option value="kontrolliert" data-i18n="status.checked">Kontrolliert</option>
@@ -3972,43 +4080,38 @@
                                 </select>
                             </div>
                         </div>
-                        <!-- Weitere Filter: Feld, Bedingung, Wert; kombinierbar und
-                             unter einem Namen speicherbar (16.12.2026).
-                             Inhalt: App.zeichneFpFilterBau() -->
                         <div id="fp-filter-bau" class="fp-filter-bau"></div>
-                        <!-- Summen der gefilterten Kosten (B7, 16.12.2026) - vorher nur
-                             als Zeilen am Ende der letzten Seite. Inhalt: renderProjektKostenSumme() -->
-                        <div id="fp-costs-summe" class="fp-costs-summe" style="display: none; flex-wrap: wrap; gap: 0.5rem 1.5rem; align-items: baseline; padding: 0.6rem 0.9rem; margin-bottom: 0.75rem; background: #f8f9fa; border: 1px solid #e3e7ec; border-radius: 6px; font-size: 0.875rem;"></div>
+                        <div id="fp-costs-summe" class="fp-costs-summe" style="display: none;"></div>
                         <!-- Massenbearbeitung -->
-                        <div id="fp-mass-edit-bar" style="display: none; padding: 0.75rem; background: #e3f2fd; border-radius: 6px; margin-bottom: 1rem;">
+                        <div id="fp-mass-edit-bar" class="fp-mass-edit-bar" style="display: none;">
                             <div style="display: flex; align-items: center; gap: 1rem;">
                                 <span id="fp-selected-count" data-i18n="projectDetails.nSelected">0 ausgewählt</span>
                                 <select id="fp-mass-kostentyp" class="form-control" style="width: auto;">
                                     <option value="" data-i18n="projectDetails.assignCostType">Kostentyp zuweisen...</option>
                                 </select>
-                                <button class="btn btn-primary btn-sm" onclick="App.applyMassKostentyp()" data-i18n="projectDetails.assign">Zuweisen</button>
-                                <!-- Geplante Positionen in ein anderes Projekt kopieren (E21) -->
-                                <button class="btn btn-outline btn-sm" onclick="App.kopiereAuswahlDialog()" data-i18n="projectCopy.copySelected">In Projekt kopieren</button>
-                                <button class="btn btn-outline btn-sm" onclick="App.clearCostSelection()" data-i18n="actions.cancel">Abbrechen</button>
+                                <button class="btn btn-primary btn-sm" onclick="App.applyMassKostentyp('rechnungen')" data-i18n="projectDetails.assign">Zuweisen</button>
+                                <!-- Von Hand erfasste Kosten in ein anderes Projekt kopieren (E21) -->
+                                <button class="btn btn-outline btn-sm" onclick="App.kopiereAuswahlDialog('rechnungen')" data-i18n="projectCopy.copySelected">In Projekt kopieren</button>
+                                <button class="btn btn-outline btn-sm" onclick="App.clearCostSelection('rechnungen')" data-i18n="actions.cancel">Abbrechen</button>
                             </div>
                         </div>
                         <div class="table-container">
-                            <table id="fp-costs-tabelle">
+                            <!-- Zeilen: App.rechnungsZeileHtml() - gleiche Reihenfolge -->
+                            <table id="fp-costs-tabelle" class="fp-liste-tabelle">
                                 <thead>
                                     <tr>
-                                        <th data-spalte="auswahl" style="width: 40px;"><input type="checkbox" id="fp-select-all" onchange="App.toggleAllCosts(this)"></th>
+                                        <th data-spalte="auswahl" style="width: 40px;"><input type="checkbox" id="fp-select-all" onchange="App.toggleAllCosts('rechnungen', this)"></th>
                                         <th data-spalte="nr" style="width: 40px;" data-i18n="projectDetails.nr">Nr.</th>
-                                        <th data-spalte="datum" style="cursor: pointer;" onclick="App.sortProjectCosts('datum')"><span data-i18n="forms.date">Datum</span> <span id="fp-sort-datum"></span></th>
-                                        <th data-spalte="pl" style="cursor: pointer;" onclick="App.sortProjectCosts('pl')">PL <span id="fp-sort-pl"></span></th>
-                                        <th data-spalte="quelle" style="cursor: pointer;" onclick="App.sortProjectCosts('quelle')"><span data-i18n="projectDetails.source">Quelle</span> <span id="fp-sort-quelle"></span></th>
-                                        <th data-spalte="lieferant" style="cursor: pointer;" onclick="App.sortProjectCosts('lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-sort-lieferant"></span></th>
-                                        <th data-spalte="beschreibung" style="cursor: pointer;" onclick="App.sortProjectCosts('beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-sort-beschreibung"></span></th>
-                                        <th data-spalte="kostentyp" style="cursor: pointer;" onclick="App.sortProjectCosts('kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-sort-kostentyp"></span></th>
-                                        <th data-spalte="status" style="cursor: pointer;" onclick="App.sortProjectCosts('typ')"><span data-i18n="forms.status">Status</span> <span id="fp-sort-typ"></span></th>
-                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-sort-verknuepft"></span></th>
-                                        <th data-spalte="kontrolle" style="cursor: pointer;" onclick="App.sortProjectCosts('bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar" data-i18n-title="ui.neuZuKontrollierenKontrolliertOderBezahl"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
+                                        <th data-spalte="datum" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'datum')"><span data-i18n="forms.date">Datum</span> <span id="fp-sort-datum"></span></th>
+                                        <th data-spalte="pl" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'pl')"><span data-i18n="projectLists.plOrPerson">PL / Person</span> <span id="fp-sort-pl"></span></th>
+                                        <th data-spalte="quelle" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'quelle')"><span data-i18n="projectDetails.source">Quelle</span> <span id="fp-sort-quelle"></span></th>
+                                        <th data-spalte="beschreibung" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-sort-beschreibung"></span></th>
+                                        <th data-spalte="kostentyp" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-sort-kostentyp"></span></th>
+                                        <th data-spalte="lieferant" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-sort-lieferant"></span></th>
+                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-sort-verknuepft"></span></th>
+                                        <th data-spalte="kontrolle" style="cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'bezahlt')" title="Neu zu kontrollieren, kontrolliert oder bezahlt - direkt hier umstellbar" data-i18n-title="ui.neuZuKontrollierenKontrolliertOderBezahl"><span data-i18n="projectDetails.control">Kontrolle</span> <span id="fp-sort-bezahlt"></span></th>
                                         <th data-spalte="notiz" data-i18n="forms.notes">Notiz</th>
-                                        <th data-spalte="betrag" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
+                                        <th data-spalte="betrag" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('rechnungen', 'betrag')"><span data-i18n="forms.amount">Betrag</span> <span id="fp-sort-betrag"></span></th>
                                         <th data-spalte="bearbeiter" style="font-size: 0.75rem;" data-i18n="projectView.editor">Bearbeiter</th>
                                         <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
                                     </tr>
@@ -4017,11 +4120,10 @@
                                 </tbody>
                             </table>
                         </div>
-                        <!-- Pagination -->
-                        <div id="fp-costs-pagination" style="display: flex; justify-content: space-between; align-items: center; padding: 1rem; border-top: 1px solid #e0e0e0;">
+                        <div class="fp-costs-pagination">
                             <div style="display: flex; align-items: center; gap: 0.5rem;">
                                 <span style="font-size: 0.875rem; color: #666;" data-i18n="pagination.showing">Zeige</span>
-                                <select id="fp-costs-per-page" class="form-control" style="width: auto;" onchange="App.changeCostsPerPage()">
+                                <select id="fp-costs-per-page" class="form-control" style="width: auto;" onchange="App.changeCostsPerPage('rechnungen')">
                                     <option value="5">5</option>
                                     <option value="10" selected>10</option>
                                     <option value="20">20</option>
@@ -4462,12 +4564,18 @@
                     <div class="form-row">
                         <div class="form-group">
                             <label class="form-label" data-i18n="ui.projektleiterPl">Projektleiter (PL) *</label>
-                            <select id="cost-pl" class="form-control" required>
+                            <select id="cost-pl" class="form-control" required onchange="App.zeigeKostenPersonFeld()">
                                 <option value="" data-i18n="ui.bitteWaehlen">Bitte wählen...</option>
                                 <option value="PL1">PL1</option>
                                 <option value="PL2">PL2</option>
                                 <option value="PL3">PL3</option>
+                                <option value="andere" data-i18n="pl.otherPerson">Andere Person …</option>
                             </select>
+                            <!-- Name, wenn die Kosten keinem PL gehoeren (22.12.2026) -->
+                            <div id="cost-person-gruppe" style="display: none; margin-top: 0.5rem;">
+                                <label class="form-label" for="cost-person" data-i18n="pl.personName">Name der Person</label>
+                                <input type="text" id="cost-person" class="form-control" list="person-vorschlaege" maxlength="120" autocomplete="off">
+                            </div>
                         </div>
                         <div class="form-group">
                             <label class="form-label" data-i18n="forms.category">Kategorie *</label>
@@ -6092,6 +6200,34 @@
             </div>
         </div>
     </div>
+
+    <!-- ==================== PERSON ZUORDNEN (22.12.2026) ====================
+         Kosten einer Person zuordnen, die im Projekt kein PL ist. Geoeffnet
+         ueber "Andere Person ..." in der Spalte PL / Person.
+         App.oeffnePersonDialog, App.bestaetigePerson -->
+    <div id="person-modal" class="modal-overlay">
+        <div class="modal" style="max-width: 440px;">
+            <div class="modal-header">
+                <h2 class="modal-title" data-i18n="pl.personTitle">Person zuordnen</h2>
+                <button type="button" class="modal-close" onclick="App.hideModal('person-modal')">&times;</button>
+            </div>
+            <form onsubmit="App.bestaetigePerson(event)">
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="form-label" for="person-name" data-i18n="pl.personName">Name der Person</label>
+                        <input type="text" id="person-name" class="form-control" list="person-vorschlaege" maxlength="120" autocomplete="off">
+                        <small style="color: #666;" data-i18n="pl.personHint">Für Kosten, die keinem PL des Projekts gehören. Der Name steht danach in der Auswahl dieses Projekts.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline" onclick="App.hideModal('person-modal')" data-i18n="actions.cancel">Abbrechen</button>
+                    <button type="submit" class="btn btn-primary" data-i18n="pl.assign">Zuordnen</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <!-- Namensvorschlaege fuer Dialog und Kostenformular: App.fuellePersonVorschlaege() -->
+    <datalist id="person-vorschlaege"></datalist>
 
     <div id="preventivi-modal" class="modal-overlay">
         <div class="modal" style="max-width: 980px;">
@@ -8121,9 +8257,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261217a"></script>
-    <script src="js/translations/en.js?v=20261217a"></script>
-    <script src="js/translations/it.js?v=20261217a"></script>
+    <script src="js/translations/de.js?v=20261222a"></script>
+    <script src="js/translations/en.js?v=20261222a"></script>
+    <script src="js/translations/it.js?v=20261222a"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -8132,11 +8268,11 @@
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261118b"></script>
+    <script src="js/data-adapter.js?v=20261222a"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261217b"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261217a"></script>
+    <script src="js/app.js?v=20261222a"></script>
 </body>
 </html>

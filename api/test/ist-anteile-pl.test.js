@@ -30,9 +30,13 @@ function methode(name) {
 
 const istAnteile = methode('istAnteile');
 const costLinkLinkBetrag = methode('costLinkLinkBetrag');
+const plSchluessel = methode('plSchluessel');
 
 function rechne(manuelle, buchungen, links) {
-    const ctx = { currentProjectCostLinks: links, costLinkLinkBetrag };
+    const ctx = {
+        currentProjectCostLinks: links, costLinkLinkBetrag, plSchluessel,
+        PL_SCHLUESSEL: ['PL1', 'PL2', 'PL3'], PERSON_PRAEFIX: 'person:'
+    };
     return istAnteile.call(ctx, manuelle, buchungen);
 }
 
@@ -79,6 +83,14 @@ test('Verknuepfung ohne Betrag (aeltere Zeilen) gilt fuer den ganzen Betrag', ()
         [{ id: 9, betrag: 120, plCategory: 'PL3', kostentyp: 'x' }],
         [{ planned_cost_id: 'g2', datev_booking_id: 9, amount: null, datev_amount: 120 }]);
     assert.deepStrictEqual(jePl(anteile), { PL2: 120 });
+});
+
+test('Person statt PL (22.12.2026): Teil bei der Person der Position, Rest bei der der Rechnung', () => {
+    const manuelle = [{ id: 'g3', type: 'geplant', plCategory: null, plPerson: 'Paula Beispiel', category: 'Technik', amount: 300 }];
+    const anteile = rechne(manuelle,
+        [{ id: 7, betrag: 500, plCategory: null, plPerson: 'Clara Muster', kostentyp: '5105' }],
+        [{ planned_cost_id: 'g3', datev_booking_id: 7, amount: 300 }]);
+    assert.deepStrictEqual(jePl(anteile), { 'person:Paula Beispiel': 300, 'person:Clara Muster': 200 });
 });
 
 test('PL-Karte und Budget nach Kostenstellen rechnen IST ueber istAnteile', () => {

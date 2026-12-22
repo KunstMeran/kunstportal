@@ -127,7 +127,6 @@ const SupabaseDataAdapter = {
 
         DataManager.getCostById = this.getCostById.bind(this);
         DataManager.updateCostFilePath = this.updateCostFilePath.bind(this);
-        DataManager.updateCostPlCategory = this.updateCostPlCategory.bind(this);
 
         // Rechnungs-Funktionen überschreiben
         DataManager.addInvoice = this.addInvoice.bind(this);
@@ -899,8 +898,9 @@ const SupabaseDataAdapter = {
                     kostentypAm: b.kostentyp_am || null,
                     kostentypVon: b.kostentyp_von || null,
                     notizen: b.notizen || '',
-                    // PL-Kategorie (PL1, PL2, PL3)
+                    // PL-Kategorie (PL1, PL2, PL3) oder eine andere Person
                     plCategory: b.pl_category || null,
+                    plPerson: b.pl_person || '',
                     // Änderungsdatum
                     updatedAt: b.updated_at || null,
                     // Audit-Felder für User-Tracking
@@ -1158,6 +1158,7 @@ const SupabaseDataAdapter = {
                 project_id: costData.projectId,
                 category: this.mapCategoryToSupabase(costData.category),
                 pl_category: costData.plCategory || null, // PL1, PL2 oder PL3
+                pl_person: costData.plPerson || null,     // oder eine andere Person
                 description: costData.description || costData.supplier || 'Kosten',
                 amount: parseFloat(costData.amount) || 0,
                 cost_type: (costData.type === 'effektiv' || costData.type === 'ist') ? 'IST' : 'Provisorisch',
@@ -1187,6 +1188,9 @@ const SupabaseDataAdapter = {
             let supabaseUpdates = {
                 category: this.mapCategoryToSupabase(updates.category),
                 pl_category: updates.plCategory || null, // PL1, PL2 oder PL3
+                // Oder eine andere Person. Ohne Namen nicht mitschicken:
+                // die API leert das Feld selbst (middleware/pl-zuordnung.js)
+                pl_person: updates.plPerson || undefined,
                 description: updates.description,
                 amount: parseFloat(updates.amount),
                 cost_type: (updates.type === 'effektiv' || updates.type === 'ist') ? 'IST' : 'Provisorisch',
@@ -1240,21 +1244,6 @@ const SupabaseDataAdapter = {
     },
 
     /**
-     * Aktualisiert nur die PL-Kategorie einer Kosten-Position
-     */
-    async updateCostPlCategory(costId, plCategory) {
-        try {
-            let updates = { pl_category: plCategory || null };
-            updates = await this.addUpdateMetadata(updates);
-            const data = await ApiClient.updateCost(costId, updates);
-            return data;
-        } catch (error) {
-            console.error('Fehler beim Aktualisieren der PL-Kategorie:', error);
-            throw error;
-        }
-    },
-
-    /**
      * HELPER-FUNKTIONEN: Datenkonvertierung
      */
 
@@ -1298,6 +1287,7 @@ const SupabaseDataAdapter = {
             projectId: supabaseCost.project_id,
             category: this.mapCategoryFromSupabase(supabaseCost.category),
             plCategory: supabaseCost.pl_category || null, // PL1, PL2 oder PL3
+            plPerson: supabaseCost.pl_person || '',       // oder eine andere Person
             description: supabaseCost.description,
             amount: parseFloat(supabaseCost.amount),
             type: supabaseCost.cost_type === 'IST' ? 'effektiv' : 'provisorisch',

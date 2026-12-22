@@ -1,6 +1,46 @@
 {
-  "version": "20261216f",
+  "version": "20261222a",
   "neu": [
+    {
+      "version": "20261222a",
+      "datum": "2026-12-22",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Statt einer Kostentabelle gibt es jetzt zwei getrennte Listen: die Budgetliste mit Geplant und IST nebeneinander und darunter die Rechnungen. Jede hat eigene Suche, Filter, Spalten und Seiten.",
+              "it": "Al posto di un'unica tabella dei costi ci sono ora due liste separate: la lista budget con previsto ed effettivo affiancati e, sotto, le fatture. Ognuna ha ricerca, filtri, colonne e pagine proprie.",
+              "en": "Instead of one cost table there are now two separate lists: the budget list with planned and actual side by side and, below it, the invoices. Each has its own search, filters, columns and pages."
+            },
+            {
+              "de": "Budgetliste: Das IST ist die Summe der verknüpften Rechnungen. Verknüpft wird direkt in der Zeile; von dort geht es mit einem Klick zur Rechnung und von der Rechnung zurück zur Budgetposition.",
+              "it": "Lista budget: l'effettivo è la somma delle fatture collegate. Il collegamento si fa direttamente nella riga; da lì si passa con un clic alla fattura e dalla fattura si torna alla voce di budget.",
+              "en": "Budget list: the actual amount is the sum of the linked invoices. Linking is done right in the row; from there one click takes you to the invoice, and from the invoice back to the budget item."
+            },
+            {
+              "de": "„Budget brutto pro PL“ ist jetzt immer sichtbar – auch wenn im Projekt noch kein Budget pro PL eingetragen ist.",
+              "it": "«Budget lordo per PL» è ora sempre visibile, anche se nel progetto non è ancora stato inserito un budget per PL.",
+              "en": "“Gross budget per PL” is now always visible – even if no budget per PL has been entered for the project yet."
+            },
+            {
+              "de": "Kosten lassen sich auch einer Person zuordnen, die kein PL ist: In der Spalte „PL / Person“ oder im Kostenformular „Andere Person …“ wählen und den Namen eintippen. Die Person erscheint in den Filtern und bei „Budget brutto pro PL“.",
+              "it": "Le spese si possono assegnare anche a una persona che non è PL: nella colonna «PL / Persona» o nel modulo dei costi scegliere «Altra persona …» e scrivere il nome. La persona compare nei filtri e in «Budget lordo per PL».",
+              "en": "Costs can also be assigned to a person who is not a PL: choose “Other person …” in the “PL / Person” column or in the cost form and type the name. The person appears in the filters and under “Gross budget per PL”."
+            },
+            {
+              "de": "„Kostentyp zuweisen“ für mehrere Zeilen funktioniert jetzt auch bei geplanten und von Hand erfassten Kosten.",
+              "it": "«Assegna tipo di costo» per più righe funziona ora anche per i costi pianificati e inseriti a mano.",
+              "en": "“Assign cost type” for several rows now also works for planned and manually entered costs."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261216f",
       "datum": "2026-12-16",

@@ -185,6 +185,9 @@ Einzelheiten: [docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md](docs/AENDERUNGEN_VE
 - [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
   wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
+- [docs/AENDERUNGEN_BUDGETLISTE_RECHNUNGEN_20261222.md](docs/AENDERUNGEN_BUDGETLISTE_RECHNUNGEN_20261222.md) -
+  Projektseite: Budgetliste und Rechnungen als zwei Listen, Kosten einer
+  Person zuordnen, Budget pro PL immer sichtbar
 - [docs/AENDERUNGEN_PROJEKTDETAIL_20261102.md](docs/AENDERUNGEN_PROJEKTDETAIL_20261102.md) -
   Projekt-Detailansicht: Rechnungskontrolle in der Bewegungstabelle,
   Zahlungsarten je Workspace, geplante Positionen gefiltert

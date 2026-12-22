@@ -159,22 +159,19 @@ test('die Dropdowns werden aus cost_types befuellt', () => {
         'die Dropdowns werden nicht aus getKostentypOptionen gefuellt');
 });
 
-test('das Massen-Zuweisen speichert die ID, nicht den Namen', () => {
+test('das Massen-Zuweisen speichert an der Buchung die ID, nicht den Namen', () => {
     const appJs = fs.readFileSync(APP_JS, 'utf8');
-    const start = appJs.indexOf('async applyMassKostentyp()');
+    const start = appJs.indexOf('async applyMassKostentyp(liste)');
     assert.notEqual(start, -1, 'applyMassKostentyp nicht gefunden');
     const block = appJs.slice(start, appJs.indexOf('},', appJs.indexOf('txt.kostentypWurdeEintraegenZugewiesen', start)));
 
-    // kostentypName darf nur noch fuer Meldungen verwendet werden.
     // updateInvoiceKostentyp steht seit dem 18.11.2026 absichtlich
     // nicht mehr hier: der Kostentyp gehoert zur Buchung, auch wenn ein
     // PDF daran haengt (siehe kostentyp-an-der-buchung.test.js).
-    for (const aufruf of ['setKostentyp', 'costTypeName:']) {
-        const zeile = block.split('\n').find((z) => z.includes(aufruf));
-        assert.ok(zeile, `${aufruf} nicht mehr in applyMassKostentyp - Test anpassen?`);
-        assert.ok(!zeile.includes('kostentypName'),
-            `${aufruf} speichert noch den Namen statt der ID: ${zeile.trim()}`);
-    }
+    // Geplante und manuelle Kosten (costs.category) tragen dagegen den
+    // Namen, wie ihn das Kostenformular schreibt.
+    assert.match(block, /DataManager\.setKostentyp\([^)]*, kostentypValue\)/);
+    assert.match(block, /ApiClient\.updateCost\([^)]*\{ category: kostentypName \}\)/);
 });
 
 test('die Migration stellt beide Tabellen um', () => {
@@ -197,7 +194,7 @@ test('die Kostenfilter der Projektseite rendern alle ueber denselben Weg', () =>
     // dadurch die ganze Tabelle.
     const appJs = fs.readFileSync(APP_JS, 'utf8');
 
-    const start = appJs.indexOf('filterProjectCosts: function()');
+    const start = appJs.indexOf('filterProjectCosts: function(liste)');
     assert.notEqual(start, -1, 'filterProjectCosts nicht gefunden');
     const block = appJs.slice(start, start + 600);
     assert.ok(block.includes('wendeProjektKostenFilterAn'),
@@ -205,76 +202,58 @@ test('die Kostenfilter der Projektseite rendern alle ueber denselben Weg', () =>
     assert.ok(!block.includes('row.innerHTML'),
         'filterProjectCosts baut wieder eigene Zeilen');
 
-    // Nur noch displayProjectCosts/renderProjectCostsPage fassen die
-    // Tabelle an - zwei Stellen, eine zum Vorbereiten, eine zum
-    // Schreiben. Kommt eine dritte dazu, ist wieder ein zweiter
-    // Renderer entstanden.
-    const stellen = [...appJs.matchAll(/getElementById\('fp-costs-table'\)/g)].length;
-    assert.equal(stellen, 2,
-        `fp-costs-table wird an ${stellen} Stellen geholt - erwartet sind displayProjectCosts und renderProjectCostsPage`);
+    // Nur zeichneFpListe schreibt in die beiden Tabellen. Kommt eine
+    // zweite Stelle dazu, ist wieder ein zweiter Renderer entstanden.
+    const stellen = [...appJs.matchAll(/this\.fpEl\(\w+, 'costs-table'\)/g)].length;
+    assert.equal(stellen, 1, `die Tabellen werden an ${stellen} Stellen geholt - erwartet ist nur zeichneFpListe`);
+    assert.doesNotMatch(appJs, /getElementById\('fp-(b-)?costs-table'\)/);
 });
 
-test('jede Zeile der Kostentabelle hat so viele Spalten wie ihr Kopf', () => {
+test('jede Zeile der beiden Listen hat so viele Spalten wie ihr Kopf', () => {
     // Genau das war am alten Renderer falsch: 8 Zellen pro Zeile in
     // einer Tabelle mit 14 Ueberschriften - die Werte standen unter
-    // den falschen Spalten. Derselbe Fehler steckte in den drei
-    // Summenzeilen.
+    // den falschen Spalten.
     //
-    // Seit 02.11.2026 sind es 15 Spalten: die Rechnungskontrolle steckt
-    // in dieser Tabelle (Spalten "Kontrolle" und "Notiz" statt der
-    // frueheren Spalte "Bezahlt").
-    //
-    // Geprueft wird deshalb nicht eine einzelne Zahl, sondern die
-    // Summe pro Zeile: colspan zaehlt mit seinem Wert, jede andere
-    // Zelle mit 1.
+    // Seit 22.12.2026 zwei Listen: Budgetliste 13 Spalten (mit Geplant
+    // und IST), Rechnungen 14 (mit Quelle und Kontrolle).
     const html = fs.readFileSync(APP_HTML, 'utf8');
     const appJs = fs.readFileSync(APP_JS, 'utf8');
+    const listen = appJs.slice(appJs.indexOf('    FP_LISTEN: {'), appJs.indexOf('    fpZustand: {'));
 
-    const tabelle = html.slice(html.lastIndexOf('<table', html.indexOf('id="fp-costs-table"')),
-        html.indexOf('id="fp-costs-table"'));
-    const spalten = [...tabelle.matchAll(/<th[\s>]/g)].length;
-    assert.equal(spalten, 15, `Kopf hat ${spalten} Spalten - Test anpassen?`);
+    for (const [liste, praefix, zeile, erwartet] of [
+        ['budget', 'fp-b-', 'budgetZeileHtml', 13], ['rechnungen', 'fp-', 'rechnungsZeileHtml', 14]]) {
+        const start = html.indexOf(`<table id="${praefix}costs-tabelle"`);
+        const kopf = html.slice(start, html.indexOf('</thead>', start));
+        assert.equal([...kopf.matchAll(/<th[\s>]/g)].length, erwartet, `${liste}: Kopf`);
 
-    const start = appJs.indexOf('renderProjectCostsPage() {');
-    assert.notEqual(start, -1, 'renderProjectCostsPage nicht gefunden');
-    const renderer = appJs.slice(start, appJs.indexOf('\n    },', start));
+        const ab = appJs.indexOf(`    ${zeile}(k, nr) {`);
+        const vorlage = appJs.slice(ab, appJs.indexOf('\n    },', ab));
+        assert.equal([...vorlage.matchAll(/<td[\s>]/g)].length, erwartet, `${liste}: Zellen je Zeile`);
 
-    // Jede Zuweisung von Zeilen-HTML einzeln betrachten.
-    // Seit 16.12.2026 stehen die drei Summenzeilen nicht mehr in der
-    // Tabelle, sondern in der Summenleiste darueber
-    // (renderProjektKostenSumme) - deshalb 3 statt 4 Vorlagen.
-    const zeilen = [...renderer.matchAll(/innerHTML\s*=\s*[`'](.*?)[`'];/gs)].map((m) => m[1]);
-    assert.ok(zeilen.length >= 3,
-        `nur ${zeilen.length} Zeilen-Vorlagen gefunden - Test anpassen?`);
-
-    for (const zeile of zeilen) {
-        const zellen = [...zeile.matchAll(/<td([^>]*)>/g)];
-        if (zellen.length === 0) continue;
-        const summe = zellen.reduce((s, z) => {
-            const treffer = /colspan="(\d+)"/.exec(z[1]);
-            return s + (treffer ? Number(treffer[1]) : 1);
-        }, 0);
-        const anfang = zeile.replace(/\s+/g, ' ').trim().slice(0, 70);
-        assert.equal(summe, spalten,
-            `Zeile belegt ${summe} von ${spalten} Spalten: ${anfang}`);
+        // die Zeile "Keine ... gefunden" geht ueber alle Spalten
+        const eintrag = listen.slice(listen.indexOf(`        ${liste}: {`));
+        assert.equal(Number(/spaltenzahl: (\d+)/.exec(eintrag)[1]), erwartet, `${liste}: spaltenzahl`);
     }
+    assert.match(appJs, /colspan="\$\{this\.FP_LISTEN\[liste\]\.spaltenzahl\}"/);
 });
 
-test('alle Filter der Projektseite werden ausgewertet', () => {
-    // Seit dem 18.11.2026 sucht gefilterteProjektKosten() die Zeilen
-    // heraus, wendeProjektKostenFilterAn() zeichnet sie. Das
-    // Auswahlfeld "Typ" (fp-filter-type) ist durch die Schalter
-    // "Anzeigen" ersetzt - siehe projekt-kosten-anzeige.test.js.
+test('alle Filter der beiden Listen werden ausgewertet', () => {
     const appJs = fs.readFileSync(APP_JS, 'utf8');
-    const start = appJs.indexOf('gefilterteProjektKosten() {');
-    assert.notEqual(start, -1, 'gefilterteProjektKosten nicht gefunden');
-    const block = appJs.slice(start, appJs.indexOf('filterProjectCostsWithSearch()', start));
-    assert.ok(block.includes('wendeProjektKostenFilterAn() {'), 'wendeProjektKostenFilterAn nicht gefunden');
-
-    for (const feld of ['fp-search', 'fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle', 'fp-filter-pl', 'projektKostenAnzeige']) {
+    const funktion = (kopf) => {
+        const start = appJs.indexOf(kopf);
+        assert.notEqual(start, -1, `${kopf} nicht gefunden`);
+        return appJs.slice(start, appJs.indexOf('\n    },', start));
+    };
+    const lesen = funktion('    leseFpFilter(liste) {');
+    for (const feld of ['search', 'filter-category', 'filter-supplier', 'filter-pl', 'filter-kontrolle']) {
+        assert.ok(lesen.includes(`wert('${feld}')`), `Filter ${feld} wird nicht gelesen`);
+    }
+    const block = funktion('    gefilterteProjektKosten() {');
+    for (const feld of ['f.suche', 'f.kategorie', 'f.lieferant', 'f.pl', 'fr.kontrolle', 'fr.anzeige', 'fb.anzeige']) {
         assert.ok(block.includes(feld), `Filter ${feld} wird nicht ausgewertet`);
     }
-    assert.ok(!block.includes('fp-filter-type'), 'das Auswahlfeld "Typ" gibt es nicht mehr');
+    assert.ok(block.includes("this.leseFpFilter('budget')") && block.includes("this.leseFpFilter('rechnungen')"),
+        'jede Liste hat ihre eigenen Filter');
     // Der Kategorie-Filter vergleicht Namen, DATEV speichert IDs.
     // Seit 16.12.2026 (B6) loest App.kostentypName() beide Seiten auf -
     // ueber cost_types und DataManager.getKostentypName.
@@ -283,18 +262,19 @@ test('alle Filter der Projektseite werden ausgewertet', () => {
     const hilfe = appJs.slice(appJs.indexOf('kostentypName: function'), appJs.indexOf('kostentypAnzeige: function'));
     assert.ok(hilfe.includes('DataManager.getKostentypName'),
         'kostentypName loest IDs nicht mehr ueber getKostentypName auf');
-    // Der alte, nie funktionierende Lieferanten-Vergleich ist weg.
-    assert.ok(!block.includes('parseInt(supplierFilter)'),
-        'der Lieferanten-Filter vergleicht wieder mit parseInt auf eine Partita IVA');
 });
 
-test('die drei Dropdowns in app.html rufen den Filter auf', () => {
+test('die Auswahlfelder in app.html filtern ihre eigene Liste', () => {
     const html = fs.readFileSync(APP_HTML, 'utf8');
-    for (const id of ['fp-filter-category', 'fp-filter-supplier', 'fp-filter-kontrolle']) {
+    const felder = [
+        ...['category', 'supplier', 'pl', 'kontrolle'].map((f) => [`fp-filter-${f}`, 'rechnungen']),
+        ...['category', 'supplier', 'pl'].map((f) => [`fp-b-filter-${f}`, 'budget'])
+    ];
+    for (const [id, liste] of felder) {
         const stelle = html.indexOf(`id="${id}"`);
         assert.notEqual(stelle, -1, `${id} fehlt in app.html`);
         const tag = html.slice(stelle, html.indexOf('>', stelle));
-        assert.ok(tag.includes('App.filterProjectCosts()'),
+        assert.ok(tag.includes(`App.filterProjectCosts('${liste}')`),
             `${id} ruft den Filter nicht auf`);
     }
 });
