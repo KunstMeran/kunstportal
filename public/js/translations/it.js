@@ -3665,3 +3665,8 @@ Object.assign(translations_it.fpFilter, {
     "field_geplant": "Previsto",
     "field_ist": "Effettivo"
 });
+
+// Shop: Depot wird immer gerechnet, 22.12.2026
+Object.assign(translations_it.ui, {
+    "immerGerechnet": "viene sempre calcolato"
+});

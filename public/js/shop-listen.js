@@ -212,6 +212,12 @@ const ShopListen = {
      *   K = J × E      (Totale VP, ggf. + Korrektur, z.B. "=SUM(J*E)-100")
      *   L = F × H      (Totale Warenwert)
      * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Zellen zählen als 0 (wie Excel).
+     *
+     * Ausnahme Depot F (22.12.2026): wird IMMER gerechnet, ein fester Wert
+     * zählt nicht. In der Excel war das Depot z. B. bei den Loqi Taschen
+     * von Hand eingetippt - jeder Verkauf im Portal erhöhte E, das Depot
+     * blieb stehen (Hinweis Helga). Gleicher Fehler wie am 14.12.2026 bei
+     * der Kommission. I, K und L bleiben, wie sie sind.
      */
     berechneBesitz(z) {
         const n = (v) => this.zahl(v);
@@ -222,7 +228,7 @@ const ShopListen = {
             if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
             return rechne();
         };
-        const F = wert('F', z.depot_fest, () => o(D) - o(E));
+        const F = o(D) - o(E);
         const I = wert('I', z.i_fest, () => o(D) * o(H));
         const K = wert('K', z.k_fest, () => o(J) * o(E) + o(z.k_korrektur));
         const L = wert('L', z.l_fest, () => o(F) * o(H));
@@ -269,6 +275,9 @@ const ShopListen = {
      *   M = L x G        (Totale VP)
      * Fest eingetippte Werte (*_fest) haben Vorrang. Leere Zellen
      * zaehlen in Rechnungen als 0 (wie Excel).
+     * Ausnahme Depot H im Blatt "2026" (22.12.2026): immer gerechnet,
+     * sonst reduziert ein Verkauf das Depot nicht. Im Archiv bleiben
+     * feste Werte stehen (abgeschlossen) - wie bei der Kommission.
      */
     berechneBuecherKommission(z) {
         const n = (v) => this.zahl(v);
@@ -279,7 +288,7 @@ const ShopListen = {
             if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
             return rechne();
         };
-        const H = wert('H', z.depot_fest, () => o(F) - o(G));
+        const H = this.istLaufendeKommission(z) ? o(F) - o(G) : wert('H', z.depot_fest, () => o(F) - o(G));
         const J = wert('J', z.j_fest, () => o(I) * o(G));
         const M = wert('M', z.m_fest, () => o(L) * o(G));
         return { F, G, H, I, J, K, L, M, fest };
@@ -287,7 +296,7 @@ const ShopListen = {
 
     regelTextBuecherKommission(z, col) {
         switch (col) {
-            case 'H': return z.depot_fest != null ? 'fest eingetippt' : '= F \u2212 G';
+            case 'H': return (z.depot_fest != null && !this.istLaufendeKommission(z)) ? 'fest eingetippt' : '= F \u2212 G';
             case 'J': return z.j_fest != null ? 'fest eingetippt' : '= I \u00d7 G';
             case 'M': return z.m_fest != null ? 'fest eingetippt' : '= L \u00d7 G';
             default: return '';
@@ -322,7 +331,8 @@ const ShopListen = {
      *   I = G - H - J    (Depot; in einigen Zeilen ohne J, siehe i_basis)
      *   O = M x G  oder  M x H     (Totale EP, siehe o_basis)
      *   P = H x N  oder  H x Q     (Totale VP, siehe p_basis)
-     * Fest eingetippte Werte (*_fest) haben Vorrang.
+     * Fest eingetippte Werte (*_fest) haben Vorrang - ausser beim Depot I,
+     * das immer gerechnet wird (22.12.2026, siehe berechneBesitz).
      */
     berechneBuecherBesitz(z) {
         const n = (v) => this.zahl(v);
@@ -334,7 +344,7 @@ const ShopListen = {
             if (n(festWert) !== null) { fest[key] = true; return n(festWert); }
             return rechne();
         };
-        const I = wert('I', z.depot_fest, () => (z.i_basis === 'GH' ? o(G) - o(H) : o(G) - o(H) - o(J)));
+        const I = z.i_basis === 'GH' ? o(G) - o(H) : o(G) - o(H) - o(J);
         const O = wert('O', z.o_fest, () => o(M) * (z.o_basis === 'H' ? o(H) : o(G)));
         const P = wert('P', z.p_fest, () => o(H) * (z.p_basis === 'Q' ? o(Q) : o(N)));
         return { G, H, I, J, K, L, M, N, O, P, Q, fest };
@@ -342,7 +352,7 @@ const ShopListen = {
 
     regelTextBuecherBesitz(z, col) {
         switch (col) {
-            case 'I': return z.depot_fest != null ? 'fest eingetippt' : (z.i_basis === 'GH' ? '= G \u2212 H' : '= G \u2212 H \u2212 J');
+            case 'I': return z.i_basis === 'GH' ? '= G \u2212 H' : '= G \u2212 H \u2212 J';
             case 'O': return z.o_fest != null ? 'fest eingetippt' : (z.o_basis === 'H' ? '= M \u00d7 H' : '= M \u00d7 G');
             case 'P': return z.p_fest != null ? 'fest eingetippt' : (z.p_basis === 'Q' ? '= H \u00d7 Q' : '= H \u00d7 N');
             default: return '';
@@ -352,7 +362,7 @@ const ShopListen = {
     regelTextBesitz(z, col) {
         const f = (v) => String(this.zahl(v)).replace('.', ',');
         switch (col) {
-            case 'F': return z.depot_fest != null ? 'fest eingetippt' : '= D − E';
+            case 'F': return '= D − E';
             case 'I': return z.i_fest != null ? 'fest eingetippt' : '= D × H';
             case 'K': return z.k_fest != null ? 'fest eingetippt'
                 : (this.zahl(z.k_korrektur) ? `= J × E ${this.zahl(z.k_korrektur) < 0 ? '−' : '+'} ${f(Math.abs(this.zahl(z.k_korrektur)))}` : '= J × E');

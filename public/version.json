@@ -1,6 +1,26 @@
 {
-  "version": "20261222a",
+  "version": "20261222b",
   "neu": [
+    {
+      "version": "20261222b",
+      "datum": "2026-12-22",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Shop",
+            "it": "Shop",
+            "en": "Shop"
+          },
+          "punkte": [
+            {
+              "de": "Listen „im Besitz“ und Bücher: Der Depotbestand wird jetzt immer aus Stückzahl minus Verkauf gerechnet. Bei einigen Zeilen (z. B. Loqi Taschen) war er fest eingetragen und blieb nach einem Verkauf stehen.",
+              "it": "Liste «in possesso» e libri: la giacenza in deposito viene ora sempre calcolata come quantità meno vendite. In alcune righe (ad es. borse Loqi) era inserita a mano e non cambiava dopo una vendita.",
+              "en": "“Owned” and book lists: the stock is now always calculated as quantity minus sales. In some rows (e.g. Loqi bags) it had been typed in and did not change after a sale."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261222a",
       "datum": "2026-12-22",

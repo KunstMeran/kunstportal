@@ -185,6 +185,8 @@ Einzelheiten: [docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md](docs/AENDERUNGEN_VE
 - [docs/SHOP_KONZEPT.html](docs/SHOP_KONZEPT.html) - fuer die Abstimmung:
   wie der Shop heute laeuft (Excel-Listen, Kassabuch, DATEV, Besucher),
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
+- [docs/AENDERUNGEN_SHOP_DEPOT_20261222.md](docs/AENDERUNGEN_SHOP_DEPOT_20261222.md) -
+  Shop: Depot geht bei jedem Verkauf zurück (22.12.2026)
 - [docs/AENDERUNGEN_BUDGETLISTE_RECHNUNGEN_20261222.md](docs/AENDERUNGEN_BUDGETLISTE_RECHNUNGEN_20261222.md) -
   Projektseite: Budgetliste und Rechnungen als zwei Listen, Kosten einer
   Person zuordnen, Budget pro PL immer sichtbar

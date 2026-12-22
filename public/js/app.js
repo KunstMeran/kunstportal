@@ -26502,7 +26502,7 @@ const App = {
         [['stueckzahl', 'D'], ['verkauf', 'E'], ['ep', 'H'], ['vp', 'J']].forEach(([f, col]) => setze(`bes-${f}`, zahlText(f, col)));
         if (!z && vorlage) setze('bes-ep', vorlage.ep_formel || zahlOderLeer(vorlage.ep));
         if (!z && vorlage) setze('bes-vp', zahlOderLeer(vorlage.vp));
-        ['depot', 'i', 'k', 'l'].forEach(k => setze(`bes-${k}-fest`, zahlOderLeer(z ? z[k === 'depot' ? 'depot_fest' : `${k}_fest`] : null)));
+        ['i', 'k', 'l'].forEach(k => setze(`bes-${k}-fest`, zahlOderLeer(z ? z[`${k}_fest`] : null)));
         setze('bes-k-korrektur', zahlOderLeer(z ? z.k_korrektur : null));
         setze('bes-notizen', z ? Object.values(z.notizen_rechts || {}).filter(Boolean).join('\n') : '');
         document.getElementById('bes-notizen').dataset.original = document.getElementById('bes-notizen').value;
@@ -26580,7 +26580,9 @@ const App = {
             if (p.fehler) { fehler.push(`${name}: ${p.fehler}`); return null; }
             return p.wert;
         };
-        daten.depot_fest = zahl('bes-depot-fest', 'F fest');
+        // Das Depot wird immer gerechnet (22.12.2026). Ein alter fester Wert
+        // aus der Excel faellt beim naechsten Speichern der Zeile weg.
+        daten.depot_fest = null;
         daten.i_fest = zahl('bes-i-fest', 'I fest');
         daten.k_fest = zahl('bes-k-fest', 'K fest');
         daten.k_korrektur = zahl('bes-k-korrektur', App.tx('txt.kKorrektur', "K Korrektur"));
@@ -26725,7 +26727,11 @@ const App = {
             const b = S.berechneBesitz(z);
             const tz = z.text_zellen || {};
             return S.BESITZ_SPALTEN.map(sp => {
-                if (sp.col in tz) return tz[sp.col];
+                // Rechenzellen, die in der Excel leer waren, bleiben nur leer,
+                // solange nichts zu rechnen ist - sonst fehlten Totale VP und
+                // Warenwert in der Datei, obwohl sie in der Liste stehen
+                const leereRechnung = sp.typ === 'rechnung' && tz[sp.col] === '';
+                if (sp.col in tz && !(leereRechnung && b[sp.col])) return tz[sp.col];
                 if (sp.typ === 'text') {
                     const notizen = sp.col === 'R' ? Object.values(z.notizen_rechts || {}).filter(Boolean) : [];
                     return [z[sp.feld] || '', ...notizen].filter(Boolean).join('\n');
@@ -26834,12 +26840,12 @@ const App = {
     // unter "Rechenspalten" aufklappbar.
     BUECHER_REGELN: {
         'buecher-kommission': [
-            { feld: 'depot_fest', titel: 'H Depot Stk.', typ: 'zahl' },
+            // Im Blatt "2026" wird das Depot immer gerechnet (22.12.2026)
+            { feld: 'depot_fest', titel: 'H Depot Stk. (nur Archiv)', typ: 'zahl' },
             { feld: 'j_fest', titel: 'J Totale EP', typ: 'zahl' },
             { feld: 'm_fest', titel: 'M Totale VP', typ: 'zahl' }
         ],
         'buecher-besitz': [
-            { feld: 'depot_fest', titel: 'I Depot Stk.', typ: 'zahl' },
             { feld: 'i_basis', titel: 'I rechnet', typ: 'auswahl',
               optionen: [['GHJ', 'G − H − J (mit Ausgeschieden)'], ['GH', 'G − H (ohne Ausgeschieden)']] },
             { feld: 'o_fest', titel: 'O Totale EP', typ: 'zahl' },
@@ -27160,6 +27166,9 @@ const App = {
         const k = this.buKonfig(this.buAktuell.liste);
         const S = ShopListen;
         const { daten } = this.buLiesMaske();
+        // Das Blatt entscheidet, ob ein festes Depot zaehlt (nur im Archiv)
+        const zeile = this.buDaten[this.buAktuell.liste].find(x => x.id === this.buAktuell.id);
+        daten.blatt = zeile ? zeile.blatt : undefined;
         const b = k.berechne(daten);
         el.innerHTML = k.spalten().filter(sp => sp.typ === 'rechnung').map(sp => {
             const regel = k.regelText(daten, sp.col);
