@@ -187,12 +187,16 @@ test('Karte: Personen und "Ohne PL" haben eigene Zeilen', async () => {
         [{ id: 1, betrag: 200, plCategory: 'PL1' }]);
     assert.match(html, /Clara Muster<\/span>.*Geplant 100,00\s€.*Ohne PL<\/span>.*IST 40,00\s€/);
     assert.match(html, /Summe PL-Budgets \(brutto\)<\/span> <span[^>]*>500,00\s€/);
-    assert.match(html, /Frei 300,00\s€/);
+    // Frei = Budget - Geplant (seit 28.12.2026); die Rechnung ohne
+    // Budgetposition steht als "nicht geplant" daneben
+    assert.match(html, /Frei 500,00\s€/);
+    assert.match(html, /nicht geplant: 200,00\s€/);
     assert.doesNotMatch(html, /noch kein Budget pro PL/);
 });
 
 test('Karte: ueberzogenes PL-Budget wird als solches gezeigt', async () => {
-    const html = await karte({ budget: 1000, budgetPl1: 100 }, [], [{ id: 1, betrag: 250, plCategory: 'PL1' }]);
+    const html = await karte({ budget: 1000, budgetPl1: 100 },
+        [{ id: 'g1', type: 'geplant', plCategory: 'PL1', amount: 250 }]);
     assert.match(html, /Über 150,00\s€/);
 });
 

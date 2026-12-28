@@ -795,9 +795,12 @@ test('Rueckfrage vor dem Loeschen: Symbol statt Emoji, Texte aus den Uebersetzun
 });
 
 test('Spaltentitel "Verknuepft" im Projektdetail ist uebersetzt', () => {
-    for (const [liste, praefix] of [['budget', 'fp-b-'], ['rechnungen', 'fp-']]) {
+    // In der Budgetliste heisst die Spalte seit 28.12.2026 "Rechnung"
+    for (const [liste, praefix, schluessel, text] of [
+        ['budget', 'fp-b-', 'projectLists\\.invoiceColumn', 'Rechnung'],
+        ['rechnungen', 'fp-', 'costLinks\\.column', 'Verknüpft']]) {
         assert.match(APP_HTML, new RegExp(
-            `onclick="App\\.sortProjectCosts\\('${liste}', 'verknuepft'\\)"><span data-i18n="costLinks\\.column">Verknüpft</span> <span id="${praefix}sort-verknuepft"></span></th>`), liste);
+            `onclick="App\\.sortProjectCosts\\('${liste}', 'verknuepft'\\)"><span data-i18n="${schluessel}">${text}</span> <span id="${praefix}sort-verknuepft"></span></th>`), liste);
     }
 });
 

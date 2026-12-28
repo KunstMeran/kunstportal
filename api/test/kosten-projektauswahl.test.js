@@ -101,6 +101,9 @@ function ladeApp(server = {}) {
     App.allProjectsUnfiltered = [];
     sandbox.DataManager = {
         getActiveCostTypes: () => [],
+        getKostentypOptionen: () => [],
+        getKostentypGruppen: () => [],
+        getKostentypName: () => '',
         getActiveSuppliers: () => [],
         getProjects: async () => {
             aufrufe.getProjects++;

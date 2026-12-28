@@ -8,7 +8,7 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261222b">
+    <meta name="app-version" content="20261228a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -3890,7 +3890,11 @@
                     <div class="card fp-budgetpos">
                         <div class="card-header">
                             <h3 class="card-title" data-i18n="projectView.byCostTypeTitle">Nach Kostentyp: Budget, Geplant, IST</h3>
-                            <button type="button" class="btn btn-outline btn-sm" id="fp-budgetpos-bearbeiten" onclick="App.oeffneBudgetPositionen()" hidden data-i18n="budgetPositions.edit">Budget bearbeiten</button>
+                            <div style="display: flex; gap: 0.5rem; align-items: center;">
+                                <!-- PL oder Person, gefuellt von App.budgetposFilter() -->
+                                <select id="fp-budgetpos-filter" class="form-control" style="width: auto;" onchange="App.filterBudgetPositionen()" aria-label="PL / Person" data-i18n-title="projectLists.plOrPerson" title="PL / Person"></select>
+                                <button type="button" class="btn btn-outline btn-sm" id="fp-budgetpos-bearbeiten" onclick="App.oeffneBudgetPositionen()" hidden data-i18n="budgetPositions.edit">Budget bearbeiten</button>
+                            </div>
                         </div>
                         <div id="fp-budgetpos-inhalt"></div>
                     </div>
@@ -3991,10 +3995,11 @@
                                         <th data-spalte="beschreibung" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'beschreibung')"><span data-i18n="forms.description">Beschreibung</span> <span id="fp-b-sort-beschreibung"></span></th>
                                         <th data-spalte="kostentyp" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'kostentyp')"><span data-i18n="projectDetails.costType">Kostentyp</span> <span id="fp-b-sort-kostentyp"></span></th>
                                         <th data-spalte="lieferant" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'lieferant')"><span data-i18n="forms.supplier">Lieferant</span> <span id="fp-b-sort-lieferant"></span></th>
-                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'verknuepft')"><span data-i18n="costLinks.column">Verknüpft</span> <span id="fp-b-sort-verknuepft"></span></th>
+                                        <th data-spalte="verknuepft" style="cursor: pointer;" onclick="App.sortProjectCosts('budget', 'verknuepft')"><span data-i18n="projectLists.invoiceColumn">Rechnung</span> <span id="fp-b-sort-verknuepft"></span></th>
                                         <th data-spalte="notiz" data-i18n="forms.notes">Notiz</th>
                                         <th data-spalte="geplant" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('budget', 'betrag')"><span data-i18n="projectDetails.sumPlanned">Geplant</span> <span id="fp-b-sort-betrag"></span></th>
                                         <th data-spalte="ist" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('budget', 'ist')" title="Summe der verknüpften Rechnungen" data-i18n-title="projectLists.actualHint"><span data-i18n="projectDetails.sumActual">IST</span> <span id="fp-b-sort-ist"></span></th>
+                                        <th data-spalte="offen" style="text-align: right; cursor: pointer;" onclick="App.sortProjectCosts('budget', 'offen')" title="Geplant − IST" data-i18n-title="projectLists.openCostsHint"><span data-i18n="projectLists.openCosts">Offene Kosten</span> <span id="fp-b-sort-offen"></span></th>
                                         <th data-spalte="bearbeiter" style="font-size: 0.75rem;" data-i18n="projectView.editor">Bearbeiter</th>
                                         <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
                                     </tr>
@@ -4180,8 +4185,7 @@
                             <div style="font-size: 2rem; font-weight: 700;" id="fp-budget-total">0 EUR</div>
                             <div style="font-size: 0.875rem; color: #666;" data-i18n="projectView.totalBudgetGross">Gesamtbudget (brutto)</div>
                         </div>
-                        <div class="budget-bar" id="fp-budget-bar" style="height: 30px; margin-bottom: 1rem;">
-                        </div>
+                        <div id="fp-budget-bar" style="margin-bottom: 1rem;"></div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; text-align: center;">
                             <div style="padding: 0.75rem; background: rgba(231, 76, 60, 0.1); border-radius: 8px;">
                                 <div style="font-weight: 600; color: #e74c3c;" id="fp-ist-total">0 EUR</div>
@@ -4195,6 +4199,7 @@
                         <div style="text-align: center; margin-top: 1rem; padding: 1rem; background: rgba(39, 174, 96, 0.1); border-radius: 8px;">
                             <div style="font-size: 1.5rem; font-weight: 700; color: #27ae60;" id="fp-available">0 EUR</div>
                             <div style="font-size: 0.875rem; color: #666;" data-i18n="projects.available">Verfügbar</div>
+                            <div id="fp-available-hinweis"></div>
                         </div>
 
                         <!-- Finanzierung: was von Geldgebern geplant/zugesagt
@@ -4578,7 +4583,7 @@
                             </div>
                         </div>
                         <div class="form-group">
-                            <label class="form-label" data-i18n="forms.category">Kategorie *</label>
+                            <label class="form-label" for="cost-category"><span data-i18n="budgetPositions.colCostCenter">Kostenstelle</span> *</label>
                             <select id="cost-category" class="form-control" required>
                                 <!-- Wird dynamisch aus Config geladen -->
                             </select>
@@ -8257,9 +8262,9 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261222b"></script>
-    <script src="js/translations/en.js?v=20261222b"></script>
-    <script src="js/translations/it.js?v=20261222b"></script>
+    <script src="js/translations/de.js?v=20261228a"></script>
+    <script src="js/translations/en.js?v=20261228a"></script>
+    <script src="js/translations/it.js?v=20261228a"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
@@ -8273,6 +8278,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261222b"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261222b"></script>
+    <script src="js/app.js?v=20261228a"></script>
 </body>
 </html>

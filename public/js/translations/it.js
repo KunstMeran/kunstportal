@@ -3638,7 +3638,7 @@ translations_it.projectLists = {
     "sumActualLinked": "Effettivo collegato",
     "sumActualAll": "Effettivo totale",
     "actualAllHint": "Tutte le fatture, anche senza collegamento",
-    "availableHint": "Budget − effettivo totale − previsto",
+    "availableHint": "Budget − previsto",
     "sumInvoices": "Totale",
     "sumLinked": "di cui collegato",
     "sumUnlinked": "non ancora collegato",
@@ -3670,3 +3670,19 @@ Object.assign(translations_it.fpFilter, {
 Object.assign(translations_it.ui, {
     "immerGerechnet": "viene sempre calcolato"
 });
+
+// Rueckmeldung Adriana 22.12.2026, Paket 1 (Anzeige), 28.12.2026
+Object.assign(translations_it.projectLists, {
+    "invoiceColumn": "Fattura",
+    "openCosts": "Costi aperti",
+    "openCostsHint": "Previsto − effettivo",
+    "unplanned": "non previsto",
+    "unplannedHint": "Costi effettivi senza voce di budget o oltre l’importo previsto – non sottratti da «Disponibile»"
+});
+Object.assign(translations_it.budgetPositions, {
+    "allResponsible": "Tutti i PL / tutte le persone",
+    "groupTotal": "Totale",
+    "alsoInvolved": "anche"
+});
+translations_it.projectView.actualOfPlanned = "di cui effettivo";
+translations_it.fpFilter.field_offen = "Costi aperti";

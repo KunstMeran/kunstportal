@@ -214,14 +214,14 @@ test('jede Zeile der beiden Listen hat so viele Spalten wie ihr Kopf', () => {
     // einer Tabelle mit 14 Ueberschriften - die Werte standen unter
     // den falschen Spalten.
     //
-    // Seit 22.12.2026 zwei Listen: Budgetliste 13 Spalten (mit Geplant
-    // und IST), Rechnungen 14 (mit Quelle und Kontrolle).
+    // Seit 22.12.2026 zwei Listen: Budgetliste 14 Spalten (mit Geplant,
+    // IST und - seit 28.12.2026 - Offene Kosten), Rechnungen 14 (mit Quelle und Kontrolle).
     const html = fs.readFileSync(APP_HTML, 'utf8');
     const appJs = fs.readFileSync(APP_JS, 'utf8');
     const listen = appJs.slice(appJs.indexOf('    FP_LISTEN: {'), appJs.indexOf('    fpZustand: {'));
 
     for (const [liste, praefix, zeile, erwartet] of [
-        ['budget', 'fp-b-', 'budgetZeileHtml', 13], ['rechnungen', 'fp-', 'rechnungsZeileHtml', 14]]) {
+        ['budget', 'fp-b-', 'budgetZeileHtml', 14], ['rechnungen', 'fp-', 'rechnungsZeileHtml', 14]]) {
         const start = html.indexOf(`<table id="${praefix}costs-tabelle"`);
         const kopf = html.slice(start, html.indexOf('</thead>', start));
         assert.equal([...kopf.matchAll(/<th[\s>]/g)].length, erwartet, `${liste}: Kopf`);

@@ -1,6 +1,41 @@
 {
-  "version": "20261222b",
+  "version": "20261228a",
   "neu": [
+    {
+      "version": "20261228a",
+      "datum": "2026-12-28",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "„Verfügbar“ ist jetzt überall auf der Projektseite Budget minus Geplant. Eine geplante Position mit verknüpfter Rechnung wird nicht mehr doppelt abgezogen. IST-Kosten, die in keiner Planung stecken, stehen als „nicht geplant“ daneben.",
+              "it": "«Disponibile» è ora in tutta la pagina del progetto il budget meno il previsto. Una voce prevista con fattura collegata non viene più sottratta due volte. I costi effettivi non previsti sono indicati accanto come «non previsto».",
+              "en": "“Available” is now budget minus planned everywhere on the project page. A planned item with a linked invoice is no longer deducted twice. Actual costs that were never planned are shown next to it as “not planned”."
+            },
+            {
+              "de": "Budgetliste: neue Spalte „Offene Kosten“ (Geplant minus IST) nach dem IST. Die Spalte „Verknüpft“ heißt dort jetzt „Rechnung“.",
+              "it": "Lista budget: nuova colonna «Costi aperti» (previsto meno effettivo) dopo l’effettivo. La colonna «Collegato» si chiama ora «Fattura».",
+              "en": "Budget list: new column “Open costs” (planned minus actual) after the actual amount. The “Linked” column is now called “Invoice”."
+            },
+            {
+              "de": "„Nach Kostentyp“ zeigt zu jeder Kostenstelle den PL oder die verantwortliche Person und lässt sich danach filtern.",
+              "it": "«Per tipo di costo» mostra per ogni centro di costo il PL o la persona responsabile e si può filtrare di conseguenza.",
+              "en": "“By cost type” shows the PL or responsible person for each cost centre and can be filtered by them."
+            },
+            {
+              "de": "Kosten erfassen: Statt „Kategorie“ wählt man jetzt die Kostenstelle mit Nummer, z. B. „5105 Produktionskosten“. Bei Ausstellungen stehen nur die 5000er zur Auswahl.",
+              "it": "Inserimento costi: al posto della «Categoria» si sceglie ora il centro di costo con il numero, ad es. «5105 Produktionskosten». Per le mostre sono disponibili solo i centri di costo 5000.",
+              "en": "Entering costs: instead of a “Category” you now choose the cost centre with its number, e.g. “5105 Produktionskosten”. For exhibitions only the 5000 range is offered."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261222b",
       "datum": "2026-12-22",

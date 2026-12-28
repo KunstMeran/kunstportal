@@ -3638,7 +3638,7 @@ translations_en.projectLists = {
     "sumActualLinked": "Actual (linked)",
     "sumActualAll": "Actual (total)",
     "actualAllHint": "All invoices, including unlinked ones",
-    "availableHint": "Budget − actual (total) − planned",
+    "availableHint": "Budget − planned",
     "sumInvoices": "Total",
     "sumLinked": "of which linked",
     "sumUnlinked": "not linked yet",
@@ -3670,3 +3670,19 @@ Object.assign(translations_en.fpFilter, {
 Object.assign(translations_en.ui, {
     "immerGerechnet": "always calculated"
 });
+
+// Rueckmeldung Adriana 22.12.2026, Paket 1 (Anzeige), 28.12.2026
+Object.assign(translations_en.projectLists, {
+    "invoiceColumn": "Invoice",
+    "openCosts": "Open costs",
+    "openCostsHint": "Planned − actual",
+    "unplanned": "not planned",
+    "unplannedHint": "Actual costs without a budget item or above the planned amount – not deducted from “Available”"
+});
+Object.assign(translations_en.budgetPositions, {
+    "allResponsible": "All PLs / people",
+    "groupTotal": "Total",
+    "alsoInvolved": "also"
+});
+translations_en.projectView.actualOfPlanned = "of which actual";
+translations_en.fpFilter.field_offen = "Open costs";

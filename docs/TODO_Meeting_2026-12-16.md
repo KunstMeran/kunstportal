@@ -75,5 +75,19 @@ Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AE
 - [~] „Budget pro PL“ auch ohne PL-Budgets sichtbar (Stadtraum Meran)
 - [~] Kosten einer frei eingetragenen Person zuordnen (Teil von E24)
 - [ ] Stadtraum Meran: Budget je Kostenstelle und PL eintragen (Martina)
-- [ ] Entscheidung: „Verfügbar“ bei verknüpften Positionen – nur noch den offenen Teil von Geplant abziehen?
-- [ ] Entscheidung: Dürfen PL weiter IST-Kosten von Hand erfassen? (Excel: Rechnungen erfasst nur Barbara)
+- [x] Entscheidung: „Verfügbar“ = Budget − Geplant (Adriana, 22.12.2026)
+- [x] Entscheidung: PL erfassen keine IST-Kosten mehr von Hand (Adriana, 22.12.2026) – Umsetzung siehe Paket 2
+
+## Antwort Adriana 22.12.2026, 17:15 und 17:27 Uhr
+### Paket 1: Anzeige (Version 20261228a) – siehe AENDERUNGEN_BUDGET_ANZEIGE_20261228.md
+- [~] Budgetliste: Spalte „Verknüpft“ heißt „Rechnung“, neue Spalte „Offene Kosten“
+- [~] „Verfügbar“ = Budget − Geplant, Leiste über der Budgetliste in ihrer Reihenfolge
+- [~] Kostenstellen: Spalte und Filter PL / Person
+- [~] Kostenformular: Kostenstelle mit Nummer statt Kategorie
+### Paket 2: Rechte
+- [ ] Reiter IST für PL entfernen, auch in der API sperren – klären: wer darf noch (Barbara, Admins)?
+- [ ] Preventivi löschen mit Schreibrecht (bisher Löschrecht auf Projekte)
+- [ ] Befristetes Recht „Projektbudget ändern“ für Adriana zum Testen – mit Martina klären
+### Paket 3: Preventivi
+- [ ] Mehrere Preventivi wählen und summieren
+- [ ] Erster eingegebener Betrag bleibt als „Preventivo 1“ erhalten

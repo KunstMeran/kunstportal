@@ -3638,7 +3638,7 @@ translations_de.projectLists = {
     "sumActualLinked": "IST verknüpft",
     "sumActualAll": "IST gesamt",
     "actualAllHint": "Alle Rechnungen, auch ohne Verknüpfung",
-    "availableHint": "Budget − IST gesamt − Geplant",
+    "availableHint": "Budget − Geplant",
     "sumInvoices": "Summe",
     "sumLinked": "davon verknüpft",
     "sumUnlinked": "noch nicht verknüpft",
@@ -3670,3 +3670,19 @@ Object.assign(translations_de.fpFilter, {
 Object.assign(translations_de.ui, {
     "immerGerechnet": "wird immer gerechnet"
 });
+
+// Rueckmeldung Adriana 22.12.2026, Paket 1 (Anzeige), 28.12.2026
+Object.assign(translations_de.projectLists, {
+    "invoiceColumn": "Rechnung",
+    "openCosts": "Offene Kosten",
+    "openCostsHint": "Geplant − IST",
+    "unplanned": "nicht geplant",
+    "unplannedHint": "IST-Kosten ohne Budgetposition oder über dem geplanten Betrag – in „Verfügbar“ nicht abgezogen"
+});
+Object.assign(translations_de.budgetPositions, {
+    "allResponsible": "Alle PL / Personen",
+    "groupTotal": "Summe",
+    "alsoInvolved": "auch"
+});
+translations_de.projectView.actualOfPlanned = "davon IST";
+translations_de.fpFilter.field_offen = "Offene Kosten";

@@ -51,11 +51,13 @@ klein darunter der Text aus DATEV.
 - **IST gesamt** = alle Rechnungen und manuellen IST-Kosten, auch ohne
   Verknüpfung
 - **Verfügbar** = Budget − IST gesamt − Geplant (unverändert, überall gleich)
+  – **seit 28.12.2026: Budget − Geplant**, siehe
+  `AENDERUNGEN_BUDGET_ANZEIGE_20261228.md`
 - Summenleiste der Budgetliste: Budget und Verfügbar nur ohne Filter
   (Projekt) oder mit reinem PL-Filter (Budget des PL)
 - Summenleiste der Rechnungen: Summe, davon verknüpft, noch nicht verknüpft
 
-**Offen (Entscheidung Kunst Meran):** Ist eine Position mit einer Rechnung
+**Entschieden am 22.12.2026 (Verfügbar = Budget − Geplant). Damals offen:** Ist eine Position mit einer Rechnung
 verknüpft, wird in „Verfügbar“ beides abgezogen – der geplante Betrag und
 die Rechnung. Bisher wurde der geplante Betrag von Hand reduziert. Soll er
 stehen bleiben, müsste „Verfügbar“ nur noch den offenen Teil von Geplant
