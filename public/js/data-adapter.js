@@ -2921,6 +2921,7 @@ const SupabaseDataAdapter = {
                 access_reporting: workspace.access_reporting || 'none',
                 rechnungen_nur_zugewiesene: workspace.rechnungen_nur_zugewiesene || false,
                 projekt_budget_aendern: workspace.projekt_budget_aendern || false,
+                ist_kosten_erfassen: workspace.ist_kosten_erfassen || false,
                 is_active: true
             };
 
@@ -2955,6 +2956,7 @@ const SupabaseDataAdapter = {
                 access_reporting: updates.access_reporting || 'none',
                 rechnungen_nur_zugewiesene: updates.rechnungen_nur_zugewiesene || false,
                 projekt_budget_aendern: updates.projekt_budget_aendern || false,
+                ist_kosten_erfassen: updates.ist_kosten_erfassen || false,
                 is_active: updates.is_active !== undefined ? updates.is_active : true
             };
 
@@ -3098,6 +3100,8 @@ const SupabaseDataAdapter = {
                 zahlungsarten: Array.isArray(perms.zahlungsarten) ? perms.zahlungsarten : [],
                 // Recht "Projektbudget ändern" (A1, 16.12.2026)
                 projekt_budget_aendern: Boolean(perms.projekt_budget_aendern || perms.is_admin),
+                // Recht "IST-Kosten erfassen" (28.12.2026)
+                ist_kosten_erfassen: Boolean(perms.ist_kosten_erfassen || perms.is_admin),
                 isWorkspaceAdmin: session.user_type === 'Admin'
             };
 
@@ -3157,6 +3161,16 @@ const SupabaseDataAdapter = {
         return perms.projekt_budget_aendern !== false;
     },
 
+    /**
+     * Darf diese Person IST-Kosten von Hand erfassen? Recht am Workspace,
+     * Admins immer (28.12.2026). Cache leer: ja, die API prüft selbst.
+     */
+    darfIstKostenErfassen() {
+        const perms = this.permissionsCache;
+        if (!perms) return true;
+        return perms.ist_kosten_erfassen !== false;
+    },
+
     hasWriteAccess(permissionKey) {
         const perms = this.permissionsCache;
         if (!perms) return true; // Fallback: Vollzugriff wenn Cache leer
@@ -3206,6 +3220,7 @@ const SupabaseDataAdapter = {
             access_reporting: 'none',
             rechnungen_nur_zugewiesene: true,
             projekt_budget_aendern: false,
+            ist_kosten_erfassen: false,
             isWorkspaceAdmin: false
         };
     },
@@ -3232,6 +3247,7 @@ const SupabaseDataAdapter = {
             rechnungen_nur_zugewiesene: false,
             zahlungsarten: ['ueberweisung', 'kreditkarte', 'bar', 'sepa'],
             projekt_budget_aendern: true,
+            ist_kosten_erfassen: true,
             isWorkspaceAdmin: true
         };
     },

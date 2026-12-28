@@ -444,10 +444,22 @@ function darfProjektbudgetAendern(req) {
     return Boolean(p.is_admin || p.projekt_budget_aendern);
 }
 
+/**
+ * Darf diese Anfrage IST-Kosten von Hand erfassen? (28.12.2026)
+ * Admin oder Workspace mit ist_kosten_erfassen
+ * (database/migrations/20261228_ist-kosten-recht.sql). Setzt
+ * req.permissions voraus, also requirePermission davor.
+ */
+function darfIstKostenErfassen(req) {
+    const p = (req && req.permissions) || {};
+    return Boolean(p.is_admin || p.ist_kosten_erfassen);
+}
+
 module.exports = {
     requireAuth,
     requirePermission,
     darfProjektbudgetAendern,
+    darfIstKostenErfassen,
     PROJEKT_SICHTBARKEIT,
     normalisiereSichtbarkeit,
     workspaceIds,

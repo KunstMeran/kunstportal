@@ -349,7 +349,10 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
 // DELETE Preventivo (weich). Der geplante Betrag der Position bleibt,
 // auch wenn das gewaehlte geloescht wird - es gibt keinen frueheren
 // Betrag, auf den sich zuruecksetzen liesse.
-router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), async (req, res) => {
+//
+// Schreibrecht genuegt (28.12.2026, vorher Loeschrecht auf Projekte): wer
+// Preventivi erfasst, muss einen falschen Eintrag auch entfernen koennen.
+router.delete('/:id', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
         const geloescht = await inTransaktion(pool, async (client) => {

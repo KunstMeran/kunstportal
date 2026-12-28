@@ -202,6 +202,8 @@ Einzelheiten: [docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md](docs/AENDERUNGEN_VE
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
 - [docs/AENDERUNGEN_SHOP_DEPOT_20261222.md](docs/AENDERUNGEN_SHOP_DEPOT_20261222.md) -
   Shop: Depot geht bei jedem Verkauf zurück (22.12.2026)
+- [docs/AENDERUNGEN_IST_KOSTEN_RECHT_20261228.md](docs/AENDERUNGEN_IST_KOSTEN_RECHT_20261228.md) -
+  Recht „IST-Kosten erfassen“, Preventivi löschen mit Schreibrecht
 - [docs/AENDERUNGEN_BUDGET_ANZEIGE_20261228.md](docs/AENDERUNGEN_BUDGET_ANZEIGE_20261228.md) -
   Projektseite: Verfügbar = Budget − Geplant, Offene Kosten, Kostenstellen
   mit PL / Person, Kostenstelle im Kostenformular

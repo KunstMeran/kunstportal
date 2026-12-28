@@ -1,6 +1,31 @@
 {
-  "version": "20261228a",
+  "version": "20261228b",
   "neu": [
+    {
+      "version": "20261228b",
+      "datum": "2026-12-28",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "IST-Kosten von Hand erfasst nur noch, wer das neue Recht „IST-Kosten erfassen“ hat. Alle anderen erfassen geplante Kosten; Rechnungen lassen sich weiter zuordnen, verknüpfen und mit Notizen versehen.",
+              "it": "I costi effettivi li inserisce a mano solo chi ha il nuovo permesso «Inserire costi effettivi». Tutti gli altri inseriscono i costi previsti; le fatture si possono sempre assegnare, collegare e annotare.",
+              "en": "Actual costs can only be entered by hand with the new permission “Enter actual costs”. Everyone else enters planned costs; invoices can still be assigned, linked and annotated."
+            },
+            {
+              "de": "Preventivi löschen geht jetzt mit Schreibrecht auf Projekte.",
+              "it": "Per eliminare un preventivo basta ora il permesso di scrittura sui progetti.",
+              "en": "Deleting a quote now only needs write access to projects."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261228a",
       "datum": "2026-12-28",

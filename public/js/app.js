@@ -1500,6 +1500,9 @@ const App = {
             el.style.display = canEditProjects ? '' : 'none';
         });
 
+        // "+ Kosten hinzufuegen" ueber den Rechnungen erfasst IST-Kosten
+        document.getElementById('fp-ist-hinzufuegen').hidden = !this.darfIstKosten();
+
         // Fullpage anzeigen
         document.getElementById('project-fullpage').classList.add('show');
 
@@ -3549,7 +3552,8 @@ const App = {
 
         // Bearbeiten/Löschen für manuelle Kosten (nicht DATEV)
         if (!k.isDatev && k.costId) {
-            if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')) {
+            if (DataManager.hasWriteAccess && DataManager.hasWriteAccess('access_projekte')
+                && (k.typ === 'Geplant' || this.darfIstKosten())) {
                 aktionen += `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem;" onclick="App.editCost('${k.costId}')" title="${App.tx('txt.bearbeiten', "Bearbeiten")}">${Icons.edit}</button>`;
             }
             if (DataManager.hasDeleteAccess && DataManager.hasDeleteAccess('access_projekte')) {
@@ -5810,6 +5814,11 @@ const App = {
         }
     },
 
+    /** Recht "IST-Kosten erfassen" (28.12.2026); die API prueft selbst (routes/costs.js). */
+    darfIstKosten: function() {
+        return DataManager.darfIstKostenErfassen ? DataManager.darfIstKostenErfassen() : true;
+    },
+
     /**
      * @param {'geplant'|'ist'} modus Reiter, der offen sein soll: "geplant"
      *        aus der Budgetliste, "ist" aus den Rechnungen
@@ -6937,7 +6946,11 @@ const App = {
      * Setzt den Kosten-Modus (IST oder Geplant) und passt Labels an
      */
     setCostMode: function(mode) {
-        const isGeplant = mode === 'geplant';
+        // Ohne Recht "IST-Kosten erfassen" nur geplante Kosten, ohne Reiter
+        const darfIst = this.darfIstKosten();
+        const isGeplant = mode === 'geplant' || !darfIst;
+        const reiter = document.getElementById('cost-mode-reiter');
+        if (reiter) reiter.style.display = darfIst ? '' : 'none';
 
         // Toggle-Buttons aktualisieren
         document.getElementById('cost-mode-ist').classList.toggle('active', !isGeplant);
@@ -8973,7 +8986,6 @@ const App = {
         }
 
         const darfSchreiben = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
-        const darfLoeschen = !DataManager.hasDeleteAccess || DataManager.hasDeleteAccess('access_projekte');
 
         tbody.innerHTML = liste.map(p => {
             const marke = p.gewaehlt
@@ -8996,7 +9008,7 @@ const App = {
                     <div style="display: flex; gap: 0.25rem; white-space: nowrap;">
                         ${waehlen}
                         ${darfSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.editPreventivo('${p.id}')" title="${t('edit', 'Bearbeiten')}">${Icons.edit}</button>` : ''}
-                        ${darfLoeschen ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.deletePreventivo('${p.id}')" style="color: #e74c3c;" title="${t('delete', 'Löschen')}">${Icons.delete}</button>` : ''}
+                        ${darfSchreiben ? `<button type="button" class="btn btn-outline btn-sm" onclick="App.deletePreventivo('${p.id}')" style="color: #e74c3c;" title="${t('delete', 'Löschen')}">${Icons.delete}</button>` : ''}
                     </div>
                 </td>
             </tr>`;
@@ -9298,7 +9310,7 @@ const App = {
         if (!liste) return;
         const t = (schluessel, rueckfall) => escapeHtml(this.preventiviText(schluessel, rueckfall));
         const ta = (schluessel, rueckfall) => escapeAttr(this.preventiviText(schluessel, rueckfall));
-        const darfLoeschen = !DataManager.hasDeleteAccess || DataManager.hasDeleteAccess('access_projekte');
+        const darfLoeschen = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
 
         const ladefehler = this.kostenFormPreventiviLadefehler
             ? `<p style="margin: 0 0 0.5rem 0; font-size: 0.85rem; color: #c62828;">${t('loadFailed', 'Preventivi konnten nicht geladen werden.')}</p>`
@@ -25386,6 +25398,7 @@ const App = {
                             ${App.tx('txt.zugriff', "Zugriff: ")}${accessText}
                             ${ws.rechnungen_nur_zugewiesene ? App.tx('txt.nurZugewieseneRechnungen', " | Nur zugewiesene Rechnungen") : ''}
                             ${ws.projekt_budget_aendern ? ' | ' + escapeHtml(this.plText('modals.workspaceBudgetRight', 'Projektbudget ändern')) : ''}
+                            ${ws.ist_kosten_erfassen ? ' | ' + escapeHtml(this.plText('modals.workspaceActualRight', 'IST-Kosten erfassen')) : ''}
                         </div>
                         <div style="font-size: 0.7rem; color: #aaa; margin-top: 0.25rem;">
                             ${App.tx('txt.geaendert', "Geändert: ")}${updatedAtFormatted}${updatedByName ? ` (${updatedByName})` : ''}
@@ -25465,6 +25478,7 @@ const App = {
 
                 document.getElementById('workspace-rechnungen-nur-zugewiesene').checked = ws.rechnungen_nur_zugewiesene;
                 document.getElementById('workspace-projekt-budget-aendern').checked = Boolean(ws.projekt_budget_aendern);
+                document.getElementById('workspace-ist-kosten-erfassen').checked = Boolean(ws.ist_kosten_erfassen);
                 const arten = ws.zahlungsarten || [];
                 this.ZAHLUNGSART_SCHLUESSEL.forEach(z => {
                     const el = document.getElementById(`workspace-zahlungsart-${z}`);
@@ -25511,6 +25525,7 @@ const App = {
             access_reporting: getRadioValue('workspace-access-reporting'),
             rechnungen_nur_zugewiesene: document.getElementById('workspace-rechnungen-nur-zugewiesene').checked,
             projekt_budget_aendern: document.getElementById('workspace-projekt-budget-aendern').checked,
+            ist_kosten_erfassen: document.getElementById('workspace-ist-kosten-erfassen').checked,
             // Zahlungsarten: wer mindestens eine hat, darf Rechnungen
             // als bezahlt markieren - und nur mit diesen Arten.
             zahlungsarten: this.ZAHLUNGSART_SCHLUESSEL.filter(z => document.getElementById(`workspace-zahlungsart-${z}`)?.checked),

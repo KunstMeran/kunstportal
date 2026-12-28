@@ -157,6 +157,7 @@ router.post('/login', loginLimiter, async (req, res) => {
                     access_einnahmen: 'delete', access_konfiguration: 'delete', access_inventar: 'delete',
                     access_reporting: 'delete', rechnungen_nur_zugewiesene: false, is_admin: true,
                     projekt_budget_aendern: true,
+                    ist_kosten_erfassen: true,
                     zahlungsarten
                   }
                 : (permResult.rows[0]

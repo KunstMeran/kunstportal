@@ -84,9 +84,10 @@ Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AE
 - [~] „Verfügbar“ = Budget − Geplant, Leiste über der Budgetliste in ihrer Reihenfolge
 - [~] Kostenstellen: Spalte und Filter PL / Person
 - [~] Kostenformular: Kostenstelle mit Nummer statt Kategorie
-### Paket 2: Rechte
-- [ ] Reiter IST für PL entfernen, auch in der API sperren – klären: wer darf noch (Barbara, Admins)?
-- [ ] Preventivi löschen mit Schreibrecht (bisher Löschrecht auf Projekte)
+### Paket 2: Rechte (Version 20261228b) – siehe AENDERUNGEN_IST_KOSTEN_RECHT_20261228.md
+- [~] Reiter IST für PL entfernen, auch in der API gesperrt – Recht „IST-Kosten erfassen“ am Workspace
+- [ ] Nach dem Deploy: Häkchen „IST-Kosten erfassen“ im Workspace von Barbara setzen
+- [~] Preventivi löschen mit Schreibrecht (bisher Löschrecht auf Projekte)
 - [ ] Befristetes Recht „Projektbudget ändern“ für Adriana zum Testen – mit Martina klären
 ### Paket 3: Preventivi
 - [ ] Mehrere Preventivi wählen und summieren

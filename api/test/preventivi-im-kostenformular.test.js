@@ -416,9 +416,9 @@ test('eine neue, noch nicht gespeicherte Zeile entfernen: die API erfaehrt nicht
     assert.deepEqual(gesendet(), []);
 });
 
-test('ohne Recht zu loeschen fehlt der Entfernen-Knopf bei gespeicherten Preventivi', async () => {
+test('ohne Schreibrecht fehlt der Entfernen-Knopf bei gespeicherten Preventivi', async () => {
     const { App, sandbox, elemente, neu } = ladeApp(BESTEHEND());
-    sandbox.DataManager.hasDeleteAccess = () => false;
+    sandbox.DataManager.hasWriteAccess = () => false;
     await App.kostenFormPreventiviLaden('cuffie');
     neu('neu dazu', '10');
     App.renderKostenFormPreventivi();

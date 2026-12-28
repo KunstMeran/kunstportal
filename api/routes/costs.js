@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, projektZeileSichtbarSql, projektSichtbar } = require('../middleware/auth');
+const { requireAuth, requirePermission, projektZeileSichtbarSql, projektSichtbar, darfIstKostenErfassen } = require('../middleware/auth');
 const { quoteIdent, pruefeSpalten, antworteFehler, spaltenDerTabelle } = require('../middleware/spalten');
 const { ordnePlZuordnung } = require('../middleware/pl-zuordnung');
 
@@ -25,6 +25,43 @@ const NICHT_KOPIEREN = new Set([
 // Projekt kopieren kann"). DATEV-Buchungen kommen aus der Buchhaltung und
 // gehoeren zu genau einem Projekt - dafuer gibt es "Verschieben".
 const IST = 'IST';
+
+// ---------------------------------------------------------------------
+// Recht "IST-Kosten erfassen" (28.12.2026, Wunsch Adriana Ghimp)
+//
+// IST-Kosten von Hand erfasst nur, wer Admin ist oder in einem Workspace
+// mit ist_kosten_erfassen steht (Barbara). Alle anderen mit Schreibrecht
+// auf "projekte" erfassen geplante Positionen; an vorhandenen IST-Kosten
+// duerfen sie nur noch zuordnen und notieren.
+// ---------------------------------------------------------------------
+const IST_ZUORDNUNG = new Set(['pl_category', 'pl_person', 'category', 'notiz']);
+
+function keinIstRecht() {
+    const err = new Error('IST-Kosten von Hand erfassen darf nur, wer das Recht „IST-Kosten erfassen“ hat.');
+    err.status = 403;
+    return err;
+}
+
+/**
+ * @param {object} db - Pool
+ * @param {object} req - nach requirePermission
+ * @throws {Error} mit status 403
+ */
+async function pruefeIstRecht(db, req) {
+    if (darfIstKostenErfassen(req)) return;
+    const daten = req.body || {};
+
+    if (!req.params.id) {
+        // Alles, was nicht ausdruecklich geplant ist, zaehlt als IST
+        if (daten.cost_type !== GEPLANT) throw keinIstRecht();
+        return;
+    }
+    if (daten.cost_type !== undefined && daten.cost_type !== GEPLANT) throw keinIstRecht();
+    if (Object.keys(daten).every((feld) => IST_ZUORDNUNG.has(feld))) return;
+    const { rows } = await db.query(
+        'SELECT cost_type FROM costs WHERE id = $1 AND deleted_at IS NULL', [req.params.id]);
+    if (rows.length > 0 && rows[0].cost_type !== GEPLANT) throw keinIstRecht();
+}
 
 /**
  * @param {object} client - in einer laufenden Transaktion
@@ -120,7 +157,10 @@ router.post('/kopieren', requireAuth, requirePermission('projekte', 'write'), as
             return res.status(404).json({ error: 'Projekt nicht gefunden' });
         }
         const quellen = await client.query(
-            'SELECT DISTINCT project_id FROM costs WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL', [costIds]);
+            'SELECT DISTINCT project_id, cost_type FROM costs WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL', [costIds]);
+        if (!darfIstKostenErfassen(req) && quellen.rows.some((zeile) => zeile.cost_type !== GEPLANT)) {
+            throw keinIstRecht();
+        }
         for (const zeile of quellen.rows) {
             if (zeile.project_id && !(await projektSichtbar(req, zeile.project_id))) {
                 return res.status(404).json({ error: 'Position nicht gefunden' });
@@ -166,6 +206,7 @@ router.post('/', requireAuth, requirePermission('projekte', 'write'), async (req
     const userId = req.user.id;
 
     try {
+        await pruefeIstRecht(pool, req);
         // PL oder andere Person (22.12.2026) - nie beides
         const { pl_category = null, pl_person = null } = await ordnePlZuordnung(pool, 'costs',
             { pl_category: req.body.pl_category, pl_person: req.body.pl_person });
@@ -191,6 +232,7 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
     const userId = req.user.id;
 
     try {
+        await pruefeIstRecht(pool, req);
         // PL oder andere Person (22.12.2026) - nie beides
         await ordnePlZuordnung(pool, 'costs', data);
 
@@ -241,3 +283,4 @@ router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), asyn
 
 module.exports = router;
 module.exports.kopiereGeplanteKosten = kopiereGeplanteKosten;
+module.exports.pruefeIstRecht = pruefeIstRecht;

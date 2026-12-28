@@ -3686,3 +3686,8 @@ Object.assign(translations_it.budgetPositions, {
 });
 translations_it.projectView.actualOfPlanned = "di cui effettivo";
 translations_it.fpFilter.field_offen = "Costi aperti";
+
+// Recht "IST-Kosten erfassen", 28.12.2026
+Object.assign(translations_it.modals, {
+    "workspaceActualRight": "Inserire costi effettivi"
+});

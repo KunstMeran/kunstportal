@@ -3686,3 +3686,8 @@ Object.assign(translations_en.budgetPositions, {
 });
 translations_en.projectView.actualOfPlanned = "of which actual";
 translations_en.fpFilter.field_offen = "Open costs";
+
+// Recht "IST-Kosten erfassen", 28.12.2026
+Object.assign(translations_en.modals, {
+    "workspaceActualRight": "Enter actual costs"
+});

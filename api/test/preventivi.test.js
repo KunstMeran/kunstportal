@@ -81,7 +81,8 @@ test('API: eingehaengt und jede Route mit dem passenden Recht', () => {
     assert.equal(recht('post', '/cost/:costId'), 'write');
     assert.equal(recht('put', '/:id/gewaehlt'), 'write');
     assert.equal(recht('put', '/:id'), 'write');
-    assert.equal(recht('delete', '/:id'), 'delete');
+    // seit 28.12.2026 genuegt Schreibrecht
+    assert.equal(recht('delete', '/:id'), 'write');
     // Die Projektliste prueft die Sichtbarkeit des Projekts
     assert.match(ROUTE_JS, /router\.get\('\/project\/:projectId',[^\n]*requireProjektSichtbar\('projectId'\)/);
 });
