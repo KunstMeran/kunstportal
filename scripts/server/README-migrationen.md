@@ -1,6 +1,9 @@
 # Migrationen einspielen
 
-Kurzfassung für den Normalfall:
+Im Normalfall erledigt das `scripts/server/deploy.sh` mit (seit
+28.12.2026, siehe `docs/AENDERUNGEN_DEPLOY_SCRIPT_20261228.md`).
+
+Von Hand:
 
 ```bash
 cd /var/www/kunstmeran/app && git pull

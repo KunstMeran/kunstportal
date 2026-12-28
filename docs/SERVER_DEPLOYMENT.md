@@ -106,15 +106,13 @@ ssh kunstmeran@2.28.22.217
 # 3. Zum Projekt-Verzeichnis
 cd /var/www/kunstmeran/app
 
-# 4. Neueste Änderungen holen
-git pull origin main
-
-# 5. Backend neu starten
-pm2 restart kunstmeran-api
-
-# 6. Status prüfen
-pm2 status
+# 4. Update einspielen: Backup, Code, Migrationen, Neustart, Prüfung
+./scripts/server/deploy.sh
 ```
+
+Nicht mehr von Hand `git pull` und `pm2 restart`: Dabei wird leicht eine
+Migration vergessen (so geschehen beim Update vom 22.12.2026). Siehe
+[AENDERUNGEN_DEPLOY_SCRIPT_20261228.md](AENDERUNGEN_DEPLOY_SCRIPT_20261228.md).
 
 ### Bei Git-Konflikten
 

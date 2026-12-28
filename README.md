@@ -147,6 +147,21 @@ oder `api/routes/auth.js` bitte beides laufen lassen.
 
 ---
 
+## Update einspielen
+
+Auf dem Server, als Benutzer `kunstmeran`:
+
+```bash
+cd /var/www/kunstmeran/app
+./scripts/server/deploy.sh
+```
+
+Backup, Code, Migrationen, Neustart und Prüfung in der richtigen
+Reihenfolge; ohne fehlerfreie Migration kein Neustart. Einzelheiten:
+[docs/AENDERUNGEN_DEPLOY_SCRIPT_20261228.md](docs/AENDERUNGEN_DEPLOY_SCRIPT_20261228.md)
+
+---
+
 ## Migrationen
 
 Eingespielte Migrationen stehen in der Tabelle `schema_migrations`:
