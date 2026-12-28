@@ -8849,9 +8849,11 @@ const App = {
     //
     // Gewuenscht am 18.11.2026: zu einer geplanten Kostenposition
     // beliebig viele Preventivi mit Preis, Beschreibung und Anhang.
-    // Eines laesst sich als das gewaehlte kennzeichnen - sein Betrag
-    // wird der geplante Betrag der Position. Mit der Rechnung verknuepft
-    // wird wie bisher die Position ("Verknuepfen").
+    // Seit 28.12.2026 lassen sich mehrere waehlen - ihre Summe wird der
+    // geplante Betrag der Position. Mit der Rechnung verknuepft wird wie
+    // bisher die Position ("Verknuepfen").
+    // Der zuerst eingegebene Betrag bleibt als eigenes Preventivo
+    // erhalten, sobald eine Wahl ihn ueberschreibt.
     // Tabelle: 20261118c_preventivi.sql, API: api/routes/cost-preventivi.js
 
     // Preventivi des geoeffneten Projekts: costId -> Liste
@@ -8910,12 +8912,13 @@ const App = {
     preventiviKnopf: function(k) {
         if (k.typ !== 'Geplant' || !k.costId) return '';
         const liste = (this.currentProjectPreventivi || {})[k.costId] || [];
-        const gewaehlt = liste.find(p => p.gewaehlt);
+        const gewaehlt = liste.filter(p => p.gewaehlt);
         let titel = this.preventiviText('buttonTitle', 'Preventivi (Angebote) zu dieser Position');
-        if (gewaehlt) {
-            titel += ` – ${this.preventiviText('chosen', 'Gewählt')}: ${gewaehlt.bezeichnung} (${this.formatCurrency(gewaehlt.betrag)})`;
+        if (gewaehlt.length > 0) {
+            const summe = gewaehlt.reduce((s, p) => s + p.betrag, 0);
+            titel += ` – ${this.preventiviText('chosen', 'Gewählt')}: ${gewaehlt.map(p => p.bezeichnung).join(' + ')} (${this.formatCurrency(summe)})`;
         }
-        const farbe = gewaehlt ? 'background: #2e7d32; border-color: #2e7d32; color: #fff;' : '';
+        const farbe = gewaehlt.length > 0 ? 'background: #2e7d32; border-color: #2e7d32; color: #fff;' : '';
         return `<button class="btn btn-sm btn-outline" style="margin-left: 0.25rem; padding: 0.2rem 0.5rem; white-space: nowrap; ${farbe}"
                     onclick="App.showPreventivi('${k.costId}')" title="${escapeAttr(titel)}">${Icons.document} ${liste.length}</button>`;
     },
@@ -8951,7 +8954,7 @@ const App = {
         const t = (schluessel, rueckfall) => escapeHtml(this.preventiviText(schluessel, rueckfall));
         const position = this.preventiviPosition(costId);
         const liste = (this.currentProjectPreventivi || {})[costId] || [];
-        const gewaehlt = liste.find(p => p.gewaehlt);
+        const gewaehlt = liste.filter(p => p.gewaehlt).map(p => p.bezeichnung).join(' + ');
 
         const titel = document.getElementById('preventivi-modal-title');
         if (titel) {
@@ -8973,7 +8976,7 @@ const App = {
                 + (guenstigstes ? feld(t('cheapest', 'Günstigstes'),
                     `${this.formatCurrency(guenstigstes.betrag)} <span style="font-weight: normal; color: #666;">${escapeHtml(guenstigstes.bezeichnung)}</span>`) : '')
                 + feld(t('chosen', 'Gewählt'),
-                    gewaehlt ? escapeHtml(gewaehlt.bezeichnung) : `<span style="font-weight: normal; color: #999;">${t('notChosen', 'keines gewählt')}</span>`,
+                    gewaehlt ? escapeHtml(gewaehlt) : `<span style="font-weight: normal; color: #999;">${t('notChosen', 'keines gewählt')}</span>`,
                     gewaehlt ? '#2e7d32' : '');
         }
 
@@ -9127,32 +9130,34 @@ const App = {
     /**
      * Ein Preventivo waehlen oder die Wahl aufheben.
      *
-     * Beim Waehlen schreibt die API seinen Betrag als geplanten Betrag
-     * in die Position. Die Bewegungstabelle wird deshalb neu geladen -
+     * Die API schreibt die Summe der gewaehlten als geplanten Betrag in
+     * die Position. Die Bewegungstabelle wird deshalb neu geladen -
      * Summen, Budget und Verknuepfungen rechnen mit diesem Betrag.
      */
     waehlePreventivo: async function(id, waehlen) {
         const costId = document.getElementById('preventivi-cost-id').value;
         try {
-            const antwort = await ApiClient.setPreventivoGewaehlt(id, waehlen);
+            const antwort = await ApiClient.setPreventivoGewaehlt(id, waehlen, { ersterBetragName: this.ersterBetragName() });
             if (this.currentProjectId) await this.loadProjectDetails(this.currentProjectId);
             await this.refreshPreventivi(costId);
             this.aktualisierePreventiviKnopf();
 
-            if (waehlen) {
-                const betrag = antwort && antwort.geplanter_betrag;
-                this.showToast('success', this.preventiviText('chosen', 'Gewählt'),
-                    betrag !== null && betrag !== undefined
-                        ? `${this.preventiviText('chosenToast', 'Geplanter Betrag der Position')}: ${this.formatCurrency(betrag)}`
-                        : '');
-            } else {
-                this.showToast('info', this.preventiviText('unchosenToast', 'Wahl aufgehoben'));
-            }
+            const betrag = antwort && antwort.geplanter_betrag;
+            const hinweis = betrag !== null && betrag !== undefined
+                ? `${this.preventiviText('chosenToast', 'Geplanter Betrag der Position')}: ${this.formatCurrency(betrag)}`
+                : '';
+            if (waehlen) this.showToast('success', this.preventiviText('chosen', 'Gewählt'), hinweis);
+            else this.showToast('info', this.preventiviText('unchosenToast', 'Wahl aufgehoben'), hinweis);
         } catch (error) {
             console.error('Preventivo nicht gewaehlt:', error);
             this.showToast('error', this.preventiviText('errorTitle', 'Nicht gespeichert'), error.message || String(error));
             await this.refreshPreventivi(costId);
         }
+    },
+
+    /** Bezeichnung fuer den zuerst eingegebenen Betrag einer Position. */
+    ersterBetragName: function() {
+        return this.preventiviText('firstAmount', 'Erster Betrag (geplant)');
     },
 
     deletePreventivo: async function(id) {
@@ -9162,7 +9167,11 @@ const App = {
 
         const costId = document.getElementById('preventivi-cost-id').value;
         try {
-            await ApiClient.deletePreventivo(id);
+            const antwort = await ApiClient.deletePreventivo(id);
+            // War es gewaehlt, hat sich der geplante Betrag geaendert
+            if (antwort && antwort.geplanter_betrag != null && this.currentProjectId) {
+                await this.loadProjectDetails(this.currentProjectId);
+            }
             await this.refreshPreventivi(costId);
             this.aktualisierePreventiviKnopf();
             this.showToast('success', this.preventiviText('deletedToast', 'Preventivo gelöscht'));
@@ -9217,13 +9226,13 @@ const App = {
     //
     // Der Reiter "Geplant" hat deshalb einen Abschnitt mit beliebig
     // vielen Zeilen (Bezeichnung, Betrag, Beschreibung, Anhang), eine
-    // davon waehlbar. Die Zeilen leben bis zum "Speichern" nur hier im
+    // oder mehrere davon waehlbar (mehrere seit 28.12.2026). Die Zeilen leben bis zum "Speichern" nur hier im
     // Formular; "Abbrechen" verwirft sie. Gespeichert wird nach der
     // Position: loeschen, anlegen bzw. aendern, Anhaenge, Wahl.
     //
     // Der Betrag der Position kommt aus dem Feld "Angebotsbetrag" (mit
-    // der MwSt-Behandlung des Formulars). Waehlen schreibt den Betrag
-    // des Preventivo in dieses Feld; die API bekommt
+    // der MwSt-Behandlung des Formulars). Waehlen schreibt die Summe der
+    // gewaehlten Preventivi in dieses Feld; die API bekommt
     // betrag_uebernehmen: false und ueberschreibt die Position nicht.
 
     // Zeilen des Formulars:
@@ -9232,6 +9241,7 @@ const App = {
     //   bezeichnung, betrag, beschreibung   wie getippt (Text)
     //   filePath    vorhandener Anhang, datei: neu gewaehlte Datei
     //   gewaehlt, geloescht
+    //   erster      true: der zuerst eingegebene Betrag der Position
     //   vorher      Stand bei der API (null fuer eine neue Zeile)
     kostenFormPreventivi: [],
     kostenFormPreventiviZaehler: 0,
@@ -9377,7 +9387,7 @@ const App = {
         const p = this.kostenFormPreventivoFinde(schluessel);
         if (!p || !['bezeichnung', 'betrag', 'beschreibung'].includes(feld)) return;
         p[feld] = String(wert === null || wert === undefined ? '' : wert);
-        if (feld === 'betrag' && p.gewaehlt) this.kostenFormPreventivoBetragUebernehmen(p);
+        if (feld === 'betrag' && p.gewaehlt) this.kostenFormPreventiviSummeUebernehmen();
     },
 
     /** Die gewaehlte Datei einer Zeile merken; hochgeladen wird beim Speichern. */
@@ -9388,26 +9398,43 @@ const App = {
     },
 
     /**
-     * Schreibt den Betrag des gewaehlten Preventivo in das Feld
-     * "Angebotsbetrag". Ohne gueltigen Betrag bleibt das Feld, wie es ist.
+     * Schreibt die Summe der gewaehlten Preventivi in das Feld
+     * "Angebotsbetrag". Hat keines einen gueltigen Betrag, bleibt das
+     * Feld, wie es ist.
      */
-    kostenFormPreventivoBetragUebernehmen: function(p) {
-        const zahl = this.kostenFormPreventivoZahl(p.betrag);
-        if (!Number.isFinite(zahl) || zahl < 0) return;
+    kostenFormPreventiviSummeUebernehmen: function() {
+        const gueltig = this.kostenFormPreventivi
+            .filter(p => p.gewaehlt && !p.geloescht && this.kostenFormPreventivoZahl(p.betrag) >= 0);
         const feld = document.getElementById('cost-amount');
-        if (!feld) return;
-        feld.value = String(p.betrag).trim().replace(',', '.');
+        if (!feld || gueltig.length === 0) return;
+        feld.value = gueltig.length === 1
+            ? String(gueltig[0].betrag).trim().replace(',', '.')
+            : gueltig.reduce((s, p) => s + this.kostenFormPreventivoZahl(p.betrag), 0).toFixed(2);
         this.updateMwstPreview();
     },
 
-    /** Eine Zeile waehlen - hoechstens eine. Ein zweiter Klick hebt die Wahl auf. */
+    /**
+     * Eine Zeile waehlen; mehrere sind moeglich, ihre Betraege werden
+     * zusammengezaehlt. Ein zweiter Klick hebt die Wahl wieder auf.
+     *
+     * Vor der ersten Wahl kommt der von Hand eingegebene Angebotsbetrag
+     * als eigene Zeile nach vorne - sonst waere er ueberschrieben.
+     */
     kostenFormPreventivoWaehlen: function(schluessel) {
         const p = this.kostenFormPreventivoFinde(schluessel);
         if (!p) return;
-        const waehlen = !p.gewaehlt;
-        this.kostenFormPreventivi.forEach(zeile => { zeile.gewaehlt = false; });
-        p.gewaehlt = waehlen;
-        if (waehlen) this.kostenFormPreventivoBetragUebernehmen(p);
+        const sichtbar = this.kostenFormPreventivi.filter(zeile => !zeile.geloescht);
+        if (!p.gewaehlt && !sichtbar.some(zeile => zeile.gewaehlt)) {
+            const bisher = this.kostenFormPreventivoZahl(document.getElementById('cost-amount')?.value);
+            if (bisher > 0 && !sichtbar.some(zeile => this.kostenFormPreventivoZahl(zeile.betrag) === bisher)) {
+                this.kostenFormPreventivi.unshift({
+                    ...this.kostenFormPreventivoZeile(),
+                    bezeichnung: this.ersterBetragName(), betrag: String(bisher), erster: true
+                });
+            }
+        }
+        p.gewaehlt = !p.gewaehlt;
+        this.kostenFormPreventiviSummeUebernehmen();
         this.renderKostenFormPreventivi();
     },
 
@@ -9419,12 +9446,14 @@ const App = {
     kostenFormPreventivoEntfernen: function(schluessel) {
         const p = this.kostenFormPreventivoFinde(schluessel);
         if (!p) return;
+        const warGewaehlt = p.gewaehlt;
         if (p.id) {
             p.geloescht = true;
             p.gewaehlt = false;
         } else {
             this.kostenFormPreventivi = this.kostenFormPreventivi.filter(zeile => zeile !== p);
         }
+        if (warGewaehlt) this.kostenFormPreventiviSummeUebernehmen();
         this.renderKostenFormPreventivi();
     },
 
@@ -9473,9 +9502,12 @@ const App = {
             }
         };
 
+        // Den Betrag der Position hat das Formular schon gespeichert
+        const ohneBetrag = { betragUebernehmen: false };
+
         // 1. Entfernte loeschen
         for (const p of this.kostenFormPreventivi.filter(zeile => zeile.geloescht && zeile.id)) {
-            await versuche(p.vorher.bezeichnung, () => ApiClient.deletePreventivo(p.id));
+            await versuche(p.vorher.bezeichnung, () => ApiClient.deletePreventivo(p.id, ohneBetrag));
         }
 
         // 2. Neue anlegen, geaenderte aendern, Anhaenge hochladen
@@ -9489,7 +9521,7 @@ const App = {
             };
 
             if (!p.id) {
-                const neu = await versuche(jetzt.bezeichnung, () => ApiClient.createPreventivo(costId, jetzt));
+                const neu = await versuche(jetzt.bezeichnung, () => ApiClient.createPreventivo(costId, p.erster ? { ...jetzt, erster_betrag: true } : jetzt));
                 if (neu) p.id = neu.id;
             } else {
                 const geaendert = {};
@@ -9512,13 +9544,9 @@ const App = {
         // 3. Die Wahl - erst jetzt, weil es ein neues Preventivo vorher
         // nicht gab. Wird das gewaehlte geloescht, nimmt die API die
         // Wahl mit; dafuer braucht es keinen eigenen Aufruf.
-        const ohneBetrag = { betragUebernehmen: false };
-        const gewaehlt = sichtbar.find(p => p.gewaehlt && p.id);
-        const bisher = sichtbar.find(p => p.id && p.vorher && p.vorher.gewaehlt);
-        if (gewaehlt && gewaehlt !== bisher) {
-            await versuche(gewaehlt.bezeichnung.trim(), () => ApiClient.setPreventivoGewaehlt(gewaehlt.id, true, ohneBetrag));
-        } else if (!gewaehlt && bisher) {
-            await versuche(bisher.bezeichnung.trim(), () => ApiClient.setPreventivoGewaehlt(bisher.id, false, ohneBetrag));
+        for (const p of sichtbar.filter(zeile => zeile.id)) {
+            if (p.gewaehlt === Boolean(p.vorher && p.vorher.gewaehlt)) continue;
+            await versuche(p.bezeichnung.trim(), () => ApiClient.setPreventivoGewaehlt(p.id, p.gewaehlt, ohneBetrag));
         }
 
         return fehler;

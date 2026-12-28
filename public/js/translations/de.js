@@ -1318,7 +1318,7 @@ const translations_de = {
     preventivi: {
         title: "Preventivi",
         buttonTitle: "Preventivi (Angebote) zu dieser Position",
-        hint: "Der Betrag des gewählten Preventivo wird der geplante Betrag der Position. Mit der Rechnung verknüpft wird die Position wie bisher über „Verknüpfen“.",
+        hint: "Mehrere Preventivi lassen sich wählen, ihre Summe wird der geplante Betrag der Position. Mit der Rechnung verknüpft wird die Position wie bisher über „Verknüpfen“.",
         plannedAmount: "Geplanter Betrag",
         count: "Anzahl",
         cheapest: "Günstigstes",
@@ -1355,10 +1355,11 @@ const translations_de = {
         errorTitle: "Nicht gespeichert",
         loadFailed: "Preventivi konnten nicht geladen werden.",
         uploadFailed: "Gespeichert, aber der Anhang konnte nicht hochgeladen werden",
-        formHint: "Beliebig viele Angebote zu dieser Position. Der Betrag des gewählten wird als Angebotsbetrag übernommen.",
+        formHint: "Beliebig viele Angebote zu dieser Position. Mehrere lassen sich wählen, ihre Summe wird als Angebotsbetrag übernommen. Der zuerst eingegebene Betrag bleibt als eigenes Preventivo erhalten.",
         formEmpty: "Noch kein Preventivo erfasst.",
         formRemove: "Entfernen",
         formIncomplete: "Bezeichnung und Betrag angeben",
+        firstAmount: "Erster Betrag (geplant)",
         formNewFile: "Neue Datei",
         formNotSavedTitle: "Kosten gespeichert, Preventivi nicht vollständig"
     },

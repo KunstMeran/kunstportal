@@ -1318,7 +1318,7 @@ const translations_it = {
     preventivi: {
         title: "Preventivi",
         buttonTitle: "Preventivi di questa voce",
-        hint: "L'importo del preventivo scelto diventa l'importo pianificato della voce. Il collegamento con la fattura avviene come finora tramite «Collega».",
+        hint: "Si possono scegliere più preventivi: la loro somma diventa l'importo pianificato della voce. Il collegamento con la fattura avviene come finora tramite «Collega».",
         plannedAmount: "Importo pianificato",
         count: "Numero",
         cheapest: "Più economico",
@@ -1355,10 +1355,11 @@ const translations_it = {
         errorTitle: "Non salvato",
         loadFailed: "Impossibile caricare i preventivi.",
         uploadFailed: "Salvato, ma non è stato possibile caricare l'allegato",
-        formHint: "Tutti i preventivi che servono per questa voce. L'importo di quello scelto viene riportato come importo dell'offerta.",
+        formHint: "Tutti i preventivi che servono per questa voce. Se ne possono scegliere più di uno: la loro somma viene riportata come importo dell'offerta. Il primo importo inserito resta salvato come preventivo a sé.",
         formEmpty: "Nessun preventivo inserito.",
         formRemove: "Rimuovi",
         formIncomplete: "indicare denominazione e importo",
+        firstAmount: "Primo importo (previsto)",
         formNewFile: "Nuovo file",
         formNotSavedTitle: "Costo salvato, preventivi non del tutto"
     },

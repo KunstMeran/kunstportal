@@ -8,7 +8,7 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261228b">
+    <meta name="app-version" content="20261228c">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -254,6 +254,8 @@
             font-size: 14px;
             line-height: 1.35;
         }
+        /* .btn und .form-control setzen display und uebergehen sonst hidden */
+        .btn[hidden], .form-control[hidden] { display: none; }
         .update-hinweis[hidden] { display: none; }
         .update-hinweis-texte {
             display: flex;
@@ -4640,14 +4642,14 @@
                         <input type="text" id="cost-description" class="form-control" required>
                     </div>
                     <!-- Preventivi: nur im Reiter "Geplant" (App.setCostMode).
-                         Beliebig viele Zeilen, eine davon waehlbar; ihr Betrag
+                         Beliebig viele Zeilen, mehrere waehlbar; ihre Summe
                          wird in das Feld "Angebotsbetrag" uebernommen.
                          Gespeichert wird mit "Speichern" - erst die Position,
                          dann ihre Preventivi (App.kostenFormPreventiviSpeichern).
                          Zeilen: App.renderKostenFormPreventivi(). -->
                     <div class="form-group" id="cost-preventivi-group" style="display: none;">
                         <label class="form-label" data-i18n="preventivi.title">Preventivi</label>
-                        <p style="margin: 0 0 0.5rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.formHint">Beliebig viele Angebote zu dieser Position. Der Betrag des gewählten wird als Angebotsbetrag übernommen.</p>
+                        <p style="margin: 0 0 0.5rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.formHint">Beliebig viele Angebote zu dieser Position. Mehrere lassen sich wählen, ihre Summe wird als Angebotsbetrag übernommen. Der zuerst eingegebene Betrag bleibt als eigenes Preventivo erhalten.</p>
                         <div id="cost-preventivi-list"></div>
                         <button type="button" class="btn btn-outline btn-sm" id="cost-preventivi-add" onclick="App.kostenFormPreventivoNeu()"><img src="assets/icons/25-add.svg" alt="" class="icon"> <span data-i18n="preventivi.add">Preventivo hinzufügen</span></button>
                     </div>
@@ -6243,7 +6245,7 @@
             <div class="modal-body">
                 <input type="hidden" id="preventivi-cost-id">
                 <div id="preventivi-summary" style="display: flex; gap: 1.5rem; flex-wrap: wrap; margin-bottom: 0.5rem; font-size: 0.9rem;"></div>
-                <p style="margin: 0 0 1rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.hint">Der Betrag des gewählten Preventivo wird der geplante Betrag der Position. Mit der Rechnung verknüpft wird die Position wie bisher über „Verknüpfen“.</p>
+                <p style="margin: 0 0 1rem 0; font-size: 0.8rem; color: #666;" data-i18n="preventivi.hint">Mehrere Preventivi lassen sich wählen, ihre Summe wird der geplante Betrag der Position. Mit der Rechnung verknüpft wird die Position wie bisher über „Verknüpfen“.</p>
                 <div class="table-container">
                     <!-- width: 100% statt der sonst ueblichen max-content-Breite:
                          die Beschreibung bricht um, die Knoepfe bleiben sichtbar -->
@@ -8267,22 +8269,22 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261228b"></script>
-    <script src="js/translations/en.js?v=20261228b"></script>
-    <script src="js/translations/it.js?v=20261228b"></script>
+    <script src="js/translations/de.js?v=20261228c"></script>
+    <script src="js/translations/en.js?v=20261228c"></script>
+    <script src="js/translations/it.js?v=20261228c"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261216a"></script>
+    <script src="js/api-client.js?v=20261228c"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
-    <script src="js/data-adapter.js?v=20261228b"></script>
+    <script src="js/data-adapter.js?v=20261228c"></script>
     <script src="js/auth.js?v=20261026c"></script>
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261222b"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261228b"></script>
+    <script src="js/app.js?v=20261228c"></script>
 </body>
 </html>

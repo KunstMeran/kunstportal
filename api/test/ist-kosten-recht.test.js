@@ -105,6 +105,8 @@ test('Oberflaeche: Reiter, Knopf und Bearbeiten haengen am Recht, Haekchen wird 
     const adapter = lies('public/js/data-adapter.js');
     assert.match(app, /const isGeplant = mode === 'geplant' \|\| !darfIst;/);
     assert.match(app, /k\.typ === 'Geplant' \|\| this\.darfIstKosten\(\)/);
+    // ohne diese Regel bliebe der Knopf trotz hidden sichtbar
+    assert.match(html, /\.btn\[hidden\], \.form-control\[hidden\] \{ display: none; \}/);
     for (const id of ['cost-mode-reiter', 'fp-ist-hinzufuegen', 'workspace-ist-kosten-erfassen']) {
         assert.ok(html.includes(`id="${id}"`), id);
         assert.ok(app.includes(`getElementById('${id}')`), id);

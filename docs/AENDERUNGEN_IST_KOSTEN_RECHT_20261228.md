@@ -24,6 +24,13 @@ bleiben unverändert.
 Geprüft wird in `api/routes/costs.js` (`pruefeIstRecht`); die Oberfläche
 blendet nur zusätzlich aus.
 
+## Nebenbei behoben
+
+Knöpfe mit `hidden` blieben sichtbar, weil `.btn` ein eigenes `display`
+setzt. Betroffen war auch „Budget bearbeiten“: Der Knopf war ohne Recht zu
+sehen, das Speichern lehnte die API ab. (Regel in `app.html`, ausgeliefert
+mit 20261228c)
+
 ## Preventivi löschen
 
 `DELETE /cost-preventivi/:id` braucht jetzt Schreibrecht auf Projekte statt

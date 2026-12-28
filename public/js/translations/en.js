@@ -1318,7 +1318,7 @@ const translations_en = {
     preventivi: {
         title: "Quotes",
         buttonTitle: "Quotes for this item",
-        hint: "The amount of the chosen quote becomes the planned amount of the item. The item is linked to the invoice as before via “Link”.",
+        hint: "You can choose several quotes; their total becomes the planned amount of the item. The item is linked to the invoice as before via “Link”.",
         plannedAmount: "Planned amount",
         count: "Count",
         cheapest: "Lowest",
@@ -1355,10 +1355,11 @@ const translations_en = {
         errorTitle: "Not saved",
         loadFailed: "Quotes could not be loaded.",
         uploadFailed: "Saved, but the attachment could not be uploaded",
-        formHint: "As many quotes as needed for this item. The amount of the chosen one is copied to the quote amount.",
+        formHint: "As many quotes as needed for this item. You can choose several; their total is copied to the quote amount. The amount entered first is kept as a quote of its own.",
         formEmpty: "No quote entered yet.",
         formRemove: "Remove",
         formIncomplete: "enter a name and an amount",
+        firstAmount: "First amount (planned)",
         formNewFile: "New file",
         formNotSavedTitle: "Cost saved, quotes only partly"
     },

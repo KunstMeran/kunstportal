@@ -204,7 +204,7 @@ test('tippen baut die Zeilen nicht neu auf - das Feld behaelt den Fokus', () => 
 // 2. Waehlen
 // =====================================================================
 
-test('waehlen: nur eines, sein Betrag steht im Feld "Angebotsbetrag"', () => {
+test('waehlen: eines oder mehrere, die Summe steht im Feld "Angebotsbetrag"', () => {
     const { App, elemente, neu, zeilen, aufrufe } = ladeApp();
     const a = neu('Audio Service', '340');
     const b = neu('Tecnica Sud', '295.50');
@@ -215,9 +215,37 @@ test('waehlen: nur eines, sein Betrag steht im Feld "Angebotsbetrag"', () => {
     assert.ok(aufrufe.some((x) => x[0] === 'mwst-vorschau'), 'Netto, MwSt und Gesamt daneben stimmen nicht mehr');
 
     App.kostenFormPreventivoWaehlen(a);
-    assert.deepEqual(zeilen().map((p) => p.gewaehlt), [true, false]);
-    assert.equal(elemente['cost-amount'].value, '340');
+    assert.deepEqual(zeilen().map((p) => p.gewaehlt), [true, true]);
+    assert.equal(elemente['cost-amount'].value, '635.50');
     assert.match(elemente['cost-preventivi-list'].innerHTML, /aria-pressed="true"/);
+
+    App.kostenFormPreventivoEntfernen(a);
+    assert.equal(elemente['cost-amount'].value, '295.50', 'das entfernte zaehlt noch mit');
+});
+
+test('der von Hand eingegebene Betrag bleibt als erstes Preventivo erhalten', async () => {
+    const { App, elemente, neu, zeilen, gesendet } = ladeApp();
+    elemente['cost-amount'].value = '244';
+    const a = neu('Tecnica Sud', '300');
+    App.kostenFormPreventivoWaehlen(a);
+    assert.deepEqual(zeilen().map((p) => [p.bezeichnung, p.betrag, p.gewaehlt]),
+        [['Erster Betrag (geplant)', '244', false], ['Tecnica Sud', '300', true]]);
+    assert.equal(elemente['cost-amount'].value, '300');
+
+    // beide zusammen, dann alles aufheben und neu waehlen: kein zweiter "erster Betrag"
+    App.kostenFormPreventivoWaehlen(zeilen()[0].schluessel);
+    assert.equal(elemente['cost-amount'].value, '544.00');
+    App.kostenFormPreventivoWaehlen(zeilen()[0].schluessel);
+    App.kostenFormPreventivoWaehlen(a);
+    App.kostenFormPreventivoWaehlen(a);
+    assert.equal(zeilen().length, 2);
+
+    await App.kostenFormPreventiviSpeichern('cuffie');
+    assert.deepEqual(klar(gesendet()), [
+        ['anlegen', 'cuffie', { bezeichnung: 'Erster Betrag (geplant)', betrag: 244, beschreibung: '', erster_betrag: true }],
+        ['anlegen', 'cuffie', { bezeichnung: 'Tecnica Sud', betrag: 300, beschreibung: '' }],
+        ['waehlen', 'neu-2', true, { betragUebernehmen: false }]
+    ]);
 });
 
 test('ein zweiter Klick hebt die Wahl auf, der Betrag bleibt stehen', () => {
@@ -370,7 +398,7 @@ test('bearbeiten: nur was sich geaendert hat, wird geschickt', async () => {
     ]);
 });
 
-test('bearbeiten: ein anderes waehlen', async () => {
+test('bearbeiten: ein weiteres waehlen', async () => {
     const { App, gesendet, zeilen } = ladeApp(BESTEHEND());
     await App.kostenFormPreventiviLaden('cuffie');
     App.kostenFormPreventivoWaehlen(zeilen()[2].schluessel);
@@ -502,6 +530,7 @@ async function ruf(pfad, body, preventivo) {
         if (/^SELECT cost_id FROM cost_preventivi WHERE id = \$1/.test(kurz)) return { rows: [{ cost_id: POSITION }] };
         if (/^SELECT id, project_id, cost_type, amount FROM costs WHERE id = \$1/.test(kurz)) return { rows: [{ id: POSITION, cost_type: 'Provisorisch', amount: '366.00' }] };
         if (/FROM cost_preventivi WHERE id = \$1 AND deleted_at IS NULL FOR UPDATE/.test(kurz)) return { rows: [preventivo] };
+        if (/^SELECT count\(\*\)::int AS anzahl/.test(kurz)) return { rows: [{ anzahl: 1, summe: '300.00' }] };
         if (/^UPDATE cost_preventivi/.test(kurz)) return { rows: [{ id: P1 }] };
         return { rows: [] };
     };
@@ -542,7 +571,7 @@ test('betrag_uebernehmen ist kein Feld des Preventivo - allein geschickt ist es 
 test('der Client schickt die Angabe nur mit, wenn der Betrag stehen bleiben soll', () => {
     const start = CLIENT_JS.indexOf('async setPreventivoGewaehlt(');
     const block = CLIENT_JS.slice(start, CLIENT_JS.indexOf('async deletePreventivo', start));
-    assert.match(block, /async setPreventivoGewaehlt\(id, gewaehlt, \{ betragUebernehmen = true \} = \{\}\)/);
+    assert.match(block, /async setPreventivoGewaehlt\(id, gewaehlt, \{ betragUebernehmen = true, ersterBetragName \} = \{\}\)/);
     assert.match(block, /if \(!betragUebernehmen\) daten\.betrag_uebernehmen = false;/);
 });
 

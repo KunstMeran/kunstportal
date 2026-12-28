@@ -1261,21 +1261,24 @@ const ApiClient = {
         });
     },
 
-    // Waehlen bzw. die Wahl aufheben. Beim Waehlen schreibt die API den
-    // Betrag als geplanten Betrag in die Kostenposition - ausser mit
+    // Waehlen bzw. die Wahl aufheben. Die API schreibt die Summe der
+    // gewaehlten als geplanten Betrag in die Kostenposition - ausser mit
     // betragUebernehmen: false. So ruft es das Popup "Kosten erfassen"
     // auf, das den Betrag der Position selbst speichert.
-    async setPreventivoGewaehlt(id, gewaehlt, { betragUebernehmen = true } = {}) {
+    // ersterBetragName: Bezeichnung, unter der die API den bisherigen
+    // Betrag der Position festhaelt (in der Sprache der Oberflaeche).
+    async setPreventivoGewaehlt(id, gewaehlt, { betragUebernehmen = true, ersterBetragName } = {}) {
         const daten = { gewaehlt: gewaehlt === true };
         if (!betragUebernehmen) daten.betrag_uebernehmen = false;
+        if (ersterBetragName) daten.erster_betrag_name = ersterBetragName;
         return await this.request(`/cost-preventivi/${id}/gewaehlt`, {
             method: 'PUT',
             body: JSON.stringify(daten),
         });
     },
 
-    async deletePreventivo(id) {
-        return await this.request(`/cost-preventivi/${id}`, { method: 'DELETE' });
+    async deletePreventivo(id, { betragUebernehmen = true } = {}) {
+        return await this.request(`/cost-preventivi/${id}${betragUebernehmen ? '' : '?betrag_uebernehmen=false'}`, { method: 'DELETE' });
     },
 
     // ========== HEALTH CHECK ==========

@@ -1,6 +1,31 @@
 {
-  "version": "20261228b",
+  "version": "20261228c",
   "neu": [
+    {
+      "version": "20261228c",
+      "datum": "2026-12-28",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Preventivi: Zu einer Position lassen sich jetzt mehrere wählen, ihre Beträge werden zusammengezählt.",
+              "it": "Preventivi: per una voce se ne possono ora scegliere più di uno, gli importi vengono sommati.",
+              "en": "Quotes: you can now choose several for one item; their amounts are added up."
+            },
+            {
+              "de": "Der zuerst eingegebene Betrag geht nicht mehr verloren: Wählt man ein Preventivo, bleibt er als „Erster Betrag (geplant)“ in der Liste.",
+              "it": "Il primo importo inserito non va più perso: scegliendo un preventivo resta nella lista come «Primo importo (previsto)».",
+              "en": "The amount entered first is no longer lost: when you choose a quote, it stays in the list as “First amount (planned)”."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261228b",
       "datum": "2026-12-28",

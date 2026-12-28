@@ -89,6 +89,6 @@ Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AE
 - [ ] Nach dem Deploy: Häkchen „IST-Kosten erfassen“ im Workspace von Barbara setzen
 - [~] Preventivi löschen mit Schreibrecht (bisher Löschrecht auf Projekte)
 - [ ] Befristetes Recht „Projektbudget ändern“ für Adriana zum Testen – mit Martina klären
-### Paket 3: Preventivi
-- [ ] Mehrere Preventivi wählen und summieren
-- [ ] Erster eingegebener Betrag bleibt als „Preventivo 1“ erhalten
+### Paket 3: Preventivi (Version 20261228c) – siehe AENDERUNGEN_PREVENTIVI_20261228.md
+- [~] Mehrere Preventivi wählen und summieren
+- [~] Erster eingegebener Betrag bleibt als eigenes Preventivo erhalten

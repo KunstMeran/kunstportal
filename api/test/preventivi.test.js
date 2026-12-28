@@ -147,7 +147,7 @@ test('API: der Anhang muss eine Datei direkt im Ordner costs sein', () => {
  * Abfragen aus einer kleinen "Datenbank".
  */
 async function ruf(methode, pfad, { params = {}, body = {}, position = { id: POSITION, cost_type: 'Provisorisch', amount: '1000.00' },
-    preventivi = {}, fehlerBei = null } = {}) {
+    preventivi = {}, fehlerBei = null, summe = null, vorhanden = false, query: abfrage = {} } = {}) {
     const layer = router.stack.find((l) => l.route && l.route.path === pfad && l.route.methods[methode]);
     assert.ok(layer, `${methode.toUpperCase()} ${pfad} fehlt`);
     const handler = layer.route.stack[layer.route.stack.length - 1].handle;
@@ -165,6 +165,10 @@ async function ruf(methode, pfad, { params = {}, body = {}, position = { id: POS
         if (/FROM cost_preventivi WHERE id = \$1 AND deleted_at IS NULL FOR UPDATE/.test(kurz)) {
             return { rows: preventivi[werte[0]] ? [preventivi[werte[0]]] : [] };
         }
+        if (/^SELECT count\(\*\)::int AS anzahl, SUM\(betrag\)/.test(kurz)) {
+            return { rows: [{ anzahl: summe === null ? 0 : 1, summe }] };
+        }
+        if (/^SELECT 1 FROM cost_preventivi/.test(kurz)) return { rows: vorhanden ? [{}] : [] };
         if (/^(INSERT INTO|UPDATE) cost_preventivi/.test(kurz)) {
             return { rows: [{ id: P1, geschrieben: true }] };
         }
@@ -177,7 +181,7 @@ async function ruf(methode, pfad, { params = {}, body = {}, position = { id: POS
         status(code) { this.statusCode = code; return this; },
         json(inhalt) { this.body = inhalt; return this; }
     };
-    await handler({ app: { locals: { pool } }, user: { id: 'u-1' }, permissions: { is_admin: true }, params, body }, res);
+    await handler({ app: { locals: { pool } }, user: { id: 'u-1' }, permissions: { is_admin: true }, params, body, query: abfrage }, res);
     const sqls = protokoll.map((p) => p.sql);
     return { res, protokoll, sqls, schreibt: (muster) => protokoll.find((p) => muster.test(p.sql)) };
 }
@@ -191,25 +195,47 @@ test('API: anlegen an einer Position, die es nicht gibt oder die man nicht sehen
     assert.equal(schreibt(/^INSERT/), undefined);
 });
 
-test('API: waehlen hebt die bisherige Wahl auf und schreibt den Betrag in die Position', async () => {
+test('API: waehlen laesst andere gewaehlt und schreibt die Summe in die Position', async () => {
     const { res, sqls, schreibt } = await ruf('put', '/:id/gewaehlt',
-        { params: { id: P1 }, body: { gewaehlt: true }, preventivi: { [P1]: preventivo(P1) } });
+        { params: { id: P1 }, body: { gewaehlt: true }, preventivi: { [P1]: preventivo(P1) }, summe: '1450.50', vorhanden: true });
     assert.equal(res.statusCode, 200);
-    assert.equal(res.body.geplanter_betrag, 950);
+    assert.equal(res.body.geplanter_betrag, 1450.5);
+    assert.ok(!sqls.some((s) => /SET gewaehlt = false/.test(s)), 'die Wahl der anderen wird aufgehoben');
 
-    const aufheben = sqls.findIndex((s) => /SET gewaehlt = false.*WHERE cost_id = \$2 AND gewaehlt AND id <> \$3/.test(s));
     const setzen = sqls.findIndex((s) => /^UPDATE cost_preventivi SET gewaehlt = \$1/.test(s));
-    assert.ok(aufheben !== -1 && setzen > aufheben, 'erst aufheben, dann setzen - sonst greift der Teilindex');
-    const position = schreibt(/^UPDATE costs SET amount = \$1/);
-    assert.deepEqual(position.werte, ['950.00', 'u-1', POSITION]);
+    const summieren = sqls.findIndex((s) => /SUM\(betrag\)/.test(s));
+    assert.ok(setzen !== -1 && summieren > setzen, 'summiert wird erst nach dem Setzen');
+    assert.deepEqual(schreibt(/^UPDATE costs SET amount = \$1/).werte, ['1450.50', 'u-1', POSITION]);
+    assert.equal(schreibt(/^INSERT/), undefined);
     assert.ok(sqls.includes('BEGIN') && sqls.includes('COMMIT'));
     // gesperrt wird die Position vor dem Preventivo
     assert.ok(sqls.some((s) => /FROM costs WHERE id = \$1.*FOR UPDATE/.test(s)));
 });
 
-test('API: die Wahl aufheben laesst den geplanten Betrag stehen', async () => {
+test('API: vor der ersten Wahl wird der bisherige Betrag als Preventivo festgehalten', async () => {
+    const waehle = (mehr) => ruf('put', '/:id/gewaehlt',
+        { params: { id: P1 }, body: { gewaehlt: true, erster_betrag_name: ' Primo importo ' }, preventivi: { [P1]: preventivo(P1) }, summe: '950.00', ...mehr });
+    const { sqls, schreibt } = await waehle({});
+    assert.deepEqual(schreibt(/^INSERT INTO cost_preventivi/).werte, [POSITION, 'Primo importo', '1000.00', 'u-1']);
+    assert.ok(sqls.findIndex((s) => /^INSERT/.test(s)) < sqls.findIndex((s) => /^UPDATE costs/.test(s)));
+
+    // schon eines gewaehlt oder mit diesem Betrag / kein Betrag / Formular speichert selbst
+    assert.equal((await waehle({ vorhanden: true })).schreibt(/^INSERT/), undefined);
+    assert.equal((await waehle({ position: { id: POSITION, cost_type: 'Provisorisch', amount: '0.00' } })).schreibt(/^INSERT/), undefined);
+    assert.equal((await waehle({ body: { gewaehlt: true, betrag_uebernehmen: false } })).schreibt(/^INSERT|^UPDATE costs/), undefined);
+});
+
+test('API: ein gewaehltes loeschen rechnet die Summe der uebrigen, ausser das Formular loescht', async () => {
+    const angaben = { params: { id: P1 }, preventivi: { [P1]: preventivo(P1, { gewaehlt: true }) }, summe: '500.00' };
+    assert.equal((await ruf('delete', '/:id', angaben)).res.body.geplanter_betrag, 500);
+    const formular = await ruf('delete', '/:id', { ...angaben, query: { betrag_uebernehmen: 'false' } });
+    assert.equal(formular.res.body.geplanter_betrag, null);
+    assert.equal(formular.schreibt(/^UPDATE costs/), undefined);
+});
+
+test('API: die letzte Wahl aufheben laesst den geplanten Betrag stehen', async () => {
     const { res, schreibt } = await ruf('put', '/:id/gewaehlt',
-        { params: { id: P1 }, body: { gewaehlt: false }, preventivi: { [P1]: preventivo(P1, { gewaehlt: true }) } });
+        { params: { id: P1 }, body: { gewaehlt: false }, preventivi: { [P1]: preventivo(P1, { gewaehlt: true }) }, summe: null });
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.geplanter_betrag, null);
     assert.equal(schreibt(/^UPDATE costs/), undefined);
@@ -227,7 +253,7 @@ test('API: ist die Position schon in IST-Kosten umgewandelt, bleibt ihr Betrag',
 
 test('API: aendert sich der Preis des gewaehlten, aendert sich der geplante Betrag mit', async () => {
     const gewaehlt = await ruf('put', '/:id',
-        { params: { id: P1 }, body: { betrag: 1000 }, preventivi: { [P1]: preventivo(P1, { gewaehlt: true }) } });
+        { params: { id: P1 }, body: { betrag: 1000 }, preventivi: { [P1]: preventivo(P1, { gewaehlt: true }) }, summe: '1000.00' });
     assert.equal(gewaehlt.res.body.geplanter_betrag, 1000);
     assert.ok(gewaehlt.schreibt(/^UPDATE costs SET amount/));
 
@@ -255,7 +281,7 @@ test('API: loeschen ist weich und nimmt die Wahl mit', async () => {
 test('API: ein Fehler mitten im Waehlen rollt alles zurueck', async () => {
     const { res, sqls } = await ruf('put', '/:id/gewaehlt', {
         params: { id: P1 }, body: { gewaehlt: true }, preventivi: { [P1]: preventivo(P1) },
-        fehlerBei: /^UPDATE costs/
+        fehlerBei: /^UPDATE costs/, summe: '950.00'
     });
     assert.equal(res.statusCode, 500);
     assert.ok(sqls.includes('ROLLBACK'));
@@ -331,7 +357,6 @@ function ladeApp(serverPreventivi = []) {
         },
         setPreventivoGewaehlt: async (id, gewaehlt) => {
             aufrufe.push(['waehlen', id, gewaehlt]);
-            db.forEach((p) => { if (gewaehlt) p.gewaehlt = false; });
             const zeile = db.find((p) => p.id === id);
             zeile.gewaehlt = gewaehlt;
             return { preventivo: { ...zeile }, geplanter_betrag: gewaehlt ? Number(zeile.betrag) : null };
@@ -399,6 +424,21 @@ test('ist eines gewaehlt, zeigt der Knopf es an', async () => {
     assert.match(knopf, /Gewählt: Tecnica Sud \(950,00\s€\)/);
     // volles Gruen: in Tabellen sind Schrift und Symbol der Knoepfe weiss
     assert.match(knopf, /background: #2e7d32;[^"]*color: #fff;/);
+});
+
+test('sind mehrere gewaehlt, nennt der Knopf alle und die Summe', async () => {
+    const liste = DREI();
+    liste[0].gewaehlt = liste[1].gewaehlt = true;
+    const { App, elemente } = ladeApp(liste);
+    await App.ladeProjektPreventivi('projekt');
+    assert.match(App.preventiviKnopf({ typ: 'Geplant', costId: 'cuffie' }), /Gewählt: Audio Service \+ Tecnica Sud \(2\.150,00\s€\)/);
+    await App.showPreventivi('cuffie');
+    assert.match(elemente['preventivi-summary'].innerHTML, /Audio Service \+ Tecnica Sud/);
+});
+
+test('Migration 28.12.2026: der Index "hoechstens eines" faellt weg', () => {
+    const sql = fs.readFileSync(path.join(__dirname, '..', '..', 'database', 'migrations', '20261228b_preventivi-mehrere.sql'), 'utf8');
+    assert.match(sql, /DROP INDEX IF EXISTS uq_cost_preventivi_gewaehlt;/);
 });
 
 test('gibt es die Route noch nicht, steht die Tabelle trotzdem - ohne Preventivi', async () => {
@@ -601,11 +641,11 @@ test('der Client kennt die sechs Aufrufe', () => {
         ['createPreventivo', '/cost-preventivi/cost/${costId}'],
         ['updatePreventivo', '/cost-preventivi/${id}'],
         ['setPreventivoGewaehlt', '/cost-preventivi/${id}/gewaehlt'],
-        ['deletePreventivo', '/cost-preventivi/${id}']
+        ['deletePreventivo', "/cost-preventivi/${id}${betragUebernehmen ? '' : '?betrag_uebernehmen=false'}"]
     ]) {
         const start = CLIENT_JS.indexOf(`async ${name}(`);
         assert.notEqual(start, -1, `${name} fehlt`);
-        assert.ok(CLIENT_JS.slice(start, start + 300).includes('`' + pfad + '`'), `${name}: Pfad ${pfad}`);
+        assert.ok(CLIENT_JS.slice(start, start + 500).includes('`' + pfad + '`'), `${name}: Pfad ${pfad}`);
     }
 });
 

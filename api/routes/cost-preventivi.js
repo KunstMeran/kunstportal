@@ -3,9 +3,10 @@
 // =====================================================================
 //
 // Gewuenscht am 18.11.2026: zu einer geplanten Position beliebig viele
-// Preventivi mit Preis, Beschreibung und Anhang; eines davon laesst sich
-// als das gewaehlte kennzeichnen. Tabelle und Regeln:
-// database/migrations/20261118c_preventivi.sql.
+// Preventivi mit Preis, Beschreibung und Anhang. Seit 28.12.2026 lassen
+// sich mehrere waehlen; ihre Summe ist der geplante Betrag der Position.
+// Tabelle und Regeln: database/migrations/20261118c_preventivi.sql und
+// 20261228b_preventivi-mehrere.sql.
 //
 // Sichtbarkeit: ein Preventivo gehoert zu einer Kostenposition, die zu
 // einem Projekt gehoert. Jede Route prueft, ob der Benutzer dieses
@@ -142,7 +143,7 @@ async function ladePreventivoGesperrt(req, client, id) {
 }
 
 /**
- * Soll der Betrag des gewaehlten Preventivo in die Position geschrieben
+ * Soll die Summe der gewaehlten Preventivi in die Position geschrieben
  * werden? Ja - ausser der Aufrufer schickt betrag_uebernehmen: false.
  *
  * Das tut das Popup "Kosten erfassen" (Reiter Geplant): es speichert
@@ -156,19 +157,47 @@ function betragUebernehmen(body) {
 }
 
 /**
- * Schreibt den Betrag des gewaehlten Preventivo als geplanten Betrag in
- * die Position - aber nur, solange sie eine geplante Position ist.
+ * Schreibt die Summe der gewaehlten Preventivi als geplanten Betrag in
+ * die Position. Ist keines (mehr) gewaehlt, bleibt der Betrag stehen.
+ * Geschrieben wird nur, solange sie eine geplante Position ist.
  * Wurde sie inzwischen in IST-Kosten umgewandelt, bleibt ihr Betrag.
  *
  * @returns {number|null} der neue geplante Betrag, oder null, wenn die
  *          Position nicht angefasst wurde
  */
-async function uebernimmBetrag(client, position, betrag, userId) {
+async function uebernimmSumme(client, position, userId) {
     if (position.cost_type !== GEPLANT) return null;
+    const { rows } = await client.query(
+        `SELECT count(*)::int AS anzahl, SUM(betrag) AS summe FROM cost_preventivi
+          WHERE cost_id = $1 AND gewaehlt AND deleted_at IS NULL`, [position.id]);
+    if (rows[0].anzahl === 0) return null;
+    const betrag = rows[0].summe;
     await client.query(
         'UPDATE costs SET amount = $1, updated_at = NOW(), updated_by = $2 WHERE id = $3',
         [betrag, userId, position.id]);
     return Number(betrag);
+}
+
+/**
+ * Haelt den zuerst eingegebenen Betrag der Position als Preventivo fest,
+ * bevor eine Wahl ihn ueberschreibt ("il primo importo inserito dovrebbe
+ * rimanere salvato", 22.12.2026). Nichts zu tun, wenn schon eines gewaehlt
+ * ist (dann stammt der Betrag von dort) oder eines diesen Betrag hat.
+ *
+ * created_at ist das der Position, damit es in der Liste vorne steht.
+ */
+async function sichereErstenBetrag(client, position, name, userId) {
+    if (position.cost_type !== GEPLANT || !(Number(position.amount) > 0)) return;
+    const { rows } = await client.query(
+        `SELECT 1 FROM cost_preventivi
+          WHERE cost_id = $1 AND deleted_at IS NULL AND (gewaehlt OR betrag = $2) LIMIT 1`,
+        [position.id, position.amount]);
+    if (rows.length > 0) return;
+    const bezeichnung = String(name || '').trim().slice(0, 200) || 'Erster Betrag (geplant)';
+    await client.query(
+        `INSERT INTO cost_preventivi (cost_id, bezeichnung, betrag, created_by, updated_by, created_at)
+         SELECT id, $2, $3, $4, $4, COALESCE(created_at, now()) FROM costs WHERE id = $1`,
+        [position.id, bezeichnung, position.amount, userId]);
 }
 
 /** Fuehrt arbeit(client) in einer Transaktion aus. */
@@ -191,11 +220,6 @@ async function inTransaktion(pool, arbeit) {
 function antworteFehler(res, err, kontext) {
     if (err && (err.status === 400 || err.status === 404)) {
         return res.status(err.status).json({ error: err.message });
-    }
-    // 23505: der Teilindex "hoechstens ein gewaehltes" hat gegriffen -
-    // zwei Leute haben gleichzeitig gewaehlt
-    if (err && err.code === '23505') {
-        return res.status(409).json({ error: 'Inzwischen wurde ein anderes Preventivo gewaehlt. Bitte neu laden.' });
     }
     console.error(`[cost-preventivi] ${kontext}:`, err && err.message);
     res.status(500).json({
@@ -249,7 +273,9 @@ router.get('/cost/:costId', requireAuth, requirePermission('projekte', 'read'), 
 // Schreiben
 // ---------------------------------------------------------------------
 
-// POST neues Preventivo zu einer Position
+// POST neues Preventivo zu einer Position. Mit erster_betrag: true ist es
+// der zuerst eingegebene Betrag der Position und steht in der Liste vorne
+// (das Kostenformular legt ihn selbst an, siehe sichereErstenBetrag).
 router.post('/cost/:costId', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
@@ -258,13 +284,14 @@ router.post('/cost/:costId', requireAuth, requirePermission('projekte', 'write')
         if (!position) return res.status(404).json({ error: 'Kostenposition nicht gefunden' });
 
         const result = await pool.query(`
-            INSERT INTO cost_preventivi (cost_id, bezeichnung, betrag, beschreibung, file_path, created_by, updated_by)
-            VALUES ($1, $2, $3, $4, $5, $6, $6)
+            INSERT INTO cost_preventivi (cost_id, bezeichnung, betrag, beschreibung, file_path, created_by, updated_by, created_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $6,
+                COALESCE((SELECT created_at FROM costs WHERE id = $1 AND $7::boolean), now()))
             RETURNING ${SPALTEN}
         `, [position.id, daten.bezeichnung, daten.betrag,
             daten.beschreibung === undefined ? null : daten.beschreibung,
             daten.file_path === undefined ? null : daten.file_path,
-            req.user.id]);
+            req.user.id, Boolean(req.body && req.body.erster_betrag === true)]);
         res.status(201).json(result.rows[0]);
     } catch (err) {
         antworteFehler(res, err, 'POST /cost/:costId');
@@ -280,24 +307,17 @@ router.put('/:id/gewaehlt', requireAuth, requirePermission('projekte', 'write'),
     try {
         const ergebnis = await inTransaktion(pool, async (client) => {
             const { preventivo, position } = await ladePreventivoGesperrt(req, client, req.params.id);
-            let geplanterBetrag = null;
 
-            if (waehlen) {
-                // Erst die bisherige Wahl aufheben, dann setzen - der
-                // Teilindex laesst zu keinem Zeitpunkt zwei zu
-                await client.query(
-                    `UPDATE cost_preventivi SET gewaehlt = false, updated_at = NOW(), updated_by = $1
-                      WHERE cost_id = $2 AND gewaehlt AND id <> $3 AND deleted_at IS NULL`,
-                    [req.user.id, position.id, preventivo.id]);
-                if (uebernehmen) {
-                    geplanterBetrag = await uebernimmBetrag(client, position, preventivo.betrag, req.user.id);
-                }
+            if (waehlen && uebernehmen) {
+                await sichereErstenBetrag(client, position, req.body.erster_betrag_name, req.user.id);
             }
 
             const result = await client.query(
                 `UPDATE cost_preventivi SET gewaehlt = $1, updated_at = NOW(), updated_by = $2
                   WHERE id = $3 RETURNING ${SPALTEN}`,
                 [waehlen, req.user.id, preventivo.id]);
+            const geplanterBetrag = uebernehmen
+                ? await uebernimmSumme(client, position, req.user.id) : null;
             return { preventivo: result.rows[0], geplanter_betrag: geplanterBetrag };
         });
         res.json(ergebnis);
@@ -331,12 +351,12 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
                   WHERE id = $${werte.length} RETURNING ${SPALTEN}`,
                 werte);
 
-            // Aendert sich der Preis des gewaehlten Preventivo, aendert
+            // Aendert sich der Preis eines gewaehlten Preventivo, aendert
             // sich der geplante Betrag der Position mit
             let geplanterBetrag = null;
             if (uebernehmen && preventivo.gewaehlt && daten.betrag !== undefined
                 && Number(daten.betrag) !== Number(preventivo.betrag)) {
-                geplanterBetrag = await uebernimmBetrag(client, position, daten.betrag, req.user.id);
+                geplanterBetrag = await uebernimmSumme(client, position, req.user.id);
             }
             return { preventivo: result.rows[0], geplanter_betrag: geplanterBetrag };
         });
@@ -346,25 +366,27 @@ router.put('/:id', requireAuth, requirePermission('projekte', 'write'), async (r
     }
 });
 
-// DELETE Preventivo (weich). Der geplante Betrag der Position bleibt,
-// auch wenn das gewaehlte geloescht wird - es gibt keinen frueheren
-// Betrag, auf den sich zuruecksetzen liesse.
+// DELETE Preventivo (weich). War es gewaehlt, ist der geplante Betrag der
+// Position danach die Summe der uebrigen gewaehlten; ist keines mehr
+// gewaehlt, bleibt er. Mit ?betrag_uebernehmen=false bleibt er immer.
 //
 // Schreibrecht genuegt (28.12.2026, vorher Loeschrecht auf Projekte): wer
 // Preventivi erfasst, muss einen falschen Eintrag auch entfernen koennen.
 router.delete('/:id', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
     try {
-        const geloescht = await inTransaktion(pool, async (client) => {
-            const { preventivo } = await ladePreventivoGesperrt(req, client, req.params.id);
+        const ergebnis = await inTransaktion(pool, async (client) => {
+            const { preventivo, position } = await ladePreventivoGesperrt(req, client, req.params.id);
             const result = await client.query(
                 `UPDATE cost_preventivi
                     SET deleted_at = NOW(), deleted_by = $1, gewaehlt = false
                   WHERE id = $2 RETURNING ${SPALTEN}`,
                 [req.user.id, preventivo.id]);
-            return result.rows[0];
+            const geplanterBetrag = preventivo.gewaehlt && betragUebernehmen(req.query)
+                ? await uebernimmSumme(client, position, req.user.id) : null;
+            return { success: true, deleted: result.rows[0], geplanter_betrag: geplanterBetrag };
         });
-        res.json({ success: true, deleted: geloescht });
+        res.json(ergebnis);
     } catch (err) {
         antworteFehler(res, err, 'DELETE /:id');
     }
