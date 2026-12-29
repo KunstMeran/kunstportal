@@ -3692,3 +3692,9 @@ translations_de.fpFilter.field_offen = "Offene Kosten";
 Object.assign(translations_de.modals, {
     "workspaceActualRight": "IST-Kosten erfassen"
 });
+
+// Verfuegbar in zwei Sichten, 29.12.2026
+Object.assign(translations_de.projects, {
+    "availablePlanned": "Verfügbar (geplant)",
+    "availableActual": "Verfügbar (IST)"
+});

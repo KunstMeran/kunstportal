@@ -96,6 +96,9 @@ test('Kachel: Verfuegbar = Budget - Geplant, Ungeplantes als Hinweis', () => {
     // 120 ohne Position + 300 ueber Plan
     assert.match(text(elemente['fp-available-hinweis'].innerHTML), /^nicht geplant: 420,00\s€$/);
     assert.match(text(elemente['fp-budget-bar'].innerHTML), /Geplant 65% davon IST 42% Frei 35%/);
+    // zweite Sicht: Budget - IST (alle Rechnungen)
+    assert.match(elemente['fp-available-ist'].textContent, /^5\.380,00\s€$/);          // 10.000 - 4.620
+    assert.match(text(elemente['fp-ist-bar'].innerHTML), /^IST 46% Frei 54%$/);
 });
 
 test('Kachel: mehr geplant als Budget ist negativ und rot; ohne Budget kein Balken', () => {
@@ -134,10 +137,10 @@ function leiste(App, elemente, filter = {}) {
 test('Leiste der Budgetliste: Reihenfolge und Werte wie in der Mail', () => {
     const { App, elemente } = ladeApp();
     assert.equal(leiste(App, elemente),
-        'Budget: 10.000,00 € Geplant: 6.500,00 € (3 Einträge) Verfügbar: 3.500,00 € '
+        'Budget: 10.000,00 € Geplant: 6.500,00 € (3 Einträge) Verfügbar (geplant): 3.500,00 € '
         + 'IST verknüpft: 4.500,00 € Offene Kosten: 2.000,00 € nicht geplant: 420,00 €');
     assert.equal(leiste(App, elemente, { pl: 'PL2' }),
-        'Budget PL2: 2.000,00 € Geplant: 1.200,00 € (1 Einträge) Verfügbar: 800,00 € '
+        'Budget PL2: 2.000,00 € Geplant: 1.200,00 € (1 Einträge) Verfügbar (geplant): 800,00 € '
         + 'IST verknüpft: 1.500,00 € Offene Kosten: -300,00 € nicht geplant: 300,00 €');
     assert.doesNotMatch(leiste(App, elemente, { suche: 'x' }), /Verfügbar|Budget:/);
 });

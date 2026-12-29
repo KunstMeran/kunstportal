@@ -3692,3 +3692,34 @@ translations_en.fpFilter.field_offen = "Open costs";
 Object.assign(translations_en.modals, {
     "workspaceActualRight": "Enter actual costs"
 });
+
+// Verfuegbar in zwei Sichten, 29.12.2026
+Object.assign(translations_en.projects, {
+    "availablePlanned": "Planned availability",
+    "availableActual": "Actual availability"
+});
+
+// Kostenstellen, Uebersetzung von Kunst Meran (Mail Adriana Ghimp, 28.12.2026).
+// Deutsch steht in cost_types; siehe App.kostenstelleText()
+translations_en.costCenters = {
+    "5000": "Exhibitions / Projects",
+    "5101": "Curatorial fees and travel expenses",
+    "5102": "Artists' fees",
+    "5103": "Set Up and Dismantling",
+    "5104": "Travel, accommodation, meals and per diems",
+    "5105": "Production costs",
+    "5106": "Transport and customs",
+    "5107": "Fees, acquisition costs and insurance",
+    "5108": "Educational program and fees",
+    "5109": "Events and fees",
+    "5110": "Documentation, text production and fees",
+    "5111": "Graphic design and printing costs",
+    "5112": "Press relations and travel expenses",
+    "5113": "Communications, marketing and advertising",
+    "5114": "Representation expenses",
+    "5200": "Publications",
+    "5201": "Publication – Editing, text and image production",
+    "5202": "Publication – Graphic design and lithography",
+    "5203": "Publication – Printing costs",
+    "5204": "Publication – Distribution and communications"
+};

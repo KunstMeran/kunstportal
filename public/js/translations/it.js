@@ -3692,3 +3692,18 @@ translations_it.fpFilter.field_offen = "Costi aperti";
 Object.assign(translations_it.modals, {
     "workspaceActualRight": "Inserire costi effettivi"
 });
+
+// Verfuegbar in zwei Sichten, 29.12.2026
+Object.assign(translations_it.projects, {
+    "availablePlanned": "Disponibilità prevista",
+    "availableActual": "Disponibilità effettiva"
+});
+
+// Kostenstellen, Uebersetzung von Kunst Meran (Mail Adriana Ghimp, 28.12.2026).
+// Deutsch steht in cost_types; siehe App.kostenstelleText()
+translations_it.costCenters = {
+    "5000": "Mostre / Progetti",
+    "5102": "Compensi artisti",
+    "5105": "Costi di produzione",
+    "5200": "Pubblicazioni"
+};

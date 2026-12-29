@@ -969,13 +969,16 @@ const App = {
             // Projekte filtern: hideInReporting ausblenden
             const projects = allProjects.filter(p => !p.hideInReporting);
 
+            const kostenSummen = await this.ladeKostenSummen();
+
             // Projekt-Summaries berechnen
             const summaries = projects.map(project => {
                 // DATEV-Buchungen für dieses Projekt (über datevId/Kostenstelle matchen)
                 // Nur Kosten - Buchungen auf Ertragskonten sind
                 // Einnahmen und gehoeren nicht in die IST-Summe.
                 const projektRechnungen = this.kostenZuProjekt(rechnungen, project);
-                const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
+                const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0)
+                    + this.kostenSumme(kostenSummen, project).ist;
 
                 // Budget aus Projekt (falls vorhanden)
                 const budget = parseFloat(project.budget) || 0;
@@ -1069,21 +1072,49 @@ const App = {
     projectsYearFilter: '',
     allProjectsUnfiltered: [],
 
+    /**
+     * Geplante und von Hand erfasste IST-Kosten je Projekt (GET
+     * /costs/summen). Ohne Antwort rechnet die Liste wie bis zum
+     * 29.12.2026 nur mit DATEV; "geplant" ist dann unbekannt.
+     * @returns {Promise<Map<string, {geplant: number, ist: number}>|null>}
+     */
+    ladeKostenSummen: async function() {
+        try {
+            const zeilen = await ApiClient.getKostenSummen();
+            return new Map((zeilen || []).map(z => [String(z.project_id),
+                { geplant: Number(z.geplant) || 0, ist: Number(z.ist) || 0 }]));
+        } catch (error) {
+            console.warn('Kostensummen der Projekte nicht geladen:', error);
+            return null;
+        }
+    },
+
+    kostenSumme: function(summen, project) {
+        if (!summen) return { geplant: null, ist: 0 };
+        return summen.get(String(project.id)) || { geplant: 0, ist: 0 };
+    },
+
     loadProjects: async function() {
         // Alle Projekte und Rechnungen laden
         const projects = await DataManager.getProjects();
         const rechnungen = await DataManager.getRechnungenMitStatus();
+        const kostenSummen = await this.ladeKostenSummen();
+        await this.ladeBenutzerEinstellungen();
 
         // Projekte mit berechneten IST-Kosten anreichern
         this.allProjectsUnfiltered = projects.map(project => {
             const projektRechnungen = this.kostenZuProjekt(rechnungen, project);
-            const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0);
+            // IST wie auf der Projektseite: DATEV und von Hand erfasste
+            const summe = this.kostenSumme(kostenSummen, project);
+            const istTotal = projektRechnungen.reduce((sum, r) => sum + (r.betrag || 0), 0) + summe.ist;
             const budget = project.budget || 0;
 
             return {
                 ...project,
                 istKosten: istTotal,
-                verfuegbar: budget - istTotal
+                verfuegbar: this.verfuegbarNachIst(budget, istTotal),
+                geplanteKosten: summe.geplant,
+                verfuegbarGeplant: summe.geplant === null ? null : this.projektVerfuegbar(budget, summe.geplant)
             };
         });
 
@@ -1101,6 +1132,7 @@ const App = {
 
         // Projekte anzeigen
         this.displayProjects();
+        this.richteFpSpaltenEin(['projekte']);
     },
 
     populateProjectsYearFilter: function() {
@@ -1198,6 +1230,8 @@ const App = {
                 // "YYYY-MM-DD" laesst sich direkt als Text vergleichen.
                 return this.datumFuerFeld(project[column]) || null;
             case 'budget':
+            case 'geplanteKosten':
+            case 'verfuegbarGeplant':
             case 'istKosten':
             case 'verfuegbar':
                 return Number(project[column]) || 0;
@@ -1263,10 +1297,10 @@ const App = {
             const statusBadge = this.getStatusBadge(project.status);
             const budget = project.budget || 0;
             const istKosten = project.istKosten || 0;
-            const verfuegbar = project.verfuegbar || 0;
-
-            // Farbe für Verfügbar (rot wenn negativ)
-            const verfuegbarStyle = verfuegbar < 0 ? 'color: #e74c3c;' : 'color: #27ae60;';
+            // Verfügbar nur mit Budget; rot, wenn negativ
+            const verfuegbarZelle = (wert) => (budget > 0 && wert !== null && wert !== undefined
+                ? `<td style="color: ${wert < 0 ? '#e74c3c' : '#27ae60'};">${this.formatCurrency(wert)}</td>`
+                : '<td>-</td>');
 
             const row = document.createElement('tr');
             // Audit-Info als Tooltip
@@ -1290,8 +1324,10 @@ const App = {
                 <td>${this.formatDate(project.startDate)}</td>
                 <td>${this.formatDate(project.endDate)}</td>
                 <td>${budget > 0 ? this.formatCurrency(budget) : '-'}</td>
+                <td>${project.geplanteKosten > 0 ? this.formatCurrency(project.geplanteKosten) : '-'}</td>
+                ${verfuegbarZelle(project.verfuegbarGeplant)}
                 <td>${istKosten > 0 ? this.formatCurrency(istKosten) : '-'}</td>
-                <td style="${verfuegbarStyle}">${budget > 0 ? this.formatCurrency(verfuegbar) : '-'}</td>
+                ${verfuegbarZelle(project.verfuegbar)}
                 <td style="font-size: 0.75rem; color: #666;" title="${auditInfo}">
                     ${updatedAtFormatted !== '-' ? `<div>${updatedAtFormatted}</div><div style="font-size: 0.65rem; color: #999;">${updatedByName || ''}</div>` : '-'}
                 </td>
@@ -1490,6 +1526,8 @@ const App = {
 
         // Budget-Balken (Platzhalter)
         document.getElementById('fp-budget-bar').innerHTML = '';
+        document.getElementById('fp-ist-bar').innerHTML = '';
+        document.getElementById('fp-available-ist').textContent = '-';
         document.getElementById('fp-available-hinweis').innerHTML = '';
         const budgetposFilter = document.getElementById('fp-budgetpos-filter');
         if (budgetposFilter) budgetposFilter.value = '';
@@ -2366,8 +2404,8 @@ const App = {
     },
 
     /**
-     * Karte "Budget brutto pro PL": je PL Budget, IST, Geplant und Frei
-     * (= Budget - Geplant, siehe projektVerfuegbar).
+     * Karte "Budget brutto pro PL": je PL Budget, IST, Geplant und beide
+     * Verfuegbar (projektVerfuegbar, verfuegbarNachIst).
      *
      * Seit 22.12.2026 immer sichtbar. Vorher war sie ausgeblendet, solange
      * im Projekt kein PL-Budget eingetragen war - z. B. bei "Stadtraum
@@ -2451,8 +2489,11 @@ const App = {
     plBudgetZeileHtml: function(z) {
         const t = (schluessel, rueckfall) => escapeHtml(this.plText(schluessel, rueckfall));
         const mitBudget = z.budget > 0;
-        const frei = this.projektVerfuegbar(z.budget, z.geplant);
-        const zuViel = mitBudget && frei < 0;
+        const verfuegbar = [
+            ['projects.availablePlanned', 'Verfügbar (geplant)', this.projektVerfuegbar(z.budget, z.geplant)],
+            ['projects.availableActual', 'Verfügbar (IST)', this.verfuegbarNachIst(z.budget, z.ist)]
+        ];
+        const zuViel = mitBudget && verfuegbar.some(([, , betrag]) => betrag < 0);
         const tIst = t('projectView.actualLabel', 'IST');
         const tGeplant = t('projectView.plannedLabel', 'Geplant');
 
@@ -2466,10 +2507,12 @@ const App = {
                 <div style="display: flex; flex-wrap: wrap; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.35rem; gap: 0.25rem 0.5rem;">
                     <span style="color: #e74c3c; white-space: nowrap;">${tIst} ${this.formatCurrency(z.ist)}</span>
                     <span style="color: #f39c12; white-space: nowrap;">${tGeplant} ${this.formatCurrency(z.geplant)}</span>
-                    ${mitBudget ? `<span style="color: ${zuViel ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">
-                        ${zuViel ? t('projectView.overLabel', 'Über') : t('projectView.freeLabel', 'Frei')} ${this.formatCurrency(Math.abs(frei))}
-                    </span>` : ''}
                 </div>
+                ${mitBudget ? verfuegbar.map(([schluessel, rueckfall, betrag]) => `
+                <div style="display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.75rem; margin-top: 0.2rem;">
+                    <span style="color: #666;">${t(schluessel, rueckfall)}</span>
+                    <span style="color: ${betrag < 0 ? '#e74c3c' : '#27ae60'}; font-weight: 500; white-space: nowrap;">${this.formatCurrency(betrag)}</span>
+                </div>`).join('') : ''}
                 ${mitBudget ? this.nichtGeplantHtml(z.ungeplant) : ''}
             </div>`;
     },
@@ -2521,6 +2564,14 @@ const App = {
             proSeite: 'projektKostenProSeite',
             versteckt: [],
             spaltenzahl: 14
+        },
+        // Projektliste (29.12.2026, Wunsch Adriana Ghimp): benutzt nur die
+        // Spaltenauswahl, gezeichnet wird sie in displayProjects().
+        // Steht deshalb nicht in FP_LISTEN_NAMEN.
+        projekte: {
+            praefix: 'proj-',
+            spalten: 'projektListeSpalten',
+            versteckt: ['geplant', 'verfuegbarGeplant']
         }
     },
 
@@ -2541,7 +2592,8 @@ const App = {
             sortSpalte: 'datum', sortRichtung: 'desc',
             anzeige: [], bedingungen: [], filterName: '', suchTimer: null,
             spaltenOriginal: null, spaltenAussenKlick: null
-        }
+        },
+        projekte: { spaltenOriginal: null, spaltenAussenKlick: null }
     },
 
     /** Element einer Liste: fpEl('budget', 'search') -> #fp-b-search */
@@ -2942,6 +2994,7 @@ const App = {
                     lieferant: r.fornitoreName || '-',
                     beschreibung: r.beschreibung || r.dokumentNr || '-',
                     kostentyp: this.kostentypAnzeige(r.kostentyp || r.costTypeName),
+                    kostentypWert: this.kostentypAnzeige(r.kostentyp || r.costTypeName, true),
                     typ: 'IST',
                     betrag: r.betrag || 0,
                     pdfExists: r.pdfExists,
@@ -2983,6 +3036,7 @@ const App = {
                     beschreibung: k.description || '-',
                     notiz: k.notiz || '',
                     kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
+                    kostentypWert: this.kostentypAnzeige(k.costTypeName || k.category, true),
                     typ: 'IST',
                     betrag: k.amount || 0,
                     pdfExists: !!k.file_path || !!k.filePath,
@@ -3018,6 +3072,7 @@ const App = {
                     ? [...lieferantenJePlan[k.id]].join(', ') : '',
                 notiz: k.notiz || '',
                 kostentyp: this.kostentypAnzeige(k.costTypeName || k.category),
+                kostentypWert: this.kostentypAnzeige(k.costTypeName || k.category, true),
                 typ: 'Geplant',
                 betrag: k.amount || 0,
                 pdfExists: !!k.file_path || !!k.filePath,
@@ -3335,7 +3390,7 @@ const App = {
             ? escapeHtml(this.plText('projectDetails.sumBudgetPl', 'Budget {pl}').replace('{pl}', f.pl))
             : t('projectDetails.sumBudget', 'Budget'), budget, '#333')
             + geplantFeld
-            + feld(t('projectDetails.sumAvailable', 'Verfügbar'), verfuegbar, verfuegbar < 0 ? '#c62828' : '#2e7d32',
+            + feld(t('projects.availablePlanned', 'Verfügbar (geplant)'), verfuegbar, verfuegbar < 0 ? '#c62828' : '#2e7d32',
                 { titel: t('projectLists.availableHint', 'Budget − Geplant') })
             + istFelder
             + this.nichtGeplantHtml(ungeplant);
@@ -4190,6 +4245,18 @@ const App = {
     },
 
     /**
+     * Verfuegbar (IST) = Budget - IST, die zweite Sicht (29.12.2026).
+     *
+     * Adriana Ghimp: am Anfang eines Projekts zaehlt der Vergleich mit dem
+     * Geplanten, gegen Ende der mit den tatsaechlichen Kosten. Beide heissen
+     * ueberall gleich: "Verfuegbar (geplant)" (projects.availablePlanned)
+     * und "Verfuegbar (IST)" (projects.availableActual).
+     */
+    verfuegbarNachIst: function(budget, ist) {
+        return (budget || 0) - (ist || 0);
+    },
+
+    /**
      * IST-Kosten, die in keinem geplanten Betrag stecken: Rechnungen (oder
      * ihr Rest) ohne Budgetposition und alles, was bei einer Position
      * ueber dem geplanten Betrag liegt.
@@ -4239,35 +4306,45 @@ const App = {
                 </div>`;
     },
 
-    /** Karte "Budget-Uebersicht": Verfuegbar und Balken. */
+    /**
+     * Karte "Budget-Uebersicht": zwei Kaesten, Budget gegen Geplant und
+     * Budget gegen IST (29.12.2026, Wunsch Adriana Ghimp). Die Betraege
+     * Geplant und IST setzt schon loadProjectDetails().
+     */
     renderBudgetUebersicht: function(project, manuelleKosten, kostenBuchungen) {
         const budget = project.budget || 0;
         const summe = (liste, feld) => liste.reduce((s, x) => s + (x[feld] || 0), 0);
         const geplant = summe(manuelleKosten.filter(k => k.type === 'provisorisch' || k.type === 'geplant'), 'amount');
         const anteile = this.istAnteile(manuelleKosten, kostenBuchungen);
+        const ist = summe(anteile, 'betrag');
         const ungeplant = summe(this.ungeplanteIst(anteile, manuelleKosten), 'betrag');
-        const verfuegbar = this.projektVerfuegbar(budget, geplant);
 
-        const feld = document.getElementById('fp-available');
-        feld.textContent = budget > 0 ? this.formatCurrency(verfuegbar) : '-';
-        feld.style.color = verfuegbar < 0 ? '#c62828' : '#27ae60';
+        const verfuegbar = (id, betrag) => {
+            const feld = document.getElementById(id);
+            feld.textContent = budget > 0 ? this.formatCurrency(betrag) : '-';
+            feld.style.color = betrag < 0 ? '#c62828' : '#27ae60';
+        };
+        verfuegbar('fp-available', this.projektVerfuegbar(budget, geplant));
+        verfuegbar('fp-available-ist', this.verfuegbarNachIst(budget, ist));
         document.getElementById('fp-available-hinweis').innerHTML = budget > 0 ? this.nichtGeplantHtml(ungeplant) : '';
 
-        const balken = document.getElementById('fp-budget-bar');
-        if (!(budget > 0)) {
-            balken.innerHTML = '';
-            return;
-        }
-        const p = this.budgetProzente(budget, geplant, summe(anteile, 'betrag') - ungeplant);
         const text = (schluessel, rueckfall, farbe, wert) =>
             `<span style="color: ${farbe}; white-space: nowrap;">${escapeHtml(this.plText(schluessel, rueckfall))} ${wert}%</span>`;
-        balken.innerHTML = `
-            ${this.budgetBalkenHtml(p, '30px')}
-            <div style="display: flex; justify-content: space-between; font-size: 0.7rem; color: #666; margin-top: 0.5rem; gap: 1rem;">
-                ${text('projectView.plannedLabel', 'Geplant', '#f39c12', p.geplant)}
-                ${text('projectView.actualOfPlanned', 'davon IST', '#e74c3c', p.ist)}
-                ${text('projectView.freeLabel', 'Frei', '#27ae60', p.frei)}
-            </div>`;
+        const balken = (id, p, texte) => {
+            document.getElementById(id).innerHTML = budget > 0 ? `
+                ${this.budgetBalkenHtml(p, '14px')}
+                <div style="display: flex; justify-content: space-between; font-size: 0.7rem; margin-top: 0.3rem; gap: 0.5rem;">
+                    ${texte.join('')}${text('projectView.freeLabel', 'Frei', '#27ae60', p.frei)}
+                </div>` : '';
+        };
+        const nachPlan = this.budgetProzente(budget, geplant, ist - ungeplant);
+        balken('fp-budget-bar', nachPlan, [
+            text('projectView.plannedLabel', 'Geplant', '#f39c12', nachPlan.geplant),
+            text('projectView.actualOfPlanned', 'davon IST', '#e74c3c', nachPlan.ist)
+        ]);
+        // Der ganze Balken ist IST - einen offenen Teil gibt es hier nicht
+        const nachIst = this.budgetProzente(budget, ist, ist);
+        balken('fp-ist-bar', nachIst, [text('projectView.actualLabel', 'IST', '#e74c3c', nachIst.ist)]);
     },
 
     /** Positionen eines Projekts laden; Fehler (z. B. Migration fehlt) -> leer. */
@@ -4472,7 +4549,7 @@ const App = {
                             <th style="text-align: right;">${t('budgetPositions.colBudget', 'Budget')}</th>
                             <th style="text-align: right;">${t('projectDetails.sumPlanned', 'Geplant')}</th>
                             <th style="text-align: right;">${t('projectDetails.sumActual', 'IST')}</th>
-                            <th style="text-align: right;" title="${t('projectLists.availableHint', 'Budget − Geplant')}">${t('projectDetails.sumAvailable', 'Verfügbar')}</th>
+                            <th style="text-align: right;" title="${t('projectLists.availableHint', 'Budget − Geplant')}">${t('projects.availablePlanned', 'Verfügbar (geplant)')}</th>
                         </tr>
                     </thead>
                     <tbody>${html}</tbody>
@@ -4619,7 +4696,8 @@ const App = {
         projektKostenProSeite: 'fpKostenProSeite_',
         projektBudgetSpalten: 'fpBudgetSpalten_',
         projektBudgetFilter: 'fpBudgetFilter_',
-        projektBudgetProSeite: 'fpBudgetProSeite_'
+        projektBudgetProSeite: 'fpBudgetProSeite_',
+        projektListeSpalten: 'projektListeSpalten_'
     },
 
     einstellungLokalSchluessel: function(schluessel) {
@@ -4760,9 +4838,9 @@ const App = {
         return eigen || th.textContent.trim();
     },
 
-    /** Griffe beider Listen einmal anlegen, dann die Einstellungen anwenden. */
-    richteFpSpaltenEin: function() {
-        this.FP_LISTEN_NAMEN.forEach(liste => {
+    /** Griffe der Listen einmal anlegen, dann die Einstellungen anwenden. */
+    richteFpSpaltenEin: function(listen = this.FP_LISTEN_NAMEN) {
+        listen.forEach(liste => {
             const zustand = this.fpZustand[liste];
             if (!zustand.spaltenOriginal) {
                 // Urspruengliche Reihenfolge merken, bevor etwas umgestellt wird
@@ -4897,8 +4975,8 @@ const App = {
         const auswahl = this.fpEl(liste, 'spalten-auswahl');
         if (!auswahl) return;
         const warOffen = !auswahl.hidden;
-        // Auch die der anderen Liste schliessen - es ist immer nur eine offen
-        this.FP_LISTEN_NAMEN.forEach(l => this.schliesseFpSpaltenAuswahl(l));
+        // Auch die der anderen Listen schliessen - es ist immer nur eine offen
+        Object.keys(this.FP_LISTEN).forEach(l => this.schliesseFpSpaltenAuswahl(l));
         if (warOffen) return;
 
         this.zeichneFpSpaltenListe(liste);
@@ -5176,7 +5254,8 @@ const App = {
             { feld: 'quelle', art: 'auswahl', nur: 'rechnungen', wert: k => (k.isDatev ? 'DATEV' : leer(k.quelle)) },
             { feld: 'lieferant', art: 'text', wert: k => leer(k.lieferant) || leer(k.lieferantAusVerknuepfung) },
             { feld: 'beschreibung', art: 'text', wert: k => leer(k.beschreibung) },
-            { feld: 'kostentyp', art: 'auswahl', wert: k => leer(k.kostentyp) },
+            // deutscher Name, damit gespeicherte Filter in jeder Sprache gelten
+            { feld: 'kostentyp', art: 'auswahl', wert: k => leer(k.kostentypWert || k.kostentyp) },
             { feld: 'notiz', art: 'text', wert: k => leer(k.notiz || k.notizen) },
             { feld: 'geplant', art: 'zahl', nur: 'budget', wert: k => Number(k.betrag) || 0 },
             { feld: 'ist', art: 'zahl', nur: 'budget', wert: k => Number(k.verknuepftBetrag) || 0 },
@@ -5236,6 +5315,10 @@ const App = {
         if (wert === '' || wert === null || wert === undefined) return this.plText('fpFilter.empty', '(leer)');
         const def = this.fpFilterFeld(feld);
         if (feld === 'pl') return this.personAusSchluessel(wert) || String(wert);
+        if (feld === 'kostentyp') {
+            const nummer = String(wert).split(' ')[0];
+            return this.kostentypEintrag(nummer) ? this.kostentypAnzeige(nummer) : String(wert);
+        }
         if (feld === 'kontrolle') {
             return { neu: App.tx('txt.neu', 'Neu'), kontrolliert: App.tx('txt.kontrolliert', 'Kontrolliert'),
                 bezahlt: App.tx('txt.bezahlt', 'Bezahlt') }[wert] || wert;
@@ -5733,12 +5816,41 @@ const App = {
         return typ ? typ.name : (DataManager.getKostentypName(text) || text);
     },
 
-    /** Anzeige mit Code, wenn es einen gibt: "5105 Produktionskosten". */
-    kostentypAnzeige: function(wert) {
+    /**
+     * Name einer Kostenstelle in der Sprache der Oberflaeche. Die
+     * Uebersetzungen kommen von Kunst Meran (Mail Adriana Ghimp,
+     * 28.12.2026) und stehen als costCenters in den Sprachdateien. Ohne
+     * Uebersetzung und auf Deutsch gilt der Name aus cost_types.
+     *
+     * Nur fuer die Anzeige: gespeichert und verglichen wird der deutsche
+     * Name (costs.category) bzw. die Nummer (datev_bookings.kostentyp).
+     *
+     * @param {string} nummer Kostenstelle ("5105") oder Gruppe ("5000")
+     */
+    kostenstelleText: function(nummer, name) {
+        if (typeof I18n === 'undefined' || !I18n || !I18n.translations || I18n.currentLocale === 'de') return name;
+        const texte = (I18n.translations[I18n.currentLocale] || {}).costCenters || {};
+        return texte[String(nummer)] || name;
+    },
+
+    /** Gruppe "5000 Ausstellungen/Projekte" in der Sprache der Oberflaeche. */
+    kostenstellenGruppeText: function(gruppe) {
+        const nummer = (/^(\d{4})\b/.exec(String(gruppe || '')) || [])[1];
+        const text = nummer ? this.kostenstelleText(nummer, '') : '';
+        return text ? `${nummer} ${text}` : gruppe;
+    },
+
+    /**
+     * Anzeige mit Code, wenn es einen gibt: "5105 Produktionskosten".
+     * @param {boolean} [deutsch] immer der deutsche Name - fuer Werte, die
+     *        gespeichert werden und in jeder Sprache gelten muessen
+     */
+    kostentypAnzeige: function(wert, deutsch = false) {
         const typ = this.kostentypEintrag(wert);
         if (!typ) return this.kostentypName(wert);
         const code = String(typ.id || '');
-        return code && code !== typ.name && /\d/.test(code) ? `${code} ${typ.name}` : typ.name;
+        const name = deutsch ? typ.name : this.kostenstelleText(code, typ.name);
+        return code && code !== typ.name && /\d/.test(code) ? `${code} ${name}` : name;
     },
 
     /**
@@ -7161,7 +7273,7 @@ const App = {
         DataManager.getKostentypGruppen(optionen).forEach(g => {
             const inhalt = g.optionen.map(option).join('');
             html += g.gruppe && g.optionen.length > 1
-                ? `<optgroup label="${escapeAttr(g.gruppe)}">${inhalt}</optgroup>` : inhalt;
+                ? `<optgroup label="${escapeAttr(this.kostenstellenGruppeText(g.gruppe))}">${inhalt}</optgroup>` : inhalt;
         });
         document.getElementById('cost-category').innerHTML = html;
     },
@@ -8442,6 +8554,7 @@ const App = {
         const summeVerknuepft = relevantLinks.reduce((s, l) => s + this.costLinkLinkBetrag(l), 0);
 
         // Popup-Inhalt erstellen
+        const darfLoesen = !DataManager.hasWriteAccess || DataManager.hasWriteAccess('access_projekte');
         let linksHtml = relevantLinks.map(link => {
             const plannedDesc = link.planned_description || this.plText('costLinks.plannedHeading', 'Geplante Kosten');
             const plannedAmount = link.planned_amount ? this.formatCurrency(link.planned_amount) : '-';
@@ -8474,10 +8587,10 @@ const App = {
                                     ? ` <span style="font-weight: normal; color: #666;">${text('of', 'von')} ${istAmountStr}</span>` : ''}
                             </div>
                         </div>
-                        <button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
+                        ${darfLoesen ? `<button class="btn btn-sm" style="background: #e74c3c; color: white; border: none; padding: 0.25rem 0.5rem;"
                             onclick="App.deleteCostLinkById('${link.id}')" title="${text('deleteLink', 'Verknüpfung löschen')}">
                             ${Icons.delete}
-                        </button>
+                        </button>` : ''}
                     </div>
                 </div>
             `;
@@ -11923,11 +12036,11 @@ const App = {
         gruppen.forEach(g => {
             const inhalt = g.optionen.map(o =>
                 `<option value="${escapeAttr(o.id)}"${String(o.id) === gewaehlt ? ' selected' : ''}>`
-                + `${escapeHtml(o.id)} ${escapeHtml(o.name)}</option>`
+                + `${escapeHtml(o.id)} ${escapeHtml(this.kostenstelleText(o.id, o.name))}</option>`
             ).join('');
 
             if (g.gruppe && g.optionen.length > 1) {
-                html += `<optgroup label="${escapeAttr(g.gruppe)}">${inhalt}</optgroup>`;
+                html += `<optgroup label="${escapeAttr(this.kostenstellenGruppeText(g.gruppe))}">${inhalt}</optgroup>`;
             } else {
                 html += inhalt;
             }
@@ -13836,7 +13949,7 @@ const App = {
         if (rechnung.kostentyp && !kostentypSelect.querySelector(`option[value="${CSS.escape(rechnung.kostentyp)}"]`)) {
             const option = document.createElement('option');
             option.value = rechnung.kostentyp;
-            option.textContent = DataManager.getKostentypName(rechnung.kostentyp) || rechnung.kostentyp;
+            option.textContent = this.kostentypAnzeige(rechnung.kostentyp);
             kostentypSelect.appendChild(option);
         }
         kostentypSelect.value = rechnung.kostentyp || '';
@@ -15838,7 +15951,7 @@ const App = {
     getKostentypCell: function(r) {
         // PDFs ohne DATEV-Buchung haben keine Buchung zum Schreiben.
         if (!r.id || r.isSupabaseOnly) {
-            const name = r.kostentyp ? DataManager.getKostentypName(r.kostentyp) : '';
+            const name = r.kostentyp ? this.kostentypAnzeige(r.kostentyp) : '';
             return escapeHtml(name || '-');
         }
 
@@ -15853,7 +15966,7 @@ const App = {
         // Gesetzter Wert, der nicht in der Auswahl steht - z. B. nach
         // einem Wechsel der Projektart.
         if (aktuell && !passende.some(o => String(o.id) === aktuell)) {
-            const name = DataManager.getKostentypName(aktuell) || aktuell;
+            const name = this.kostentypAnzeige(aktuell);
             html += `<option value="${escapeAttr(aktuell)}" selected>${escapeHtml(name)}</option>`;
         }
 
@@ -15886,7 +15999,7 @@ const App = {
             await this.reloadRechnungenKeepState();
 
             this.showToast('success', App.tx('txt.gespeichert', "Gespeichert"), kostentyp
-                ? `${App.tx('txt.kostentyp', "Kostentyp: ")}${DataManager.getKostentypName(kostentyp) || kostentyp}`
+                ? `${App.tx('txt.kostentyp', "Kostentyp: ")}${this.kostentypAnzeige(kostentyp)}`
                 : App.tx('txt.kostentypEntfernt', "Kostentyp entfernt"));
         } catch (error) {
             console.error('Fehler beim Setzen des Kostentyps:', error);

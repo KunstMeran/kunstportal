@@ -202,6 +202,9 @@ Einzelheiten: [docs/AENDERUNGEN_VERSIONSHINWEIS_20261118.md](docs/AENDERUNGEN_VE
   was dabei dreifach erfasst wird und wie es stattdessen gehen koennte
 - [docs/AENDERUNGEN_SHOP_DEPOT_20261222.md](docs/AENDERUNGEN_SHOP_DEPOT_20261222.md) -
   Shop: Depot geht bei jedem Verkauf zurück (22.12.2026)
+- [docs/AENDERUNGEN_VERFUEGBAR_ZWEI_SICHTEN_20261229.md](docs/AENDERUNGEN_VERFUEGBAR_ZWEI_SICHTEN_20261229.md) -
+  Verfügbar (geplant) und (IST), Spalten der Projektliste, Verknüpfungen
+  gelöschter Positionen, Kostenstellen übersetzt
 - [docs/AENDERUNGEN_PREVENTIVI_20261228.md](docs/AENDERUNGEN_PREVENTIVI_20261228.md) -
   mehrere Preventivi wählen und summieren, erster Betrag bleibt erhalten
 - [docs/AENDERUNGEN_IST_KOSTEN_RECHT_20261228.md](docs/AENDERUNGEN_IST_KOSTEN_RECHT_20261228.md) -

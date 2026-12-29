@@ -8,7 +8,7 @@
          public/version.json hochzaehlen: Weicht sie von der Version
          auf dem Server ab, zeigt das Portal den Hinweis
          "Aktualisieren" (App.pruefeVersion). -->
-    <meta name="app-version" content="20261228c">
+    <meta name="app-version" content="20261229a">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
@@ -256,6 +256,10 @@
         }
         /* .btn und .form-control setzen display und uebergehen sonst hidden */
         .btn[hidden], .form-control[hidden] { display: none; }
+        .fp-budget-kasten { padding: 0.75rem; border-radius: 8px; margin-bottom: 0.75rem; }
+        .fp-budget-zeile { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 0.5rem; font-size: 0.8rem; color: #666; }
+        .fp-budget-zeile strong { font-size: 1rem; white-space: nowrap; margin-left: auto; }
+        .fp-budget-verfuegbar strong { font-size: 1.3rem; }
         .update-hinweis[hidden] { display: none; }
         .update-hinweis-texte {
             display: flex;
@@ -769,7 +773,7 @@
                     </div>
                     <div class="stat-card warning">
                         <div class="stat-value" id="stat-available">0 EUR</div>
-                        <div class="stat-label" data-i18n="dashboard.available">Verfügbar</div>
+                        <div class="stat-label" data-i18n="projects.availableActual">Verfügbar (IST)</div>
                     </div>
                 </div>
 
@@ -826,22 +830,29 @@
                                 </select>
                                 <span data-i18n="pagination.entries">Einträge</span>
                             </label>
+                            <!-- Spalten wie auf der Projektseite, siehe App.FP_LISTEN.projekte -->
+                            <div class="fp-spalten-wahl">
+                                <button type="button" class="btn btn-outline btn-sm" onclick="App.schalteFpSpaltenAuswahl('projekte', event)" data-i18n-title="projectDetails.columnsHint" title="Spalten ein- oder ausblenden und Reihenfolge ändern; Breite am Rand der Überschrift ziehen" aria-haspopup="true" aria-expanded="false" id="proj-spalten-knopf"><span data-i18n="projectDetails.columns">Spalten</span></button>
+                                <div id="proj-spalten-auswahl" class="fp-spalten-auswahl" hidden></div>
+                            </div>
                         </div>
                     </div>
                     <div class="table-container">
-                        <table>
+                        <table id="proj-costs-tabelle" class="fp-liste-tabelle">
                             <thead>
                                 <tr>
-                                    <th class="sortable" data-sort="name" onclick="App.sortProjects('name')"><span data-i18n="projects.projectName">Projektname</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="location" onclick="App.sortProjects('location')"><span data-i18n="projects.location">Standort</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="status" onclick="App.sortProjects('status')"><span data-i18n="forms.status">Status</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="startDate" onclick="App.sortProjects('startDate')"><span data-i18n="projects.startDate">Start</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="endDate" onclick="App.sortProjects('endDate')"><span data-i18n="projects.endDate">Ende</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="budget" onclick="App.sortProjects('budget')"><span data-i18n="projects.budget">Budget</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="istKosten" onclick="App.sortProjects('istKosten')"><span data-i18n="projects.actualCosts">IST-Kosten</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="verfuegbar" onclick="App.sortProjects('verfuegbar')"><span data-i18n="projects.available">Verfügbar</span> <span class="sort-arrow">⇅</span></th>
-                                    <th class="sortable" data-sort="updated" onclick="App.sortProjects('updated')"><span data-i18n="projects.modified">Geändert</span> <span class="sort-arrow">⇅</span></th>
-                                    <th data-i18n="table.actions">Aktionen</th>
+                                    <th class="sortable" data-sort="name" data-spalte="name" onclick="App.sortProjects('name')"><span data-i18n="projects.projectName">Projektname</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="location" data-spalte="location" onclick="App.sortProjects('location')"><span data-i18n="projects.location">Standort</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="status" data-spalte="status" onclick="App.sortProjects('status')"><span data-i18n="forms.status">Status</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="startDate" data-spalte="startDate" onclick="App.sortProjects('startDate')"><span data-i18n="projects.startDate">Start</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="endDate" data-spalte="endDate" onclick="App.sortProjects('endDate')"><span data-i18n="projects.endDate">Ende</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="budget" data-spalte="budget" onclick="App.sortProjects('budget')"><span data-i18n="projects.budget">Budget</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="geplanteKosten" data-spalte="geplant" onclick="App.sortProjects('geplanteKosten')"><span data-i18n="projectDetails.sumPlanned">Geplant</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="verfuegbarGeplant" data-spalte="verfuegbarGeplant" onclick="App.sortProjects('verfuegbarGeplant')"><span data-i18n="projects.availablePlanned">Verfügbar (geplant)</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="istKosten" data-spalte="istKosten" onclick="App.sortProjects('istKosten')"><span data-i18n="projects.actualCosts">IST-Kosten</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="verfuegbar" data-spalte="verfuegbar" onclick="App.sortProjects('verfuegbar')"><span data-i18n="projects.availableActual">Verfügbar (IST)</span> <span class="sort-arrow">⇅</span></th>
+                                    <th class="sortable" data-sort="updated" data-spalte="updated" onclick="App.sortProjects('updated')"><span data-i18n="projects.modified">Geändert</span> <span class="sort-arrow">⇅</span></th>
+                                    <th data-spalte="aktionen" data-i18n="table.actions">Aktionen</th>
                                 </tr>
                             </thead>
                             <tbody id="projects-table-body">
@@ -4187,21 +4198,30 @@
                             <div style="font-size: 2rem; font-weight: 700;" id="fp-budget-total">0 EUR</div>
                             <div style="font-size: 0.875rem; color: #666;" data-i18n="projectView.totalBudgetGross">Gesamtbudget (brutto)</div>
                         </div>
-                        <div id="fp-budget-bar" style="margin-bottom: 1rem;"></div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; text-align: center;">
-                            <div style="padding: 0.75rem; background: rgba(231, 76, 60, 0.1); border-radius: 8px;">
-                                <div style="font-weight: 600; color: #e74c3c;" id="fp-ist-total">0 EUR</div>
-                                <div style="font-size: 0.75rem; color: #666;" data-i18n="projectDetails.actual">IST</div>
+                        <!-- Zwei Sichten (29.12.2026): Budget gegen Geplant, Budget
+                             gegen IST. Gefuellt von App.renderBudgetUebersicht() -->
+                        <div class="fp-budget-kasten" style="background: rgba(243, 156, 18, 0.08);">
+                            <div class="fp-budget-zeile">
+                                <span data-i18n="projectDetails.planned">Geplant</span>
+                                <strong id="fp-prov-total" style="color: #e08e0b;">0 EUR</strong>
                             </div>
-                            <div style="padding: 0.75rem; background: rgba(243, 156, 18, 0.1); border-radius: 8px;">
-                                <div style="font-weight: 600; color: #f39c12;" id="fp-prov-total">0 EUR</div>
-                                <div style="font-size: 0.75rem; color: #666;" data-i18n="projectDetails.planned">Geplant</div>
+                            <div id="fp-budget-bar" style="margin: 0.4rem 0 0.6rem;"></div>
+                            <div class="fp-budget-zeile fp-budget-verfuegbar">
+                                <span data-i18n="projects.availablePlanned">Verfügbar (geplant)</span>
+                                <strong id="fp-available">0 EUR</strong>
                             </div>
+                            <div id="fp-available-hinweis" style="text-align: right;"></div>
                         </div>
-                        <div style="text-align: center; margin-top: 1rem; padding: 1rem; background: rgba(39, 174, 96, 0.1); border-radius: 8px;">
-                            <div style="font-size: 1.5rem; font-weight: 700; color: #27ae60;" id="fp-available">0 EUR</div>
-                            <div style="font-size: 0.875rem; color: #666;" data-i18n="projects.available">Verfügbar</div>
-                            <div id="fp-available-hinweis"></div>
+                        <div class="fp-budget-kasten" style="background: rgba(231, 76, 60, 0.08);">
+                            <div class="fp-budget-zeile">
+                                <span data-i18n="projectDetails.actual">IST</span>
+                                <strong id="fp-ist-total" style="color: #e74c3c;">0 EUR</strong>
+                            </div>
+                            <div id="fp-ist-bar" style="margin: 0.4rem 0 0.6rem;"></div>
+                            <div class="fp-budget-zeile fp-budget-verfuegbar">
+                                <span data-i18n="projects.availableActual">Verfügbar (IST)</span>
+                                <strong id="fp-available-ist">0 EUR</strong>
+                            </div>
                         </div>
 
                         <!-- Finanzierung: was von Geldgebern geplant/zugesagt
@@ -8269,14 +8289,14 @@
     <script src="vendor/msal-browser.min.js?v=20261026c"></script>
 
     <!-- i18n Translations (must load before app.js) -->
-    <script src="js/translations/de.js?v=20261228c"></script>
-    <script src="js/translations/en.js?v=20261228c"></script>
-    <script src="js/translations/it.js?v=20261228c"></script>
+    <script src="js/translations/de.js?v=20261229a"></script>
+    <script src="js/translations/en.js?v=20261229a"></script>
+    <script src="js/translations/it.js?v=20261229a"></script>
     <script src="js/i18n.js?v=20261118a"></script>
 
     <!-- Scripts -->
     <script src="js/config.js?v=20260820"></script>
-    <script src="js/api-client.js?v=20261228c"></script>
+    <script src="js/api-client.js?v=20261229a"></script>
     <script src="js/storage-service.js?v=20260820"></script>
     <script src="js/excel-import-service.js?v=20261027i"></script>
     <script src="js/data.js?v=20261027c"></script>
@@ -8285,6 +8305,6 @@
     <script src="js/liquiditaet.js?v=20261005c"></script>
     <script src="js/shop-listen.js?v=20261222b"></script>
     <script src="js/papierkorb.js?v=20261027p"></script>
-    <script src="js/app.js?v=20261228c"></script>
+    <script src="js/app.js?v=20261229a"></script>
 </body>
 </html>

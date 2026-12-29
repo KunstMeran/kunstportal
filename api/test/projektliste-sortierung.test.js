@@ -30,7 +30,7 @@ const APP_HTML = path.join(__dirname, '..', '..', 'public', 'app.html');
 // Spalten, die der Tabellenkopf anbietet. Bleibt die Liste und der
 // Kopf auseinander, faellt der letzte Test.
 const SPALTEN = ['name', 'location', 'status', 'startDate', 'endDate',
-    'budget', 'istKosten', 'verfuegbar', 'updated'];
+    'budget', 'geplanteKosten', 'verfuegbarGeplant', 'istKosten', 'verfuegbar', 'updated'];
 
 function ladeApp() {
     const code = fs.readFileSync(APP_JS, 'utf8') + '\n;globalThis.__App = App;';

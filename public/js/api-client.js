@@ -937,6 +937,11 @@ const ApiClient = {
         return await this.request(`/costs${params ? '?' + params : ''}`);
     },
 
+    // Geplant und manuelles IST je Projekt
+    async getKostenSummen() {
+        return await this.request('/costs/summen');
+    },
+
     async getCostById(id) {
         return await this.request(`/costs/${id}`);
     },

@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, requireProjektSichtbar } = require('../middleware/auth');
+const { requireAuth, requirePermission, requireProjektSichtbar, projektZeileSichtbarSql } = require('../middleware/auth');
+const { antworteFehler } = require('../middleware/spalten');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // GET costs for linking (planned + IST for a project)
 router.get('/project/:projectId', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar('projectId'), async (req, res) => {
@@ -64,6 +67,12 @@ router.get('/project/:projectId', requireAuth, requirePermission('projekte', 're
 });
 
 // GET existing links for a project
+//
+// Nur Verknuepfungen, deren beide Seiten es noch gibt. costs und
+// datev_bookings werden weich geloescht, die Zeile in cost_links bleibt
+// stehen: bis zum 29.12.2026 galt eine Rechnung deshalb weiter als
+// verknuepft, nachdem ihre Budgetposition geloescht war (gemeldet von
+// Adriana Ghimp). Dieselbe Regel gilt in pruefeBetraege().
 router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read'), requireProjektSichtbar('projectId'), async (req, res) => {
     const pool = req.app.locals.pool;
     const { projectId } = req.params;
@@ -79,8 +88,10 @@ router.get('/links/:projectId', requireAuth, requirePermission('projekte', 'read
             FROM cost_links cl
             LEFT JOIN costs c ON cl.planned_cost_id = c.id
             LEFT JOIN datev_bookings db ON cl.datev_booking_id = db.id AND db.deleted_at IS NULL
-            LEFT JOIN costs ac ON cl.actual_cost_id = ac.id
+            LEFT JOIN costs ac ON cl.actual_cost_id = ac.id AND ac.deleted_at IS NULL
             WHERE c.project_id = $1
+              AND c.deleted_at IS NULL
+              AND (db.id IS NOT NULL OR ac.id IS NOT NULL)
             ORDER BY cl.created_at DESC
         `, [projectId]);
 
@@ -182,7 +193,9 @@ async function pruefeBetraege(client, links) {
         const betrag = Number(position.rows[0].betrag) || 0;
 
         const bisher = await client.query(
-            `SELECT amount FROM cost_links WHERE ${ist.datev ? 'datev_booking_id' : 'actual_cost_id'} = $1`,
+            `SELECT cl.amount FROM cost_links cl
+               JOIN costs c ON c.id = cl.planned_cost_id AND c.deleted_at IS NULL
+              WHERE cl.${ist.datev ? 'datev_booking_id' : 'actual_cost_id'} = $1`,
             [ist.id]);
         const rest = offenerRest(betrag, bisher.rows.map((z) => z.amount));
 
@@ -243,14 +256,22 @@ router.post('/bulk', requireAuth, requirePermission('projekte', 'write'), async 
     }
 });
 
-// DELETE single link
-router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), async (req, res) => {
+// DELETE single link. Schreibrecht genuegt wie beim Verknuepfen
+// (29.12.2026, vorher Loeschrecht auf Projekte) - dafuer muss das Projekt
+// der Position fuer den Benutzer sichtbar sein.
+router.delete('/:id', requireAuth, requirePermission('projekte', 'write'), async (req, res) => {
     const pool = req.app.locals.pool;
 
     try {
+        if (!UUID.test(String(req.params.id))) {
+            return res.status(404).json({ error: 'Link not found' });
+        }
+        const sicht = await projektZeileSichtbarSql(req, { spalte: 'c.project_id', ab: 2 });
         const result = await pool.query(
-            'DELETE FROM cost_links WHERE id = $1 RETURNING *',
-            [req.params.id]
+            `DELETE FROM cost_links cl USING costs c
+              WHERE cl.id = $1 AND c.id = cl.planned_cost_id${sicht.sql ? ` AND ${sicht.sql}` : ''}
+              RETURNING cl.*`,
+            [req.params.id, ...sicht.werte]
         );
 
         if (result.rows.length === 0) {
@@ -259,8 +280,7 @@ router.delete('/:id', requireAuth, requirePermission('projekte', 'delete'), asyn
 
         res.json({ success: true, deleted: result.rows[0] });
     } catch (err) {
-        console.error('Error deleting cost link:', err);
-        res.status(500).json({ error: err.message });
+        antworteFehler(res, err, 'DELETE cost-links/:id');
     }
 });
 

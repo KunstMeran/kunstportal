@@ -32,7 +32,9 @@ const ERLAUBT = [
     // Budgetliste (22.12.2026)
     'projektBudgetSpalten',
     'projektBudgetFilter',
-    'projektBudgetProSeite'
+    'projektBudgetProSeite',
+    // Projektliste (29.12.2026)
+    'projektListeSpalten'
 ];
 const MAX_BYTES = 50000;
 

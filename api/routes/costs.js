@@ -136,6 +136,27 @@ router.get('/', requireAuth, requirePermission('projekte', 'read'), async (req, 
     }
 });
 
+// GET Summen je Projekt: geplant und von Hand erfasstes IST. Fuer
+// Projektliste und Dashboard - dieselben Betraege wie auf der Projektseite
+// (29.12.2026). DATEV-Rechnungen rechnet die Oberflaeche dazu.
+router.get('/summen', requireAuth, requirePermission('projekte', 'read'), async (req, res) => {
+    const pool = req.app.locals.pool;
+    try {
+        const sicht = await projektZeileSichtbarSql(req, { spalte: 'project_id', ab: 3 });
+        const result = await pool.query(
+            `SELECT project_id,
+                    COALESCE(SUM(amount) FILTER (WHERE cost_type = $1), 0) AS geplant,
+                    COALESCE(SUM(amount) FILTER (WHERE cost_type = $2), 0) AS ist
+               FROM costs
+              WHERE deleted_at IS NULL AND project_id IS NOT NULL${sicht.sql ? ` AND ${sicht.sql}` : ''}
+              GROUP BY project_id`,
+            [GEPLANT, IST, ...sicht.werte]);
+        res.json(result.rows);
+    } catch (err) {
+        antworteFehler(res, err, 'GET costs/summen');
+    }
+});
+
 // POST /kopieren - ausgewaehlte Zeilen (geplante und manuelle IST-Kosten)
 // in ein anderes Projekt kopieren (E21). Body: { cost_ids: [uuid], ziel_project_id }
 // Quelle und Ziel muessen fuer den Benutzer sichtbar sein.

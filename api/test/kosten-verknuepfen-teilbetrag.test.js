@@ -90,7 +90,7 @@ async function verknuepfe(links, { buchungen = { 1: 800 }, bestehend = {}, fehle
                 const betrag = buchungen[werte[0]];
                 return { rows: betrag === undefined ? [] : [{ betrag: String(betrag) }] };
             }
-            if (/SELECT amount FROM cost_links WHERE datev_booking_id = \$1/.test(sql)) {
+            if (/SELECT cl\.amount FROM cost_links cl[\s\S]*WHERE cl\.datev_booking_id = \$1/.test(sql)) {
                 return { rows: (bestehend[werte[0]] || []).map((amount) => ({ amount })) };
             }
             if (/INSERT INTO cost_links/.test(sql)) {
@@ -767,7 +767,8 @@ function mitPopups() {
 }
 
 test('Popup mit den Verknuepfungen einer Zeile: Texte aus den Uebersetzungen, kein Emoji', () => {
-    const { App, popups } = mitPopups();
+    const { App, popups, sandbox } = mitPopups();
+    sandbox.DataManager = { hasWriteAccess: () => true };
     App.currentProjectCostLinks = [{
         id: 'l1', planned_cost_id: 'cuffie', datev_booking_id: 11, amount: '300.00', datev_amount: '800.00',
         planned_description: 'Tecnica Cuffie', planned_amount: '300.00', datev_text: 'Fattura acquisti'
@@ -778,6 +779,11 @@ test('Popup mit den Verknuepfungen einer Zeile: Texte aus den Uebersetzungen, ke
     assert.match(popups[0], />Geplant:<\/span>/);
     assert.match(popups[0], />IST:<\/span>/);
     assert.match(popups[0], /title="Verknüpfung löschen"/);
+
+    // ohne Schreibrecht kein Loeschknopf
+    sandbox.DataManager.hasWriteAccess = () => false;
+    App.showCostLinkDetails('cuffie', 'planned');
+    assert.doesNotMatch(popups[1], /deleteCostLinkById/);
     assert.match(popups[0], /Verknüpfter Betrag: 300,00\s€/);
     assert.doesNotMatch(popups[0], EMOJI);
 });

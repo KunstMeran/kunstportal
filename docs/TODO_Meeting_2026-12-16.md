@@ -20,7 +20,7 @@ Status: [ ] offen · [x] erledigt · [~] in Arbeit
 - [~] B6 Cost Types Geplant/Ist vereinheitlichen (Ist zeigt Code z. B. 5.105, Geplant "Produktionskosten")
 - [~] B7 Summen oben statt nur auf letzter Seite: Geplant / Ist / verfügbar
 - [~] B8 Spalten resize- und ausblendbar, pro Benutzer gespeichert (horizontales Scrollen)
-- [ ] B9 Sprache vereinheitlichen (DE/EN-Mix) – Übersetzungen Kostenstellen/Kostentypen kommen von Kunst Meran → **wartet auf Übersetzungen**; neue Texte von heute sind schon DE/IT/EN
+- [~] B9 Sprache vereinheitlichen (DE/EN-Mix) – Übersetzungen Kostenstellen/Kostentypen kommen von Kunst Meran → **wartet auf Übersetzungen**; neue Texte von heute sind schon DE/IT/EN
 - [~] B10 Browser-Zurück soll nicht alles schließen, sondern zurück ins Tool
 
 ## C. Verknüpfung Geplant ↔ Ist
@@ -92,3 +92,11 @@ Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AE
 ### Paket 3: Preventivi (Version 20261228c) – siehe AENDERUNGEN_PREVENTIVI_20261228.md
 - [~] Mehrere Preventivi wählen und summieren
 - [~] Erster eingegebener Betrag bleibt als eigenes Preventivo erhalten
+
+## Mail Adriana 28.12.2026, 17:04 Uhr (Version 20261229a) – siehe AENDERUNGEN_VERFUEGBAR_ZWEI_SICHTEN_20261229.md
+- [~] Verknüpfungen löschen mit Schreibrecht; gelöschte Budgetposition gibt ihre Rechnungen frei
+- [~] Budget-Übersicht in zwei Sichten, einheitliche Begriffe „Verfügbar (geplant)“ / „Verfügbar (IST)“
+- [~] Projektliste: Spalten wählbar
+- [~] Kostenstellen 5101–5204 auf Englisch
+- [ ] Kostenstellen auf Italienisch: Texte im PDF der Mail abgeschnitten, nur 5102 und 5105 vollständig
+- [ ] Übersetzung der übrigen Kostenstellen (2xxx–4xxx, 6000) – von Kunst Meran noch nicht geliefert

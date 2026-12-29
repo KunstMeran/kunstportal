@@ -30,7 +30,7 @@ test('nur bekannte Schluessel sind erlaubt', () => {
     const { ERLAUBT } = require('../routes/einstellungen');
     assert.deepEqual([...ERLAUBT].sort(),
         ['projektBudgetFilter', 'projektBudgetProSeite', 'projektBudgetSpalten',
-            'projektKarten', 'projektKostenFilter', 'projektKostenProSeite', 'projektKostenSpalten']);
+            'projektKarten', 'projektKostenFilter', 'projektKostenProSeite', 'projektKostenSpalten', 'projektListeSpalten']);
 });
 
 test('die Oberflaeche speichert Spalten, Karten und Filter ueber setzeEinstellung', () => {
@@ -46,7 +46,7 @@ test('die Oberflaeche speichert Spalten, Karten und Filter ueber setzeEinstellun
     const { ERLAUBT } = require('../routes/einstellungen');
     const listen = app.slice(app.indexOf('    FP_LISTEN: {'), app.indexOf('    fpZustand: {'));
     const schluessel = [...listen.matchAll(/(?:spalten|filter|proSeite): '(\w+)'/g)].map(m => m[1]);
-    assert.equal(schluessel.length, 6);
+    assert.equal(schluessel.length, 7);   // je 3 der Projektseite, Spalten der Projektliste
     const lokal = app.slice(app.indexOf('    EINSTELLUNG_LOKAL: {'), app.indexOf('    einstellungLokalSchluessel:'));
     schluessel.forEach(s => {
         assert.ok(ERLAUBT.includes(s), `${s} lehnt der Server ab`);

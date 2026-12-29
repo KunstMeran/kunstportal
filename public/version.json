@@ -1,6 +1,41 @@
 {
-  "version": "20261228c",
+  "version": "20261229a",
   "neu": [
+    {
+      "version": "20261229a",
+      "datum": "2026-12-29",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Wird eine Budgetposition gelöscht, sind ihre Rechnungen wieder frei und lassen sich neu verknüpfen. Verknüpfungen löschen geht jetzt mit Schreibrecht.",
+              "it": "Se si elimina una voce di budget, le sue fatture tornano libere e si possono collegare di nuovo. Per eliminare un collegamento basta ora il permesso di scrittura.",
+              "en": "When a budget item is deleted, its invoices are free again and can be linked anew. Deleting a link now only needs write access."
+            },
+            {
+              "de": "Budget-Übersicht und Budget pro PL zeigen zwei Werte: „Verfügbar (geplant)“ ist Budget minus Geplant, „Verfügbar (IST)“ ist Budget minus IST.",
+              "it": "Panoramica budget e budget per PL mostrano due valori: «Disponibilità prevista» è budget meno previsto, «Disponibilità effettiva» è budget meno effettivo.",
+              "en": "Budget overview and budget per PL show two values: “Planned availability” is budget minus planned, “Actual availability” is budget minus actual."
+            },
+            {
+              "de": "Projektliste: Spalten ein- und ausblenden, verschieben und in der Breite ziehen. Neu wählbar sind Geplant und „Verfügbar (geplant)“. Das IST enthält jetzt auch von Hand erfasste Kosten.",
+              "it": "Elenco progetti: le colonne si possono mostrare, nascondere, spostare e allargare. Nuove colonne: previsto e «Disponibilità prevista». L’effettivo comprende ora anche i costi inseriti a mano.",
+              "en": "Project list: show, hide, move and resize columns. New columns: planned and “Planned availability”. Actual costs now include manually entered ones."
+            },
+            {
+              "de": "Kostenstellen 5101 bis 5204 erscheinen im englischen Portal auf Englisch. Italienisch folgt.",
+              "it": "I centri di costo da 5101 a 5204 compaiono in inglese nel portale inglese. L’italiano seguirà.",
+              "en": "Cost centres 5101 to 5204 now appear in English in the English portal. Italian will follow."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261228c",
       "datum": "2026-12-28",
