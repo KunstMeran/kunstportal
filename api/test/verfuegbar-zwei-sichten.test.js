@@ -138,6 +138,15 @@ test('Kostenstellen: englisch uebersetzt, ohne Uebersetzung und auf Deutsch der 
     assert.equal(ladeApp('it').App.kostentypAnzeige('5105'), '5105 Costi di produzione');
 });
 
+test('Kostenstellen: Italienisch und Englisch haben dieselben Nummern, keine leer', () => {
+    const { I18n } = ladeApp();
+    const { it, en } = I18n.translations;
+    assert.deepEqual(Object.keys(it.costCenters), Object.keys(en.costCenters));
+    assert.equal(Object.keys(it.costCenters).length, 20);
+    assert.ok([...Object.values(it.costCenters), ...Object.values(en.costCenters)].every((t) => t.trim()));
+    assert.equal(ladeApp('it').App.kostentypAnzeige('5101'), '5101 Compensi curatoriali e spese di viaggio');
+});
+
 test('Kostenformular auf Englisch: Text uebersetzt, gespeichert wird der deutsche Name', () => {
     const { App, elemente } = ladeApp('en');
     App.fuelleKostenKategorien({ istAusstellung: true }, 'Produktionskosten');

@@ -48,9 +48,9 @@ Gespeichert und verglichen wird weiter der deutsche Name bzw. die Nummer,
 gespeicherte Filter gelten in jeder Sprache. Ohne Übersetzung erscheint der
 deutsche Name.
 
-- Englisch: 5101–5204 vollständig.
-- **Italienisch: nur 5102, 5105 und die Gruppen.** Der Rest war im PDF der
-  Mail am Rand abgeschnitten und wurde nicht ergänzt.
+- Englisch: 5101–5204 (20261229a), Italienisch: 5101–5204 (20261229b, die
+  Texte waren im PDF der Mail abgeschnitten und kamen nach). Nur Frontend,
+  kein API-Neustart nötig.
 - Auf den Reporting-Seiten und in Exporten bleiben die Namen deutsch.
 
 ## Testen

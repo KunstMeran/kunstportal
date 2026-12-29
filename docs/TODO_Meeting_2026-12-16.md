@@ -98,5 +98,5 @@ Legende [~] = umgesetzt, im Portal noch zu testen. Testschritte stehen in den AE
 - [~] Budget-Übersicht in zwei Sichten, einheitliche Begriffe „Verfügbar (geplant)“ / „Verfügbar (IST)“
 - [~] Projektliste: Spalten wählbar
 - [~] Kostenstellen 5101–5204 auf Englisch
-- [ ] Kostenstellen auf Italienisch: Texte im PDF der Mail abgeschnitten, nur 5102 und 5105 vollständig
+- [~] Kostenstellen 5101–5204 auf Italienisch (Version 20261229b)
 - [ ] Übersetzung der übrigen Kostenstellen (2xxx–4xxx, 6000) – von Kunst Meran noch nicht geliefert

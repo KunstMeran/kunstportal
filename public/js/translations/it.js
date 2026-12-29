@@ -3703,7 +3703,23 @@ Object.assign(translations_it.projects, {
 // Deutsch steht in cost_types; siehe App.kostenstelleText()
 translations_it.costCenters = {
     "5000": "Mostre / Progetti",
+    "5101": "Compensi curatoriali e spese di viaggio",
     "5102": "Compensi artisti",
+    "5103": "Allestimento e Disallestimento",
+    "5104": "Spese di viaggio, alloggio, vitto e per diem",
     "5105": "Costi di produzione",
-    "5200": "Pubblicazioni"
+    "5106": "Trasporto e pratiche doganali",
+    "5107": "Commissioni, costi di acquisizione e assicurazioni",
+    "5108": "Programma di mediazione e relativi compensi",
+    "5109": "Eventi e relativi compensi",
+    "5110": "Documentazione, elaborazione testi e relativi compensi",
+    "5111": "Grafica e costi di stampa",
+    "5112": "Ufficio stampa e spese di viaggio",
+    "5113": "Comunicazione, marketing e pubblicità",
+    "5114": "Spese di rappresentanza",
+    "5200": "Pubblicazioni",
+    "5201": "Pubblicazione – Redazione, testi e lavoro sulle immagini",
+    "5202": "Pubblicazione – Grafica e litografia",
+    "5203": "Pubblicazione – Costi di stampa",
+    "5204": "Pubblicazione – Distribuzione e comunicazione"
 };

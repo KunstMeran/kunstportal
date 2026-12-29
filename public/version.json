@@ -1,6 +1,26 @@
 {
-  "version": "20261229a",
+  "version": "20261229b",
   "neu": [
+    {
+      "version": "20261229b",
+      "datum": "2026-12-29",
+      "gruppen": [
+        {
+          "titel": {
+            "de": "Projekte",
+            "it": "Progetti",
+            "en": "Projects"
+          },
+          "punkte": [
+            {
+              "de": "Kostenstellen 5101 bis 5204 erscheinen im italienischen Portal jetzt auf Italienisch.",
+              "it": "I centri di costo da 5101 a 5204 compaiono ora in italiano nel portale italiano.",
+              "en": "Cost centres 5101 to 5204 now appear in Italian in the Italian portal."
+            }
+          ]
+        }
+      ]
+    },
     {
       "version": "20261229a",
       "datum": "2026-12-29",
@@ -28,9 +48,9 @@
               "en": "Project list: show, hide, move and resize columns. New columns: planned and “Planned availability”. Actual costs now include manually entered ones."
             },
             {
-              "de": "Kostenstellen 5101 bis 5204 erscheinen im englischen Portal auf Englisch. Italienisch folgt.",
-              "it": "I centri di costo da 5101 a 5204 compaiono in inglese nel portale inglese. L’italiano seguirà.",
-              "en": "Cost centres 5101 to 5204 now appear in English in the English portal. Italian will follow."
+              "de": "Kostenstellen 5101 bis 5204 erscheinen im englischen Portal auf Englisch.",
+              "it": "I centri di costo da 5101 a 5204 compaiono in inglese nel portale inglese.",
+              "en": "Cost centres 5101 to 5204 now appear in English in the English portal."
             }
           ]
         }
